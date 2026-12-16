@@ -1,0 +1,653 @@
+use super::*;
+use pulldown_cmark::{Event, Options, Parser, Tag};
+use regex::Regex;
+use std::sync::LazyLock;
+
+pub fn destinations(content: &str) -> impl Iterator<Item = (bool, String)> + '_ {
+    Parser::new_ext(
+        content,
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
+    )
+    .filter_map(|event| match event {
+        Event::Start(Tag::Link { dest_url, .. }) => Some((false, dest_url.into_string())),
+        Event::Start(Tag::Image { dest_url, .. }) => Some((true, dest_url.into_string())),
+        _ => None,
+    })
+}
+
+pub fn references(content: &str) -> impl Iterator<Item = String> + '_ {
+    static TARGET: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^/#/doc/([a-f0-9-]{36})(?:\?revision=[a-f0-9-]{36})?$").unwrap()
+    });
+    destinations(content).filter_map(|(image, url)| {
+        if image {
+            return None;
+        }
+        TARGET.captures(&url).map(|m| m[1].to_owned())
+    })
+}
+
+fn points_to(content: &str, id: &str) -> bool {
+    content.contains(id) && references(content).any(|s| s == id)
+}
+
+async fn backlinks(c: &mut Ctx, id: &str) -> Result<V> {
+    let list = rows!(
+        c,
+        "SELECT d.id,d.project_id,r.title
+            FROM document_citations edge
+            JOIN documents d ON d.id=edge.source_id
+            JOIN document_revisions r ON r.id=d.current_revision_id
+            JOIN projects p ON p.id=d.project_id
+            JOIN effective_members b ON b.workspace_id=p.workspace_id AND b.user_id=?1
+            WHERE p.deleted_at IS NULL AND d.deleted_at IS NULL AND edge.target_id=?2",
+        c.me.s("id"),
+        id
+    );
+    Ok(V::Array(
+        list.into_iter()
+            .filter(|v| c.allowed(v.s("project_id")))
+            .map(|v| json!({"id": v["id"],"title": v["title"]}))
+            .collect(),
+    ))
+}
+
+async fn search(c: &mut Ctx, p: &V) -> Result<V> {
+    let q = p.s("q");
+    let long = q.chars().count() >= 3;
+    let sql = include_str!("search.sql").replace(
+        "{condition}",
+        if long {
+            "search_index MATCH ?10"
+        } else {
+            "instr(lower(s.body),lower(?1))>0"
+        },
+    );
+    let mut stmt = sqlx::query(&sql).bind(q).bind(c.me.s("id")).bind(
+        c.token
+            .is_object()
+            .then(|| c.token["project_ids"].to_string()),
+    );
+    for k in ["workspace_id", "project_id", "kind", "status", "tag"] {
+        stmt = stmt.bind(p[k].as_str());
+    }
+    stmt = stmt.bind(p["offset"].as_i64().unwrap_or(0));
+    if long {
+        stmt = stmt.bind(format!("\"{}\"", q.replace('"', "\"\"")));
+    }
+    Ok(V::Array(
+        stmt.fetch_all(&mut *c.tx)
+            .await?
+            .into_iter()
+            .map(db::row_json)
+            .collect::<Result<_>>()?,
+    ))
+}
+
+const SUMMARY: &str = "d.*,r.created_by,r.title,r.revision_number,r.product_version,
+    u.username || CASE WHEN u.deleted_at IS NULL THEN '' ELSE '（已删除）' END author,u.avatar";
+const DOCUMENT_SOURCE: &str = "FROM documents d
+    JOIN document_revisions r ON r.id=d.current_revision_id AND r.document_id=d.id
+    JOIN users_with_avatar u ON u.id=r.created_by";
+
+async fn describe(c: &mut Ctx, id: &str) -> Result<V> {
+    Ok(one!(
+        c,
+        &format!(
+            "SELECT {SUMMARY},r.content,r.effective_at,r.change_summary {DOCUMENT_SOURCE} WHERE d.id=?"
+        ),
+        id
+    ))
+}
+
+async fn new_doc(c: &mut Ctx, p: &str) -> Result<V> {
+    c.insert(
+        "documents",
+        json!({
+            "project_id": p,
+            "status": "active",
+            "folder_id": null,
+            "current_revision_id": null,
+            "tags": [],
+            "links": [],
+            "updated_at": now()
+        }),
+    )
+    .await
+}
+
+fn index_text(r: &V) -> String {
+    ["title", "content", "change_summary", "product_version"]
+        .map(|k| r.s(k))
+        .join("\n")
+}
+
+fn time(v: &V) -> Result<Option<DateTime<chrono::FixedOffset>>> {
+    v.as_str()
+        .map(|s| DateTime::parse_from_rfc3339(s).map_err(|_| error(422, "生效时间格式错误")))
+        .transpose()
+}
+
+async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -> Result<V> {
+    if b["base_revision_id"] != d["current_revision_id"] {
+        return Err(Failure(
+            409,
+            json!({
+                "message": "知识文档已被其他用户修改",
+                "code": "DOCUMENT_REVISION_CONFLICT",
+                "details": {"current_revision_id": d["current_revision_id"]}
+            }),
+        )
+        .into());
+    }
+    for k in ["folder_id", "links", "status", "tags"] {
+        if let Some(v) = b.get(k) {
+            d[k] = v.clone();
+        }
+    }
+    let mut seen = HashSet::new();
+    if let Some(tags) = d["tags"].as_array_mut() {
+        tags.retain(|s| seen.insert(s.clone()));
+    }
+    let id = d.s("id");
+    let pid = d.s("project_id");
+    if let Some(folder) = b["folder_id"].as_str() {
+        check(
+            one!(
+                c,
+                "SELECT project_id FROM knowledge_folders WHERE id=?",
+                folder
+            )["project_id"]
+                == pid,
+            400,
+            "目录不属于当前项目",
+        )?;
+    }
+    for link in b.list("links") {
+        if let Some(target) = link["document_id"].as_str() {
+            check(
+                target != id
+                    && one!(c, "SELECT project_id FROM documents WHERE id=?", target)["project_id"]
+                        == pid,
+                400,
+                "关联文档无效",
+            )?;
+        } else {
+            check(!link.s("url").is_empty(), 400, "缺少关联地址")?;
+        }
+    }
+    let old = if d["current_revision_id"].is_null() {
+        V::Null
+    } else {
+        c.revision(id, d.s("current_revision_id")).await?
+    };
+    let mut next = json!({
+        "title": b["title"],
+        "change_summary": b.s("change_summary"),
+        "document_id": id,
+        "created_by": c.me["id"],
+        "revision_number": old["revision_number"].as_i64().unwrap_or(0)+1,
+        "restored_from_revision_id": source
+    });
+    for k in ["content", "product_version"] {
+        next[k] = json!(b[k].as_str().unwrap_or_else(|| old.s(k)));
+    }
+    next["effective_at"] = b
+        .get("effective_at")
+        .unwrap_or(&old["effective_at"])
+        .clone();
+    let rid = if source.is_some()
+        || ["title", "content", "product_version"]
+            .iter()
+            .any(|k| old[*k] != next[*k])
+        || time(&old["effective_at"])? != time(&next["effective_at"])?
+        || (!b.s("change_summary").trim().is_empty()
+            && old["change_summary"] != next["change_summary"])
+    {
+        check(!points_to(next.s("content"), id), 400, "不能引用文章自身")?;
+        next["content_hash"] = json!(digest(next.s("content")));
+        let r = c.insert("document_revisions", next).await?;
+        c.index("revision", r.s("id"), &index_text(&r)).await?;
+        r.s("id").to_owned()
+    } else {
+        d.s("current_revision_id").to_owned()
+    };
+    exec!(
+        c,
+        "UPDATE documents SET current_revision_id=?,updated_at=?,folder_id=?,status=?,links=?,tags=? WHERE id=?",
+        rid,
+        now(),
+        d["folder_id"].as_str(),
+        d.s("status"),
+        d["links"].to_string(),
+        d["tags"].to_string(),
+        id
+    );
+    if d["status"] == "draft" {
+        shares::invalidate(c).await?;
+    }
+    c.record(
+        if old.is_null() {
+            "document_created"
+        } else {
+            "document_updated"
+        },
+        b.s("title"),
+        id,
+    )
+    .await?;
+    if clear && c.token.is_null() {
+        exec!(
+            c,
+            "DELETE FROM drafts WHERE created_by=? AND document_id=?",
+            c.me.s("id"),
+            id
+        );
+    }
+    let result = describe(c, id).await?;
+    let mut text = index_text(&result);
+    for tag in d.list("tags") {
+        text.push('\n');
+        text.push_str(tag.as_str().unwrap_or_default());
+    }
+    c.index("document", id, &text).await?;
+    contributions::saved(c, &result).await?;
+    Ok(result)
+}
+
+async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
+    let id = i.id.as_str();
+    let b = &i.body;
+    let d = c.resource("documents", id, "editor").await?;
+    let pid = d.s("project_id");
+    check(
+        !d["deleted_at"].is_null(),
+        409,
+        "只能彻底删除回收站中的文章",
+    )?;
+    let p = c.project(pid, "editor", false).await?;
+    let owner = c.access(p.s("workspace_id"), "editor").await? == "owner";
+    check(
+        owner
+            || count!(
+                c,
+                "SELECT count(*) FROM document_revisions WHERE document_id=? AND revision_number=1 AND created_by=?",
+                id,
+                c.me.s("id")
+            ) > 0,
+        403,
+        "仅空间所有者或文章原作者可以彻底删除",
+    )?;
+    let preview = i.op == Op::PurgePreview;
+    check(
+        preview || b["deleted_at"] == d["deleted_at"],
+        409,
+        "回收站记录已变化，请刷新后重试",
+    )?;
+    let mut removed = vec![];
+    for a in rows!(
+        c,
+        "SELECT a.*
+            FROM attachments a
+            WHERE project_id=?
+            AND draft_id IS NULL
+            AND (? OR created_by=?)
+            AND EXISTS (SELECT 1
+            FROM document_revisions
+            WHERE document_id=?
+            AND instr(content,'/api/v1/attachments/'||a.id||'/content'))",
+        pid,
+        owner,
+        c.me.s("id"),
+        id
+    ) {
+        if (preview || b.has("attachment_ids", a.s("id")))
+            && !files::referenced(c, a.s("id"), Some(id), None).await?
+        {
+            if preview {
+                removed.push(json!({"id": a["id"],"name": a["original_filename"]}));
+            } else {
+                files::remove(c, &a).await?;
+                removed.push(a["id"].clone());
+            }
+        }
+    }
+    if preview {
+        return Ok(V::Array(removed));
+    }
+    let rev = c.revision(id, d.s("current_revision_id")).await?;
+    exec!(
+        c,
+        "UPDATE documents SET links=(SELECT json_group_array(json(value))
+            FROM json_each(links)
+            WHERE json_extract(value,'$.document_id') IS NOT ?1)
+            WHERE project_id=?2
+            AND instr(links,?1)",
+        id,
+        pid
+    );
+    exec!(
+        c,
+        "UPDATE drafts SET body=json_set(body,'$.links',(SELECT json_group_array(json(value))
+            FROM json_each(body,'$.links')
+            WHERE json_extract(value,'$.document_id') IS NOT ?1))
+            WHERE document_id IN (SELECT id
+            FROM documents
+            WHERE project_id=?2)
+            AND instr(body,?1)
+            AND json_type(body,'$.links')='array'",
+        id,
+        pid
+    );
+    exec!(
+        c,
+        "UPDATE memos SET document_id=NULL,converted_by=NULL,status='inbox',resolved_at=NULL WHERE document_id=?",
+        id
+    );
+    exec!(
+        c,
+        "DELETE
+            FROM search_index
+            WHERE resource=?1 OR resource IN (SELECT id
+            FROM document_revisions
+            WHERE document_id=?1)",
+        id
+    );
+    exec!(c, "DELETE FROM drafts WHERE document_id=?", id);
+    exec!(c, "DELETE FROM document_revisions WHERE document_id=?", id);
+    exec!(c, "DELETE FROM documents WHERE id=?", id);
+    c.audit("document_purged", rev.s("title"), id).await?;
+    Ok(json!({"deleted_attachments": removed}))
+}
+
+async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
+    let id = i.id.as_str();
+    let b = &i.body;
+    if i.op == Op::Notes {
+        c.project(id, "viewer", false).await?;
+        return Ok(V::Array(rows!(
+            c,
+            "SELECT * FROM memos WHERE project_id=? ORDER BY updated_at DESC",
+            id
+        )));
+    }
+    let status = b["status"].as_str().unwrap_or("inbox");
+    let key = if i.op == Op::NewNote {
+        c.project(id, "editor", false).await?;
+        c.insert(
+            "memos",
+            json!({
+                "project_id": id,
+                "title": b["title"],
+                "content": b["content"],
+                "status": status,
+                "created_by": c.me["id"],
+                "updated_at": now()
+            }),
+        )
+        .await?
+        .s("id")
+        .to_owned()
+    } else {
+        let m = c.resource("memos", id, "editor").await?;
+        check(m["document_id"].is_null(), 409, "备忘已沉淀")?;
+        if i.op == Op::Convert {
+            let (d, mut data) = if let Some(target) = b["document_id"].as_str() {
+                c.require("doc:update")?;
+                let d = c.doc(target, "editor").await?;
+                check(d["project_id"] == m["project_id"], 400, "不能跨项目合并")?;
+                let r = c.revision(target, d.s("current_revision_id")).await?;
+                (
+                    d,
+                    json!({
+                        "title": r["title"],
+                        "content": format!("{}\n\n## {}\n\n{}",r.s("content"),m.s("title"),m.s("content")),
+                        "base_revision_id": b["base_revision_id"]
+                    }),
+                )
+            } else {
+                c.require("doc:create")?;
+                (
+                    new_doc(c, m.s("project_id")).await?,
+                    json!({"title": m["title"],"content": m["content"],"folder_id": b["folder_id"]}),
+                )
+            };
+            data["change_summary"] = json!(format!("来自备忘：{}", m.s("title")));
+            exec!(
+                c,
+                "UPDATE memos SET document_id=?,status='processed',resolved_at=?,converted_by=? WHERE id=?",
+                d.s("id"),
+                now(),
+                c.me.s("id"),
+                id
+            );
+            c.record("memo_converted", m.s("title"), id).await?;
+            return save(c, d, &data, None, false).await;
+        }
+        exec!(
+            c,
+            "UPDATE memos SET title=?,content=?,status=?,updated_at=? WHERE id=?",
+            b.s("title"),
+            b.s("content"),
+            status,
+            now(),
+            id
+        );
+        id.to_owned()
+    };
+    c.index(
+        "memo",
+        &key,
+        &format!("{}\n{}", b.s("title"), b.s("content")),
+    )
+    .await?;
+    c.record(
+        if i.op == Op::NewNote {
+            "memo_created"
+        } else {
+            "memo_updated"
+        },
+        b.s("title"),
+        &key,
+    )
+    .await?;
+    if i.op == Op::NewNote {
+        contributions::grant_actor(c).await?;
+    }
+    Ok(one!(c, "SELECT * FROM memos WHERE id=?", key))
+}
+
+pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
+    let id = i.id.as_str();
+    let b = &i.body;
+    let p = &i.params;
+    match i.op {
+        Op::Documents => {
+            let trash = p["trash"] == true;
+            c.project(id, if trash { "editor" } else { "viewer" }, false)
+                .await?;
+            check(!trash || c.token.is_null(), 403, "令牌不可访问回收站")?;
+            let creator = if trash {
+                ",(SELECT created_by FROM document_revisions WHERE document_id=d.id AND revision_number=1) creator_id"
+            } else {
+                ""
+            };
+            let sql = format!(
+                "SELECT {SUMMARY}{creator} {DOCUMENT_SOURCE}
+                WHERE d.project_id=? AND (d.deleted_at IS NOT NULL)=? ORDER BY d.updated_at DESC"
+            );
+            Ok(V::Array(rows!(c, &sql, id, trash)))
+        }
+        Op::Tags => {
+            c.project(id, "viewer", false).await?;
+            Ok(json!(
+                sqlx::query_scalar::<_, String>(
+                    "SELECT DISTINCT value
+                FROM documents,json_each(tags)
+                WHERE project_id=?
+                AND deleted_at IS NULL
+                ORDER BY value"
+                )
+                .bind(id)
+                .fetch_all(&mut *c.tx)
+                .await?
+            ))
+        }
+        Op::CreateDocument => {
+            c.project(id, "editor", false).await?;
+            let draft = p["draft_id"].as_str();
+            check(
+                draft.is_none() || c.token.is_null(),
+                403,
+                "令牌不可访问草稿",
+            )?;
+            let d = new_doc(c, id).await?;
+            let result = save(c, d, b, None, true).await?;
+            if let Some(key) = draft {
+                files::finish_uploads(c, id, key, b.s("content")).await?;
+            }
+            Ok(result)
+        }
+        Op::ReadDocument => {
+            c.doc(id, "viewer").await?;
+            let mut d = describe(c, id).await?;
+            d["draft"] = if c.token.is_object() {
+                V::Null
+            } else {
+                optional!(
+                    c,
+                    "SELECT body FROM drafts WHERE document_id=? AND created_by=?",
+                    id,
+                    c.me.s("id")
+                )
+                .unwrap_or_default()["body"]
+                    .clone()
+            };
+            d["backlinks"] = backlinks(c, id).await?;
+            Ok(d)
+        }
+        Op::UpdateDocument => {
+            let d = c.doc(id, "editor").await?;
+            save(c, d, b, None, true).await
+        }
+        Op::TrashDocument | Op::RecoverDocument => {
+            let deleting = i.op == Op::TrashDocument;
+            let d = if deleting {
+                c.doc(id, "editor").await?
+            } else {
+                c.resource("documents", id, "editor").await?
+            };
+            if deleting
+                && (c.token.is_object() || p.get("base_revision_id").is_some())
+                && d["current_revision_id"] != p["base_revision_id"]
+            {
+                return Err(Failure(
+                    409,
+                    json!({"code": "DOCUMENT_REVISION_CONFLICT","message": "请核对最新版本后再删除"}),
+                )
+                .into());
+            }
+            exec!(
+                c,
+                "UPDATE documents SET deleted_at=? WHERE id=?",
+                deleting.then(now),
+                id
+            );
+            let r = c.revision(id, d.s("current_revision_id")).await?;
+            c.audit(
+                if deleting {
+                    "document_deleted"
+                } else {
+                    "document_recovered"
+                },
+                r.s("title"),
+                id,
+            )
+            .await?;
+            if deleting {
+                shares::invalidate(c).await?;
+                Ok(ok())
+            } else {
+                let doc = describe(c, id).await?;
+                contributions::saved(c, &doc).await?;
+                Ok(doc)
+            }
+        }
+        Op::Purge | Op::PurgePreview => purge(c, i).await,
+        Op::Draft => {
+            c.doc(id, "editor").await?;
+            let t = now();
+            exec!(
+                c,
+                "INSERT INTO drafts (id,created_at,document_id,created_by,updated_at,body)
+                    VALUES (?1,?2,?3,?4,?2,?5) ON CONFLICT(document_id,created_by) DO UPDATE SET updated_at=excluded.updated_at,body=excluded.body",
+                uid(),
+                &t,
+                id,
+                c.me.s("id"),
+                b.to_string()
+            );
+            Ok(json!({"updated_at": t}))
+        }
+        Op::History => {
+            c.doc(id, "viewer").await?;
+            Ok(V::Array(rows!(
+                c,
+                "SELECT r.id,r.created_at,r.created_by,r.revision_number,r.document_id,r.title,r.product_version,r.effective_at,r.change_summary,r.restored_from_revision_id,u.username||CASE WHEN u.deleted_at IS NULL THEN '' ELSE '（已删除）' END author,u.avatar
+                    FROM document_revisions r
+                    JOIN users_with_avatar u ON u.id=r.created_by
+                    WHERE r.document_id=?
+                    ORDER BY r.revision_number DESC",
+                id
+            )))
+        }
+        Op::Snapshot => {
+            c.doc(id, "viewer").await?;
+            Ok(c.revision(id, p.s("revision_id"))
+                .await?
+                .without(&["content_hash"]))
+        }
+        Op::RestoreRevision => {
+            let d = c.doc(id, "editor").await?;
+            let mut r = c.revision(id, b.s("revision_id")).await?;
+            c.audit(
+                "revision_restored",
+                &format!("{} · R{}", r.s("title"), r["revision_number"]),
+                r.s("id"),
+            )
+            .await?;
+            r["change_summary"] = json!(format!("恢复版本 {}", r["revision_number"]));
+            r["base_revision_id"] = b["base_revision_id"].clone();
+            save(c, d, &r, Some(b.s("revision_id")), false).await
+        }
+        Op::Backlinks => {
+            if c.token.is_null() {
+                c.resource("documents", id, "editor").await?;
+            } else {
+                c.doc(id, "viewer").await?;
+            }
+            backlinks(c, id).await
+        }
+        Op::Search => search(c, p).await,
+        _ => notes(c, i).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn references_only_follow_markdown_links() {
+        let id = uid();
+        let link = format!("[read](/#/doc/{id}?revision={})", uid());
+        assert!(points_to(&link, &id));
+        for content in [
+            format!("!{link}"),
+            format!("`{link}`"),
+            format!("```\n{link}\n```"),
+            format!("[other](https://example.org/#/doc/{id})"),
+        ] {
+            assert!(!points_to(&content, &id));
+        }
+    }
+}

@@ -1,0 +1,111 @@
+import { useRef, useState } from "react";
+import { Button, message } from "antd";
+import { UploadOutlined } from "@ant-design/icons";
+import { query, report, request, type User } from "../api";
+import { presets, UserAvatar } from "../UserAvatar";
+
+async function crop(file: File) {
+  if (
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+    file.size > 5 * 1024 * 1024
+  )
+    throw new Error("请选择不超过 5 MB 的 JPG、PNG 或 WebP 图片");
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error("图片无法读取，请重新选择");
+  });
+  try {
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.drawImage(
+      bitmap,
+      (bitmap.width - side) / 2,
+      (bitmap.height - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      128,
+      128,
+    );
+    return canvas.toDataURL("image/jpeg", 0.95);
+  } finally {
+    bitmap.close();
+  }
+}
+
+export function AvatarPicker({ me }: { me: User }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  async function save(value: File | string | null) {
+    if (busy || value === me.avatar) return;
+    setBusy(true);
+    try {
+      const avatar = value instanceof File ? await crop(value) : value;
+      const saved = await request<Pick<User, "avatar">>(
+        "auth/me/avatar",
+        "PUT",
+        { avatar },
+      );
+      query.setQueryData(["me"], { ...me, ...saved });
+      await query.invalidateQueries();
+      message.success("头像已更新");
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="avatar-picker" aria-label="个人头像">
+      <UserAvatar name={me.username} avatar={me.avatar} size={80} />
+      <div>
+        <div className="actions">
+          <Button
+            icon={<UploadOutlined />}
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
+            上传头像
+          </Button>
+          <input
+            hidden
+            type="file"
+            aria-label="选择头像文件"
+            accept="image/jpeg,image/png,image/webp"
+            ref={input}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void save(file);
+            }}
+          />
+          {me.avatar && (
+            <Button type="text" disabled={busy} onClick={() => save(null)}>
+              恢复首字母
+            </Button>
+          )}
+        </div>
+        <small>支持 JPG、PNG、WebP，最大 5 MB。图片将居中裁剪。</small>
+        <div className="avatar-options" role="group" aria-label="选择预设头像">
+          {presets.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-label={label}
+              title={label}
+              disabled={busy}
+              aria-pressed={me.avatar === key}
+              onClick={() => save(key)}
+            >
+              <UserAvatar name={me.username} avatar={key} size={38} />
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

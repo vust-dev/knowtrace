@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/.venv
+**/data
+**/dist
+**/.env
+**/*.db*
+**/__pycache__
+**/test-results
+**/config.toml
+**/target

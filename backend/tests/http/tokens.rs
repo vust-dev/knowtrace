@@ -1,0 +1,286 @@
+use super::*;
+fn grant(c: &Api, mut b: V) -> (V, Api) {
+    b["name"] = json!("测试工具");
+    let t = decode(status(c.send("POST", "tokens", b), 201));
+    assert!(t.get("token_hash").is_none());
+    let api = c.bearer(&t);
+    (t, api)
+}
+
+#[test]
+fn token_lifecycle() {
+    let (s, c, w, p) = owner();
+    c.error("GET", "tokens/current", V::Null, 401);
+    c.error("POST", "tokens", json!({"name":"a","project_ids":[w]}), 403);
+    c.error(
+        "POST",
+        "tokens",
+        json!({"name":"a","project_ids":[p],"expires_at":"2020-01-01T00:00:00Z"}),
+        422,
+    );
+    let (t, h) = grant(&c, json!({"project_ids":[p]}));
+    assert!(t["expires_at"].is_string());
+    assert_eq!(t["scopes"], json!(["read"]));
+    assert_eq!(h.get("tokens/current")["projects"][0]["id"], p);
+    h.error(
+        "POST",
+        format!("projects/{p}/documents"),
+        json!({"title":"X"}),
+        403,
+    );
+    for url in [
+        "tokens",
+        "users",
+        "system/audit",
+        &format!("projects/{p}/export"),
+        &format!("projects/{p}/attachments?draft=true"),
+        &format!("projects/{p}/documents?trash=true"),
+    ] {
+        h.error("GET", url, V::Null, 403);
+    }
+    let listed = c.get("tokens");
+    let secret = t["token"].as_str().unwrap();
+    assert!(!listed.to_string().contains(secret) && !listed.to_string().contains("token_hash"));
+    assert!(listed["tokens"][0]["last_used_at"].is_string());
+    let mut z = zip(c.send("POST", "system/export", V::Null));
+    assert!(
+        !String::from_utf8(member(&mut z, "records.jsonl"))
+            .unwrap()
+            .contains("[\"access_tokens\",")
+    );
+    database(&s.backup(), async |db| {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM access_tokens")
+                .fetch_one(db)
+                .await
+                .unwrap(),
+            0
+        )
+    });
+    database(&s.root(), async |db| {
+        assert_eq!(
+            sqlx::query_scalar::<_, String>("SELECT token_hash FROM access_tokens WHERE id=?")
+                .bind(id(&t))
+                .fetch_one(&mut *db)
+                .await
+                .unwrap(),
+            digest(secret)
+        );
+        sqlx::query("UPDATE access_tokens SET expires_at='2000-01-01' WHERE id=?")
+            .bind(id(&t))
+            .execute(db)
+            .await
+            .unwrap();
+    });
+    h.error("GET", "tokens/current", V::Null, 401);
+    let (t, h) = grant(&c, json!({"project_ids":[p],"expires_at":null}));
+    assert!(t["expires_at"].is_null());
+    c.delete(format!("tokens/{}", id(&t)));
+    h.error("GET", "tokens/current", V::Null, 401);
+    assert!(
+        !c.get("system/audit")
+            .to_string()
+            .contains(t["token"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn project_scope_and_drafts() {
+    let (_s, c, w, p) = owner();
+    let other = c.project(&w);
+    let outside = c.project(&w);
+    let (t, h) = grant(
+        &c,
+        json!({"project_ids":[p,other],"scopes":["doc:update","memo:manage"]}),
+    );
+    assert_eq!(list(&h.get("tokens/current")["projects"]).len(), 2);
+    let d = c.doc(&p, json!({"title":"隔离测试"}));
+    let url = path(&d);
+    for pid in [&other, &outside] {
+        c.doc(
+            pid,
+            json!({"title":"隔离测试","content":format!("[目标](/#/doc/{})",id(&d))}),
+        );
+    }
+    h.error("GET", format!("projects/{outside}/documents"), V::Null, 404);
+    status(
+        h.request("GET", &url)
+            .header("X-KnowTrace-Project", &other)
+            .send()
+            .unwrap(),
+        404,
+    );
+    let results = h.get("search?q=隔离测试");
+    assert_eq!(list(&results).len(), 2);
+    for k in [&p, &other] {
+        find(&results, "project_id", k);
+    }
+    c.put(format!("{url}/draft"), json!({"title":"私密"}));
+    let info = h.get(&url);
+    assert!(info["draft"].is_null());
+    assert_eq!(list(&info["backlinks"]).len(), 1);
+    h.patch(
+        &url,
+        json!({"title":"新版","base_revision_id":revision(&d)}),
+    );
+    assert_eq!(c.get(&url)["draft"]["title"], "私密");
+    let memo = h.post(
+        format!("projects/{p}/memos"),
+        json!({"title":"备忘","content":"资料"}),
+    );
+    h.error(
+        "POST",
+        format!("memos/{}/convert", id(&memo)),
+        json!({}),
+        403,
+    );
+    assert!(
+        c.get("system/audit?action=document_updated")
+            .to_string()
+            .contains(&id(&t))
+    );
+}
+
+#[test]
+fn token_live_role_and_disable() {
+    let (s, c, w, p) = owner();
+    let name = "reader";
+    let uid = c.user(name);
+    let assign = |role| c.assign(&w, name, role);
+    assign("editor");
+    let (_, h) = grant(
+        &s.login(name),
+        json!({"project_ids":[p],"scopes":["doc:create"]}),
+    );
+    assign("viewer");
+    h.error(
+        "POST",
+        format!("projects/{p}/documents"),
+        json!({"title":"受限"}),
+        403,
+    );
+    assign("remove");
+    assert_eq!(h.get("tokens/current")["projects"], json!([]));
+    for active in [false, true] {
+        c.patch(format!("users/{uid}"), json!({"is_active":active}));
+    }
+    h.error("GET", "tokens/current", V::Null, 401);
+    assign("editor");
+    let (t, h) = grant(&s.login(name), json!({"project_ids":[p]}));
+    let plan = c.get(format!("users/{uid}/deletion"));
+    status(
+        c.send(
+            "DELETE",
+            format!("users/{uid}"),
+            json!({"username":name,"token":plan["token"]}),
+        ),
+        200,
+    );
+    h.error("GET", "tokens/current", V::Null, 401);
+    database(&s.root(), async |db| {
+        assert!(
+            sqlx::query_scalar::<_, String>("SELECT revoked_at FROM access_tokens WHERE id=?")
+                .bind(id(&t))
+                .fetch_one(db)
+                .await
+                .is_ok()
+        )
+    });
+}
+
+#[test]
+fn provisioning_scopes() {
+    let (_s, c, w, p) = owner();
+    c.error("POST", "tokens", json!({"name":"empty"}), 422);
+    c.error(
+        "POST",
+        "tokens",
+        json!({"name":"empty","scopes":["project:create"]}),
+        422,
+    );
+    let (_, read) = grant(&c, json!({"project_ids":[p]}));
+    read.error("POST", "workspaces", json!({"name":"no"}), 403);
+    let (_, space) = grant(&c, json!({"scopes":["workspace:create"]}));
+    let new = space.workspace();
+    let url = format!("workspaces/{new}/projects");
+    space.error("POST", &url, json!({"name":"no"}), 403);
+    let (_, project) = grant(&c, json!({"scopes":["project:create"],"workspace_ids":[w]}));
+    project.error("POST", url, json!({"name":"no"}), 404);
+    project.error("POST", "workspaces", json!({"name":"no"}), 403);
+    project.error("GET", format!("projects/{p}/documents"), V::Null, 404);
+    let pid = project.project(&w);
+    let info = project.get("tokens/current");
+    assert_eq!(list(&info["projects"]).len(), 1);
+    assert_eq!(info["projects"][0]["id"], pid);
+    project.error(
+        "POST",
+        format!("projects/{pid}/documents"),
+        json!({"title":"no"}),
+        403,
+    );
+}
+
+#[test]
+fn token_retention_across_accounts_requires_cleanup() {
+    use std::collections::BTreeSet;
+    let (s, c, _, p) = owner();
+    c.user("other");
+    let other = s.login("other");
+    let [active, revoked, expired, recent, old, both] =
+        [0; 6].map(|_| id(&grant(&c, json!({"project_ids":[p], "expires_at":null})).0));
+    for token in [&revoked, &old, &both] {
+        c.delete(format!("tokens/{token}"));
+    }
+    let cutoff = chrono::Utc::now() - chrono::TimeDelta::days(30);
+    database(&s.root(), async |db| {
+        sqlx::query("UPDATE access_tokens SET revoked_at=? WHERE id=?")
+            .bind(cutoff.to_rfc3339())
+            .bind(&old)
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        // A later revocation must not restart the retention period after expiry.
+        for (token, hours) in [(&expired, -1), (&both, -1), (&recent, 1)] {
+            sqlx::query("UPDATE access_tokens SET expires_at=? WHERE id=?")
+                .bind((cutoff + chrono::TimeDelta::hours(hours)).to_rfc3339())
+                .bind(token)
+                .execute(&mut *db)
+                .await
+                .unwrap();
+        }
+    });
+    let ids = || {
+        list(&c.get("tokens")["tokens"])
+            .iter()
+            .map(id)
+            .collect::<BTreeSet<_>>()
+    };
+    other.error(
+        "POST",
+        "tokens",
+        json!({"name":"拒绝","project_ids":[p]}),
+        403,
+    );
+    assert_eq!(ids().len(), 6);
+    grant(&other, json!({"scopes":["workspace:create"]}));
+    assert_eq!(ids().len(), 6);
+    let preview = c.get("system/cleanup");
+    assert_eq!(preview["pending"]["tokens"], 3);
+    c.post(
+        "system/cleanup/run",
+        json!({"confirmation":preview["confirmation"]}),
+    );
+    assert_eq!(ids(), BTreeSet::from([active, revoked, recent]));
+    database(&s.root(), async |db| {
+        assert_eq!(
+            sqlx::query_scalar::<_, String>(
+                "SELECT action FROM audit_logs WHERE target_id=? ORDER BY action"
+            )
+            .bind(old)
+            .fetch_all(db)
+            .await
+            .unwrap(),
+            ["token_created", "token_revoked"]
+        );
+    });
+}

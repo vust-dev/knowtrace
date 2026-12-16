@@ -1,0 +1,8 @@
+.festival-sample[data-theme="spring"],
+.cover:has([data-theme="spring"]) {
+  background: linear-gradient(140deg, #fff8eb, #ffe3c7);
+}
+.festival-shower[data-theme="spring"] i {
+  background: #e46243;
+  border-radius: 50% 0;
+}

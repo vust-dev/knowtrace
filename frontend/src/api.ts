@@ -1,0 +1,215 @@
+import { QueryClient, useQuery } from "@tanstack/react-query";
+import { message } from "antd";
+import type { components } from "./api.generated";
+export type Save = components["schemas"]["Save"];
+export type User = {
+  appearance?: components["schemas"]["Appearance"];
+  avatar?: string | null;
+  id: string;
+  username: string;
+  is_admin: boolean;
+  is_active: boolean;
+};
+export type Item = {
+  sharing_enabled?: boolean;
+  id: string;
+  name: string;
+  role: string;
+  parent_id: string | null;
+  sort_order: number;
+  username: string;
+};
+export type Doc = Save & {
+  created_by?: string;
+  avatar?: string | null;
+  creator_id?: string;
+  deleted_at?: string | null;
+  id: string;
+  current_revision_id: string;
+  revision_number: number;
+  updated_at: string;
+  author: string;
+  draft?: Save;
+  backlinks: { id: string; title: string }[];
+};
+export type Revision = Save & {
+  created_by: string;
+  avatar?: string | null;
+  id: string;
+  revision_number: number;
+  created_at: string;
+  author: string;
+};
+export type Memo = {
+  id: string;
+  title: string;
+  content: string;
+  document_id: string;
+  status: string;
+  updated_at: string;
+};
+export type FileInfo = {
+  id: string;
+  original_filename: string;
+  created_by: string;
+  created_at: string;
+  size: number;
+  url: string;
+  content_type: string;
+};
+export const query = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
+export const api = "/api/v1/";
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    msg: string,
+  ) {
+    super(msg);
+  }
+}
+let endingSession = false;
+async function send(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+) {
+  const file = body instanceof FormData;
+  const previous =
+    path === "auth/status" && sessionStorage.getItem("knowtrace:account");
+  const r = await fetch(api + path, {
+    method,
+    signal,
+    headers: {
+      "X-KnowTrace": "1",
+      ...(previous ? { "X-KnowTrace-Previous-Account": previous } : {}),
+      ...(!file && body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: file ? body : JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const data = await r.json();
+    if (r.status === 401 && !endingSession && !path.startsWith("auth/"))
+      location.reload();
+    throw new ApiError(r.status, data.message || "请求失败");
+  }
+  return r;
+}
+export async function request<T>(...args: Parameters<typeof send>): Promise<T> {
+  return (await send(...args)).json();
+}
+export async function readPage<T>(path: string) {
+  const response = await send(path);
+  return {
+    rows: (await response.json()) as T[],
+    total: Number(response.headers.get("X-Total-Count")),
+  };
+}
+export function read<T>(path: string) {
+  return request<T>(path);
+}
+export function useData<T>(path: string) {
+  const { data } = useQuery({
+    queryKey: [path],
+    enabled: !!path,
+    queryFn: () => read<T>(path),
+  });
+  return data;
+}
+export function usePasswordPolicy() {
+  const info = useData<{
+    min_password_length: number;
+    reject_weak_passwords: boolean;
+  }>("system/info");
+  const min = info?.min_password_length;
+  return {
+    extra: min
+      ? `至少 ${min} 个字符${info.reject_weak_passwords ? "，避免常见密码、重复字符或使用用户名" : ""}`
+      : undefined,
+    rules: [
+      { required: true, message: "请输入密码" },
+      {
+        validator: async (_: unknown, value?: string) => {
+          if (min && value && Array.from(value).length < min)
+            throw new Error(`密码至少需要 ${min} 个字符`);
+        },
+      },
+    ],
+  };
+}
+export function useAttachmentRules() {
+  const info = useData<{
+    attachment_extensions: string[];
+    max_upload_size_mb: number;
+  }>("system/info");
+  const formats = info?.attachment_extensions;
+  if (!formats) return;
+  return {
+    accept: formats.join(","),
+    hint:
+      "支持 " +
+      formats.map((ext) => ext.slice(1).toUpperCase()).join("、") +
+      "，单个文件不超过 " +
+      info.max_upload_size_mb +
+      " MB。非图片附件仅供下载。",
+  };
+}
+export function report(error: unknown) {
+  message.error(error instanceof Error ? error.message : "操作失败");
+}
+// A normal mutation refetches protected queries. After logout their 401s
+// could reload the old article before the URL has been cleared.
+export async function endSession(passwords?: {
+  old_password: string;
+  password: string;
+}) {
+  if (endingSession) return;
+  endingSession = true;
+  try {
+    if (passwords) {
+      await request("auth/me", "PATCH", passwords);
+    } else {
+      await request("auth/logout", "POST");
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith("knowtrace:")) sessionStorage.removeItem(key);
+      }
+    }
+    window.history.replaceState(null, "", location.pathname);
+    location.reload();
+  } catch (error) {
+    endingSession = false;
+    report(error);
+  }
+}
+
+export async function act<T = unknown>(
+  path: string,
+  method: string,
+  body?: unknown,
+  done?: (data: T) => void,
+) {
+  try {
+    const data = await request<T>(path, method, body);
+    await query.invalidateQueries();
+    done?.(data);
+  } catch (error) {
+    report(error);
+  }
+}
+export { date } from "./datetime";
+export const statuses = {
+  draft: "草稿",
+  active: "有效",
+  deprecated: "已废弃",
+  archived: "已归档",
+};
+export const options = (items: Item[]) =>
+  items.map((i) => ({ label: i.name, value: i.id }));
+
+// The API represents the project root with null. Select needs a string value.
+export const folderOptions = (folders: Item[]) => [
+  { label: "根目录", value: "" },
+  ...options(folders),
+];

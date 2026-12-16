@@ -1,0 +1,181 @@
+.brand:has(.festival-mark),
+header:has(.festival-trim) {
+  position: relative;
+}
+.festival-art {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+.festival-art svg {
+  width: 100%;
+  display: block;
+}
+.festival-mark {
+  position: absolute;
+  top: -12px;
+  left: -5px;
+  width: 32px;
+  transform: rotate(-14deg);
+}
+.festival-trim {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  width: 145px;
+  overflow: hidden;
+  height: 18px;
+}
+.festival-trim svg {
+  transform: scaleY(0.55);
+  transform-origin: top;
+}
+.festival-icon {
+  width: 24px;
+}
+.festival-icon svg {
+  height: 28px;
+}
+.festival-toggle.ant-btn {
+  padding: 4px;
+  flex-shrink: 0;
+}
+.festival-toggle + .account {
+  margin-left: 0;
+}
+aside > .festival-scene {
+  width: min(90%, 176px);
+  margin: 12px auto 0;
+  flex: none;
+}
+.festival-options {
+  max-width: 250px;
+}
+.festival-options .ant-btn {
+  display: block;
+  padding-inline: 0;
+}
+.festival-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+.festival-preview .ant-select {
+  width: min(100%, 252px);
+}
+.festival-preview small {
+  display: block;
+  margin: 10px 0;
+}
+.festival-sample {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 16px;
+  padding: 20px;
+  background: #e2f5ed;
+}
+.festival-sample .festival-art {
+  flex: 0 0 48%;
+}
+.festival-sample strong {
+  font-size: 22px;
+}
+.entry-art {
+  display: contents;
+}
+.entry-art:has(.festival-scene) .art {
+  display: none;
+}
+.entry-art .festival-scene svg {
+  max-height: 45vh;
+}
+.signin .festival-greeting {
+  color: #087963;
+  margin: -18px 0 22px;
+  font-size: 14px;
+}
+.signin .guest-dismiss {
+  display: block;
+  font-size: 13px;
+  margin: 10px auto 0;
+  color: #507069;
+}
+.festival-shower {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 66px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.festival-shower:has(~ .entry) {
+  height: 100dvh;
+  width: 51vw;
+}
+.festival-shower i {
+  position: absolute;
+  top: -12px;
+  width: 6px;
+  height: 9px;
+  border-radius: 2px;
+  background: #e5a83b;
+  animation: festival-fall 3.4s ease-out both;
+}
+.festival-shower i:nth-child(3n) {
+  background: #da5142;
+}
+.festival-shower i:nth-child(3n + 1) {
+  background: #1f9b80;
+}
+.festival-shower[data-paused="true"] i {
+  animation-play-state: paused;
+}
+@keyframes festival-fall {
+  0% {
+    top: -12px;
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.96;
+  }
+  100% {
+    top: 100%;
+    transform: translateX(32px) rotate(260deg);
+    opacity: 0;
+  }
+}
+@media (max-width: 800px) {
+  .festival-trim,
+  .festival-shower:has(~ .entry) {
+    display: none;
+  }
+  .festival-sample {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .festival-sample .festival-art {
+    max-width: 260px;
+    margin: auto;
+    width: 100%;
+  }
+}
+@media (max-height: 660px) {
+  aside > .festival-scene {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .festival-shower {
+    display: none;
+  }
+}
+@media print {
+  .festival-art,
+  .festival-shower,
+  .festival-toggle {
+    display: none;
+  }
+}

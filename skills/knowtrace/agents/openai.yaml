@@ -1,0 +1,4 @@
+interface:
+  display_name: "KnowTrace"
+  short_description: "在当前仓库绑定的 KnowTrace 项目中检索和维护知识、备忘及附件"
+  default_prompt: "使用 $knowtrace 查找当前项目的版本日志，列出与本次改动有关的文章。"

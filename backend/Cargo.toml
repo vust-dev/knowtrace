@@ -1,0 +1,66 @@
+[package]
+name = "knowtrace"
+version = "0.1.0"
+rust-version = "1.100.1"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+axum = { version = "0.8", features = ["multipart"] }
+base64 = "0.22"
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+ipnet = "2"
+jsonschema = { version = "0.37", default-features = false }
+mime_guess = "2"
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false }
+rand = "0.8"
+regex = "1"
+rust-embed = { version = "8.14", features = ["debug-embed"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+shadow-rs = { version = "2.0.0", default-features = false }
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+subtle = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+toml = "0.9"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "4.6", default-features = false }
+
+[build-dependencies]
+shadow-rs = { version = "2.0.0", default-features = false, features = ["build"] }
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[dev-dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "multipart", "cookies"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"
+
+[profile.fast-release]
+inherits = "release"
+lto = false
+strip = false
+codegen-units = 256
+opt-level = 3

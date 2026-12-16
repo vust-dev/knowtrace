@@ -1,0 +1,788 @@
+* {
+  box-sizing: border-box;
+}
+body,
+button,
+textarea {
+  font:
+    15px/1.65 system-ui,
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+    "Noto Sans SC Variable",
+    sans-serif;
+  color: #203731;
+}
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+button:hover,
+a,
+.upload {
+  color: #057760;
+}
+a {
+  text-decoration: none;
+}
+h1 {
+  font-size: 30px;
+  letter-spacing: -0.8px;
+  margin: 14px 0 22px;
+  line-height: 1.4;
+}
+p,
+small,
+.muted {
+  color: #6d7d78;
+}
+small,
+.muted {
+  font-size: 13px;
+}
+.brand,
+.actions,
+.row,
+header,
+.body,
+.entry,
+.editor,
+.fields,
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand {
+  gap: 10px;
+  font: 750 22px system-ui;
+  letter-spacing: -0.9px;
+}
+.row {
+  justify-content: space-between;
+}
+.actions,
+.wrap,
+.fields {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.entry {
+  min-height: 100dvh;
+  gap: 0;
+}
+.cover,
+.signin {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.cover {
+  background: linear-gradient(144deg, #edf9ee, #ceefe2);
+  width: 51%;
+  min-height: 100dvh;
+  padding: 6vh 5vw 4vh;
+  overflow: hidden;
+}
+.cover h1 {
+  font-size: clamp(28px, 3.1vw, 54px);
+  margin-bottom: 10px;
+}
+.cover p {
+  font-size: 17px;
+  color: #496e61;
+  margin: 0;
+}
+.cover small,
+.cover footer {
+  font: 600 12px system-ui;
+  letter-spacing: 2px;
+  color: #2c7864;
+}
+.cover footer {
+  letter-spacing: 0.6px;
+}
+.art {
+  width: 100%;
+  max-height: 47vh;
+}
+.signin {
+  flex: 1;
+  align-items: center;
+  padding: 32px;
+}
+.signin form {
+  width: min(100%, 380px);
+}
+.signin h1 {
+  margin-bottom: 8px;
+}
+.signin p {
+  margin: 0 0 34px;
+}
+.signin .ant-input-affix-wrapper,
+.signin button {
+  height: 46px;
+}
+.signin .ant-input-prefix {
+  margin-right: 10px;
+  color: #779289;
+}
+.signin button {
+  margin-top: 8px;
+}
+header {
+  height: 68px;
+  padding: 0 26px;
+  gap: 14px;
+  border-bottom: 1px solid #e0e9e6;
+}
+header .brand {
+  margin-right: 30px;
+}
+header b {
+  color: #bbc6c3;
+}
+header .ant-select {
+  max-width: 170px;
+}
+.search {
+  margin-left: auto;
+  max-width: 380px;
+  background: #f6f8f7;
+  border-color: #e7eeea;
+}
+.account {
+  margin-left: 12px;
+  white-space: nowrap;
+  gap: 8px;
+}
+.shell.ant-layout {
+  background: white;
+  height: 100dvh;
+}
+.body {
+  align-items: stretch;
+  gap: 0;
+  min-height: 0;
+  flex: 1;
+}
+aside {
+  background: #f7f9f8;
+  width: 255px;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 16px 14px;
+  border-right: 1px solid #e3ebe7;
+  overflow: auto;
+}
+nav {
+  margin: 18px 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e3ebe7;
+}
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 16px;
+  font-size: 14px;
+  border-radius: 7px;
+}
+nav button:hover,
+.active {
+  background: #e1f1e9;
+  color: #086f59;
+  font-weight: 600;
+}
+nav .anticon {
+  font-size: 17px;
+}
+aside .muted {
+  margin: 0 10px 10px;
+}
+.tree {
+  flex: 1;
+  min-height: 90px;
+  overflow: auto;
+}
+.tree .ant-tree {
+  background: transparent;
+}
+.tree .ant-tree-treenode {
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 2px;
+}
+.tree .ant-tree-indent-unit {
+  width: 18px;
+  position: relative;
+}
+.tree .ant-tree-indent-unit::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: -18px;
+  height: 34px;
+  border-left: 1px solid #d3e0db;
+}
+.tree .ant-tree-switcher {
+  align-self: center;
+  width: 20px;
+  margin: 0;
+  color: #677e76;
+}
+.tree .ant-tree-node-content-wrapper {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 4px;
+  gap: 8px;
+}
+.tree .ant-tree-node-content-wrapper .ant-tree-iconEle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  font-size: 16px;
+  color: #71847e;
+}
+.tree .folder-icon {
+  color: #14816a;
+}
+.tree .ant-tree-title,
+.tree-label {
+  min-width: 0;
+  flex: 1;
+}
+.tree-folder {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-weight: 500;
+}
+.tree-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree .ant-tree-node-content-wrapper.ant-tree-node-selected {
+  color: #086f59;
+  background: #e1f1e9;
+}
+.tree-folder button {
+  color: #70867f;
+}
+@media (hover: hover) {
+  .tree-folder button {
+    opacity: 0;
+  }
+  .ant-tree-treenode:hover .tree-folder button,
+  .ant-tree-treenode:focus-within .tree-folder button,
+  .ant-tree-treenode-selected .tree-folder button {
+    opacity: 1;
+  }
+}
+.tree p {
+  font-size: 13px;
+  text-align: center;
+}
+.content {
+  padding: 36px clamp(24px, 5vw, 94px) 80px;
+  overflow: auto;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.content > .ant-empty {
+  margin: 15vh auto;
+}
+.content .ant-select {
+  min-width: 116px;
+}
+.grow {
+  flex: 1;
+  min-width: 120px;
+}
+.entryRow {
+  padding: 18px 6px;
+  border-bottom: 1px solid #e6ece9;
+}
+.entryRow > .anticon {
+  font-size: 22px;
+  color: #42917d;
+}
+.entryRow p {
+  margin: 5px 0;
+  font-size: 13px;
+}
+.entryRow button:not(.ant-btn) {
+  font-weight: 600;
+}
+.list {
+  margin-top: 20px;
+  border-top: 1px solid #e6ece9;
+}
+.upload,
+summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+summary {
+  margin: 22px 0 12px;
+}
+article {
+  margin: 24px auto;
+  padding: 16px 0;
+  border-top: 1px solid #e6ece9;
+  font-size: 16px;
+  line-height: 1.85;
+}
+.backlinks {
+  border-top: 1px solid #e6ece9;
+  padding-top: 16px;
+  overflow-wrap: anywhere;
+}
+.backlinks h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.backlinks ul {
+  margin: 8px 0;
+  padding-left: 1.3em;
+}
+.backlinks a:hover {
+  text-decoration: underline;
+}
+article p {
+  color: inherit;
+}
+article .ant-image,
+article img {
+  max-width: 100%;
+}
+article blockquote {
+  border-left: 3px solid #58a08a;
+  margin: 16px 0;
+  padding-left: 20px;
+  color: #568075;
+}
+article table {
+  border-collapse: collapse;
+}
+article td,
+article th {
+  border: 1px solid #d7e3df;
+  padding: 6px 12px;
+}
+pre,
+code {
+  background: #f4f7f6;
+  padding: 4px;
+  border-radius: 4px;
+  overflow: auto;
+}
+pre {
+  padding: 14px;
+}
+.plain,
+.diff {
+  white-space: pre-wrap;
+}
+.added {
+  background: #d6f7e1;
+}
+.removed {
+  background: #ffe4df;
+}
+.title.ant-input {
+  font-size: 28px;
+  font-weight: 650;
+  margin-block: 16px;
+  padding: 6px 10px;
+}
+.knowledge-tags.ant-select {
+  width: min(232px, 100%);
+}
+.toolbar {
+  margin-top: 16px;
+  padding: 8px;
+  background: #f6f9f8;
+  border: 1px solid #dce6e1;
+  border-radius: 10px 10px 0 0;
+}
+.scroll-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.preview-content {
+  display: flow-root;
+}
+.editor {
+  gap: 0;
+  align-items: stretch;
+  border: 1px solid #dce6e1;
+  border-top: 0;
+  height: max(42vh, 310px);
+}
+.editor textarea,
+.editor article {
+  margin: 0;
+  padding: 20px;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  border: none;
+}
+.editor textarea {
+  outline-color: #73b89e;
+  resize: none;
+  font:
+    15px/1.8 monospace,
+    "Microsoft YaHei",
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+    "Noto Sans SC Variable";
+}
+.editor article {
+  overflow-anchor: none;
+  border-left: 1px solid #dce6e1;
+}
+.fields,
+.ant-form-inline {
+  margin: 16px 0;
+}
+.fields > * {
+  flex: 1;
+  min-width: 145px;
+}
+.mobile,
+.mobile.ant-btn {
+  display: none;
+}
+@media (max-width: 800px) {
+  .mobile,
+  .mobile.ant-btn {
+    display: flex;
+  }
+  .cover,
+  header .brand,
+  header b {
+    display: none;
+  }
+  .signin form {
+    max-width: 100%;
+  }
+  .signin h1 {
+    margin-top: 44px;
+  }
+  header {
+    padding: 8px;
+    gap: 2px;
+    height: auto;
+    flex-wrap: wrap;
+  }
+  header .ant-select {
+    max-width: 30%;
+  }
+  .search {
+    order: 5;
+    max-width: none;
+    margin-top: 5px;
+  }
+  .account {
+    margin-left: auto;
+    font-size: 0;
+  }
+  aside {
+    display: none;
+  }
+  aside.open {
+    display: flex;
+    position: absolute;
+    z-index: 10;
+    top: 98px;
+    bottom: 0;
+    box-shadow: 5px 10px 20px #0001;
+  }
+  .content {
+    padding: 22px 16px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .entryRow {
+    flex-wrap: wrap;
+  }
+}
+.diagram {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #dce6e1;
+  border-radius: 8px;
+  background: white;
+  text-align: center;
+}
+.diagram .ant-image img {
+  max-height: 65vh;
+  object-fit: contain;
+}
+.editor .diagram .ant-image img {
+  max-height: max(30vh, 205px);
+}
+.diagram [role="status"] {
+  color: #6d7d78;
+  font-size: 14px;
+}
+.diagram [role="alert"] {
+  color: #a33c17;
+  font-size: 14px;
+}
+.diagram pre {
+  text-align: left;
+  margin-bottom: 0;
+}
+.draft-actions {
+  justify-content: flex-end;
+}
+.draft-actions > :first-child {
+  margin-right: auto;
+}
+.attachment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.attachment-card {
+  overflow: hidden;
+  border: 1px solid #dce6e1;
+  border-radius: 10px;
+}
+.attachment-thumb {
+  height: 144px;
+  background: #f4f8f7;
+  border-bottom: 1px solid #e4ece8;
+}
+.attachment-thumb > a {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 13px;
+}
+.attachment-thumb > a .anticon {
+  justify-content: center;
+  font-size: 36px;
+}
+.attachment-info {
+  padding: 12px;
+}
+.attachment-name {
+  display: block;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-info .row {
+  margin-top: 12px;
+}
+.purge-files {
+  max-height: 144px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: #f4f8f7;
+  border-radius: 6px;
+  padding: 10px 14px 10px 30px;
+}
+
+.connection {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: auto 1fr;
+  padding: clamp(22px, 4vw, 48px);
+  background:
+    radial-gradient(ellipse at 50% 30%, #e3f6ed, transparent 64%),
+    linear-gradient(160deg, #f6fcf8, white 72%);
+}
+.connection section {
+  place-self: center;
+  text-align: center;
+  padding: 16px 0 8vh;
+}
+.connection .art {
+  display: block;
+  width: min(380px, 100%);
+  max-height: 32dvh;
+  margin: auto;
+  mask-image: radial-gradient(ellipse, black 54%, transparent 76%);
+}
+.connection h1 {
+  margin: 18px 0 10px;
+  font-size: clamp(22px, 4vw, 30px);
+}
+.connection p {
+  margin: 0 auto 26px;
+  max-width: 26em;
+  color: #536d65;
+  text-wrap: balance;
+}
+.connection .ant-btn {
+  min-width: 152px;
+  height: 44px;
+}
+.connection-spinner {
+  color: #087963;
+  font-size: 26px;
+  height: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .connection {
+    animation: connection-in 0.2s 0.25s backwards;
+  }
+  @keyframes connection-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+.shared-page {
+  max-width: 920px;
+  padding: 32px 24px 80px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.shared-page > .row {
+  margin-bottom: 42px;
+}
+.shared-page article {
+  overflow-x: auto;
+}
+.shared-file {
+  color: #057760;
+  text-decoration: underline;
+}
+.share-expiry {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.share-password {
+  max-width: 380px;
+  margin: clamp(48px, 14vh, 160px) auto;
+}
+.share-password h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 23px;
+  margin-bottom: 24px;
+}
+.share-password h1 .anticon {
+  color: #087963;
+}
+.share-password .ant-alert {
+  margin-bottom: 16px;
+}
+.share-password .ant-form-item {
+  margin-bottom: 18px;
+}
+.share-controls {
+  display: flex;
+  margin-top: 16px;
+  gap: 8px;
+}
+
+pre.diff {
+  padding-inline: 0;
+  font-family:
+    ui-monospace, Consolas, "Microsoft YaHei", "PingFang SC",
+    "Noto Sans CJK SC", "Source Han Sans SC", "Noto Sans SC Variable", monospace;
+}
+.diff > span {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  padding-right: 12px;
+}
+.diff-marker {
+  text-align: center;
+  user-select: none;
+}
+.revision-compare .ant-select {
+  max-width: 100%;
+}
+.revision-list {
+  container-type: inline-size;
+  margin-top: 20px;
+}
+.revision-list table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+.revision-list th {
+  background: #f4f7f6;
+  font-size: 13px;
+  color: #526961;
+}
+.revision-list th,
+.revision-list td {
+  padding: 12px;
+}
+.revision-list th:first-child {
+  width: 26%;
+}
+.revision-list th:nth-child(3) {
+  width: 15%;
+}
+.revision-list th:nth-child(4) {
+  width: 204px;
+}
+.revision-list th:last-child {
+  width: 116px;
+}
+.revision-list td:last-child,
+.revision-list th:last-child {
+  text-align: center;
+}
+.revision-list td:first-child button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 740px) {
+  .revision-list thead {
+    display: none;
+  }
+  .revision-list table,
+  .revision-list tbody {
+    display: block;
+  }
+  .revision-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+  }
+  .revision-list td {
+    padding: 0;
+  }
+  .revision-list td:nth-child(-n + 3) {
+    grid-column: 1/-1;
+  }
+  .revision-list td[data-label]::before {
+    content: attr(data-label) " · ";
+    color: #526961;
+  }
+}

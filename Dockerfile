@@ -1,0 +1,29 @@
+FROM node:24-trixie-slim AS web
+WORKDIR /build
+RUN npm install -g pnpm@12.29.0
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ .
+RUN pnpm build
+
+FROM rust:1.100.1-trixie AS server
+ARG TARGETARCH
+ARG KNOWTRACE_BUILD_COMMIT
+WORKDIR /build
+COPY backend/build.rs backend/Cargo.toml backend/Cargo.lock backend/openapi.json ./
+COPY backend/migrations/*.sql migrations/
+COPY backend/src/*.rs backend/src/*.sql src/
+COPY --from=web /build/dist /frontend/dist
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=knowtrace-${TARGETARCH},target=/build/target \
+    cargo build --release --locked && cp target/release/knowtrace /knowtrace
+
+FROM debian:trixie-slim
+WORKDIR /app
+ENV KNOWTRACE_DATA=/data KNOWTRACE_BIND=0.0.0.0:8000
+RUN useradd -m -u 10001 knowtrace && install -d -m 750 -o knowtrace -g knowtrace /data && command -v setpriv
+COPY --from=server /knowtrace /usr/local/bin/
+COPY --chmod=755 backend/entrypoint.sh /usr/local/bin/
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+EXPOSE 8000
+CMD ["knowtrace"]

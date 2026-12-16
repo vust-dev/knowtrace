@@ -1,0 +1,4 @@
+.festival-sample[data-theme="new-year"],
+.cover:has([data-theme="new-year"]) {
+  background: linear-gradient(140deg, #f5f8ff, #d6edef);
+}

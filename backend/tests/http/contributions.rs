@@ -1,0 +1,238 @@
+use super::*;
+
+#[test]
+fn profiles_require_shared_access_and_count_both_ends_of_citations() {
+    let (s, c, w, p) = owner();
+    let author = id(&c.get("auth/me"));
+    let profile = format!("profiles/{author}");
+    let reader = c.user("reader");
+    let r = s.login("reader");
+    r.error("GET", &profile, V::Null, 404);
+    c.error("GET", format!("profiles/{reader}"), V::Null, 404);
+    c.assign(&w, "reader", "viewer");
+    let token = c.post(
+        "tokens",
+        json!({"name":"Skill","project_ids":[p],"scopes":["doc:create"]}),
+    );
+    let ai = c.bearer(&token);
+    let d = ai.doc(&p, json!({"title":"共同文章","content":"初稿"}));
+    ai.error("GET", &profile, V::Null, 403);
+    c.patch(
+        path(&d),
+        json!({"title":"共同文章","content":"新版","base_revision_id":revision(&d)}),
+    );
+    let link = format!("[参考](/#/doc/{})", id(&d));
+    let private = c.project(&c.workspace());
+    c.doc(&private, json!({"title":"隐藏文章","content":link}));
+    let source = c.doc(
+        &p,
+        json!({"title":"引用","content":format!("{link} {link}"),"links":[{"document_id":id(&d),"name":"关联"}]}),
+    );
+    let own = c.get(&profile);
+    assert_eq!(own["stats"]["created"], 3);
+    assert_eq!(own["stats"]["cited"], 2);
+    assert_eq!(own["progress"]["hub"]["current"], 0);
+    assert!(own["stats"].get("cited_by_others").is_none());
+    let visible = r.get(&profile);
+    assert_eq!(visible["stats"]["created"], 2);
+    assert_eq!(visible["stats"]["revisions"], 3);
+    assert_eq!(visible["stats"]["cited"], 1);
+    assert_eq!(
+        visible["stats"]["heatmap"][visible["stats"]["today"].as_str().unwrap()],
+        2
+    );
+    assert!(visible.get("progress").is_none() && !visible.to_string().contains("隐藏文章"));
+    assert!(
+        find(&visible["badges"], "badge", "first")
+            .get("created_at")
+            .is_none()
+    );
+    c.delete(path(&source));
+    assert_eq!(r.get(&profile)["stats"]["cited"], 0);
+    c.assign(&w, "reader", "remove");
+    r.error("GET", &profile, V::Null, 404);
+}
+
+#[test]
+fn one_vote_per_reader_and_feature_switches() {
+    let (s, c, w, p) = owner();
+    c.user("reviewer");
+    let r = s.login("reviewer");
+    let profile = format!("profiles/{}", id(&c.get("auth/me")));
+    let d = c.doc(&p, json!({"title":"被评价的文章"}));
+    let url = format!("{}/feedback", path(&d));
+    let mut vote = json!({"revision_id":revision(&d),"vote":"helpful"});
+    c.error("PUT", &url, vote.clone(), 403);
+    s.client().error("GET", &url, V::Null, 401);
+    r.error("GET", &url, V::Null, 403);
+    c.assign(&w, "reviewer", "viewer");
+    for _ in 0..2 {
+        assert_eq!(r.put(&url, vote.clone())["helpful"], 1);
+    }
+    assert_eq!(c.get(&profile)["progress"]["appreciated"]["current"], 1);
+    vote["vote"] = json!("improve");
+    assert_eq!(r.put(&url, vote.clone())["helpful"], 0);
+    assert_eq!(c.get(&profile)["progress"]["appreciated"]["current"], 0);
+    let updated = c.patch(
+        path(&d),
+        json!({"title":"新版本","base_revision_id":revision(&d)}),
+    );
+    assert_eq!(c.get(&url)["improve"], 1);
+    r.error("PUT", &url, vote, 409);
+    let old = c.get("system/info");
+    let mut config = old.clone();
+    for key in ["profiles_enabled", "badges_enabled", "feedback_enabled"] {
+        config[key] = json!(false);
+    }
+    c.put("system/settings", config.clone());
+    for endpoint in [profile.as_str(), "auth/me/badges", &url] {
+        c.error("GET", endpoint, V::Null, 404);
+    }
+    c.error("PUT", "auth/me/badges", json!({"badges":["first"]}), 404);
+    config["profiles_enabled"] = json!(true);
+    c.put("system/settings", config);
+    assert!(c.get(&profile).get("badges").is_none());
+    c.put("system/settings", old);
+    assert_eq!(r.get(&url)["mine"], "improve");
+    assert_eq!(
+        r.put(&url, json!({"revision_id":revision(&updated),"vote":null}))["improve"],
+        0
+    );
+}
+
+#[test]
+fn permanent_badges_and_limited_showcase() {
+    let (s, c, _, p) = owner();
+    let profile = format!("profiles/{}", id(&c.get("auth/me")));
+    let url = "auth/me/badges";
+    let d = c.doc(&p, json!({"title":"首篇"}));
+    let earned = c.get(url)[0]["created_at"].clone();
+    c.put(url, json!({"badges":["first"]}));
+    c.error(
+        "PUT",
+        url,
+        json!({"badges":["first","writer","builder","partner"]}),
+        422,
+    );
+    c.error("PUT", url, json!({"badges":["partner"]}), 422);
+    c.error("PUT", url, json!({"badges":["first","first"]}), 422);
+    c.delete(path(&d));
+    let after = c.get(&profile);
+    assert_eq!(after["stats"]["created"], 0);
+    assert_eq!(after["badges"][0]["featured"], 1);
+    assert_eq!(after["badges"][0]["created_at"], earned);
+    c.put("auth/me/badges/seen", json!({"badges":["first"]}));
+    assert_eq!(c.get(url)[0]["seen"], 1);
+    database(&s.root(), async |db| {
+        sqlx::query("UPDATE users SET created_at='2020-01-01'")
+            .execute(db)
+            .await
+            .unwrap();
+    });
+    let other = s.login("admin");
+    assert_eq!(list(&other.get(url)).len(), 2);
+}
+
+#[test]
+fn fifteen_badges_include_collaboration_history_and_memo_conversions() {
+    let (s, c, w, p) = owner();
+    c.user("partner");
+    c.assign(&w, "partner", "editor");
+    let other = s.login("partner");
+    let author = id(&c.get("auth/me"));
+    let target = c.doc(&p, json!({"title":"来源"}));
+    let mut links = String::new();
+    for n in 1..100 {
+        let link = if n <= 10 {
+            format!("[链接](/#/doc/{})", id(&target))
+        } else {
+            String::new()
+        };
+        let d = c.doc(&p, json!({"title":format!("文章{n}"),"content":link}));
+        if n <= 10 {
+            links.push_str(&format!("[参考](/#/doc/{}) ", id(&d)));
+        }
+        if (16..=35).contains(&n) {
+            other.put(
+                format!("{}/feedback", path(&d)),
+                json!({"revision_id":revision(&d),"vote":"helpful"}),
+            );
+        }
+        if n <= 15 {
+            c.patch(
+                path(&d),
+                json!({"title":"维护","base_revision_id":revision(&d)}),
+            );
+        }
+    }
+    assert_eq!(
+        c.get(format!("profiles/{author}"))["progress"]["connector"]["current"],
+        1
+    );
+    c.doc(&p, json!({"title":"引用汇总","content":links}));
+    let profile = format!("profiles/{author}");
+    let check_hub = |expected: i64| {
+        let me = c.get(&profile);
+        assert_eq!(me["stats"]["cited"], 11 + expected);
+        assert_eq!(me["progress"]["hub"]["current"], expected);
+        assert_eq!(
+            list(&me["badges"]).iter().any(|b| b["badge"] == "hub"),
+            expected >= 10
+        );
+    };
+    check_hub(0);
+    for n in 0..20 {
+        // Each source counts once even when it cites ten works by the same author.
+        let content = if n < 10 { links.as_str() } else { "" };
+        let d = other.doc(&p, json!({"title":format!("阅读{n}"),"content":content}));
+        if n == 8 || n == 9 {
+            check_hub(n + 1);
+        }
+        c.put(
+            format!("{}/feedback", path(&d)),
+            json!({"revision_id":revision(&d),"vote":"improve"}),
+        );
+    }
+    let earned = c.get("auth/me/badges");
+    for key in ["reader", "appreciated", "library", "connector"] {
+        assert_eq!(find(&earned, "badge", key)["badge"], key);
+    }
+    for n in 0..5 {
+        let d = other.doc(&p, json!({"title":format!("协作{n}")}));
+        c.patch(
+            path(&d),
+            json!({"title":"共同维护","base_revision_id":revision(&d)}),
+        );
+    }
+    for n in 0..10 {
+        let m = other.post(
+            format!("projects/{p}/memos"),
+            json!({"title":format!("备忘{n}"),"content":"内容"}),
+        );
+        c.post(format!("memos/{}/convert", id(&m)), V::Null);
+    }
+    database(&s.root(), async |db| {
+        sqlx::query("UPDATE users SET created_at='2020-01-01' WHERE username='admin'")
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE document_revisions SET created_at=date('now','-100 days','-'||rowid||' days') WHERE revision_number=1").execute(db).await.unwrap();
+    });
+    let me = s.login("admin").get(&profile);
+    assert_eq!(me["stats"]["converted"], 10);
+    assert_eq!(me["stats"]["collaborated"], 5);
+    assert_eq!(me["stats"]["maintained"], 20);
+    assert_eq!(me["stats"]["cited"], 21);
+    assert_eq!(list(&me["badges"]).len(), 15, "{me}");
+    c.put(
+        "auth/me/badges",
+        json!({"badges":["first","hub","partner"]}),
+    );
+    let public = other.get(&profile);
+    assert_eq!(public["badges"][2]["badge"], "partner");
+    assert_eq!(public["badges"][2]["featured"], 3);
+    assert_eq!(
+        other.get(format!("profiles/{}", id(&other.get("auth/me"))))["stats"]["converted"],
+        0
+    );
+}

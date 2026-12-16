@@ -1,0 +1,84 @@
+name: Publish Linux binaries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-knowtrace-binaries
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Build web assets
+        working-directory: frontend
+        run: |
+          npm install --global pnpm@12.29.0
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Build and verify both Linux targets
+        working-directory: backend
+        id: package
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add x86_64-unknown-linux-musl
+          cargo run --locked --example bump_version -- --check
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "knowtrace") | .version')
+          tag="v$version"
+          if git show-ref --verify --quiet "refs/tags/$tag" && [[ $(git rev-parse "refs/tags/$tag^{commit}") != "$GITHUB_SHA" ]]; then
+            echo "::error::$tag already points to another commit"
+            exit 1
+          fi
+          cargo build --locked --release --target x86_64-unknown-linux-gnu --target x86_64-unknown-linux-musl
+          for target in x86_64-unknown-linux-{gnu,musl}; do
+            dir="target/$target/release"
+            info=$("$dir/knowtrace" --version)
+            echo "$info"
+            grep -Fx "KnowTrace $version" <<<"$info"
+            grep -Fx "target: $target" <<<"$info"
+            grep -Fx "commit_hash: $(git rev-parse --short HEAD)" <<<"$info"
+            KNOWTRACE_DATA="$RUNNER_TEMP/$target" "$dir/knowtrace" migrate
+            tar -czf "knowtrace-$tag-$target.tar.gz" -C "$dir" knowtrace
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-binaries
+          path: backend/knowtrace-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-binaries
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "KnowTrace $TAG" --generate-notes \
+            "knowtrace-$TAG-x86_64-unknown-linux-gnu.tar.gz" \
+            "knowtrace-$TAG-x86_64-unknown-linux-musl.tar.gz"

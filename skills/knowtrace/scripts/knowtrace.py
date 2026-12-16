@@ -1,0 +1,642 @@
+"""KnowTrace Skill helper. Python 3.11+, standard library only."""
+
+import argparse
+import getpass
+import http.client
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+import tomllib
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+from uuid import UUID
+
+PROFILE = Path.home() / ".config" / "knowtrace" / "login.json"
+
+
+class Failure(Exception):
+    def __init__(self, message, code="INVALID_REQUEST"):
+        self.code = code
+        super().__init__(message)
+
+
+def store(path, content):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        dir=path.parent, delete=False, mode="w", encoding="utf8"
+    ) as f:
+        try:
+            f.write(content)
+            f.close()
+            os.replace(f.name, path)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+
+
+def origin(url, allow_http):
+    u = urlsplit(url)
+    if (
+        u.scheme not in {"https", "http"}
+        or not u.hostname
+        or u.username is not None
+        or u.path not in ("", "/")
+        or u.query
+        or u.fragment
+    ):
+        raise Failure("地址仅包含协议、主机和端口")
+    if (
+        u.scheme == "http"
+        and u.hostname not in {"127.0.0.1", "localhost", "::1"}
+        and not allow_http
+    ):
+        raise Failure("HTTP 会明文传输凭证，请使用 HTTPS，确认风险后可用 --allow-http")
+    return f"{u.scheme}://{u.netloc}"
+
+
+def multipart(path):
+    boundary = secrets.token_hex(24)
+    filename = re.sub(r'[\r\n"\\]', "_", path.name)
+    header = f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'
+    return (
+        header.encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode(),
+        "multipart/form-data; boundary=" + boundary,
+    )
+
+
+class Client:
+    def __init__(self, url, key):
+        if not key:
+            raise Failure("请先登录或设置 KNOWTRACE_TOKEN")
+        self.url = url
+        self.headers = {"Authorization": "Bearer " + key, "X-KnowTrace": "1"}
+
+    def call(self, path, method="GET", data=None, **params):
+        u = urlsplit(self.url)
+        conn_type = (
+            http.client.HTTPSConnection
+            if u.scheme == "https"
+            else http.client.HTTPConnection
+        )
+        conn = conn_type(u.hostname, u.port, timeout=30)
+        headers = self.headers.copy()
+        payload = None
+        if isinstance(data, Path):
+            payload, headers["Content-Type"] = multipart(data)
+        elif data is not None:
+            payload = json.dumps(data, ensure_ascii=False).encode()
+            headers["Content-Type"] = "application/json"
+        query = urlencode({k: v for k, v in params.items() if v is not None})
+        try:
+            conn.request(
+                method,
+                "/api/v1/" + path + ("?" + query if query else ""),
+                payload,
+                headers,
+            )
+            r = conn.getresponse()
+            if 300 <= r.status < 400:
+                raise Failure("不跟随重定向，请使用服务的最终地址")
+            try:
+                result = json.loads(r.read())
+            except ValueError:
+                raise Failure(f"服务地址或响应无效 (HTTP {r.status})") from None
+            if r.status >= 400:
+                raise Failure(
+                    result.get("message", "请求失败"), result.get("code", str(r.status))
+                )
+            return result
+        finally:
+            conn.close()
+
+
+ROLES = {"owner": "所有者", "editor": "编辑者", "viewer": "只读"}
+SCOPES = {
+    "read": "读取知识库",
+    "workspace:create": "创建工作空间",
+    "project:create": "创建项目",
+    "doc:create": "创建文章",
+    "doc:update": "更新文章",
+    "doc:delete": "删除文章",
+    "folder:manage": "管理目录",
+    "memo:manage": "管理备忘",
+    "attachment:upload": "上传附件",
+}
+
+
+def repository_binding():
+    cwd = Path.cwd()
+    for directory in [cwd, *cwd.parents]:
+        if (directory / ".git").exists():
+            return directory / ".knowtrace.toml"
+    return None
+
+
+def binding():
+    path = repository_binding()
+    if path is None:
+        raise Failure("未找到 Git 仓库，请在仓库内操作或使用 --project")
+    return path
+
+
+def project_label(project):
+    return f"{project['workspace_name']} / {project['name']}"
+
+
+def project_list(projects, show_ids=False):
+    lines = [f"已授权项目（{len(projects)}）"]
+    for index, project in enumerate(projects, 1):
+        role = project["role"]
+        lines.append(f"  {index}. {project_label(project)}  ·  {ROLES.get(role, role)}")
+        if show_ids:
+            lines.append(f"     项目 ID  {project['id']}")
+    return lines
+
+
+def account_summary(info, url):
+    expiry = info["expires_at"]
+    if expiry:
+        expiry = (
+            datetime.fromisoformat(expiry).astimezone().strftime("%Y-%m-%d %H:%M %z")
+        )
+    return [
+        f"服务地址    {url}",
+        f"当前用户    {info['username']}",
+        f"令牌有效期  {expiry or '永不过期'}",
+    ]
+
+
+def binding_summary(projects):
+    path = repository_binding()
+    if not path:
+        return ["当前目录不在 Git 仓库中。进入代码仓库后可运行 init 绑定项目。"]
+    if path.is_file():
+        try:
+            project = bound_project(path, projects)
+        except (Failure, KeyError, ValueError, TypeError, OSError):
+            return ["当前绑定不可用，请核对授权或运行 project use 重新选择项目。"]
+        return [f"仓库绑定    {project_label(project)}"]
+    if not projects:
+        return ["当前仓库尚未绑定，请先创建项目或获取项目授权。"]
+    target = project_label(projects[0]) if len(projects) == 1 else "工作空间名 / 项目名"
+    return [
+        "当前仓库尚未绑定。运行 init 选择项目，或直接告诉 AI",
+        f"  将当前仓库绑定到 {target}",
+    ]
+
+
+def account_output(info, url, login):
+    lines = ["登录成功" if login else "当前登录信息", "", *account_summary(info, url)]
+    projects = info["projects"]
+    lines.extend(["", *project_list(projects)])
+    lines.extend(
+        ["", "令牌权限", "  " + "、".join(SCOPES.get(k, k) for k in info["scopes"])]
+    )
+    if login:
+        lines.extend(
+            [
+                "",
+                "登录信息已保存。"
+                if not os.getenv("KNOWTRACE_TOKEN")
+                else "服务地址已保存，令牌由 KNOWTRACE_TOKEN 提供。",
+            ]
+        )
+    lines.extend(["", *binding_summary(projects)])
+    return "\n".join(lines)
+
+
+def human_output(args, result):
+    if isinstance(result, str):
+        return result
+    if args.command == "logout":
+        return "已退出登录，已清除本地登录信息。"
+    if args.command == "init" or (args.command == "project" and args.action == "use"):
+        return f"当前仓库已绑定到 {project_label(result)}"
+    if args.command == "project" and args.action == "list":
+        return "\n".join(project_list(result, show_ids=True))
+    if args.command == "workspace" and args.action == "list":
+        return "\n".join(
+            [
+                f"可用工作空间（{len(result)}）",
+                *(f"  {w['name']}  ·  {w['id']}" for w in result),
+            ]
+        )
+    if args.command in ("workspace", "project") and args.action == "create":
+        kind = "工作空间" if args.command == "workspace" else "项目"
+        return f"已创建{kind} {result['name']}\n{kind} ID  {result['id']}"
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+def choose(projects, key, interactive):
+    if interactive and not projects:
+        raise Failure("没有可用项目，请先创建项目或获取项目授权")
+    if interactive and not key:
+        print(*project_list(projects), sep="\n")
+        while True:
+            answer = input("请选择项目序号（回车取消）> ").strip()
+            if not answer:
+                raise Failure("已取消，未修改仓库绑定")
+            if (
+                answer.isdecimal()
+                and len(answer) <= len(str(len(projects)))
+                and 1 <= int(answer) <= len(projects)
+            ):
+                return projects[int(answer) - 1]
+            print(f"请输入 1 到 {len(projects)} 之间的序号。")
+    matches = [p for p in projects if key and (p["id"] == key or p["name"] == key)]
+    if len(matches) != 1:
+        raise Failure(
+            "项目未指定、不可用或重名，请用 project list 核对后传入 --project ID"
+        )
+    return matches[0]
+
+
+def ident(value):
+    return str(UUID(value))
+
+
+def parent(value):
+    return None if value == "root" else ident(value)
+
+
+def body(path):
+    return sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf8")
+
+
+def markdown(title, url, image=False):
+    title = " ".join(title.splitlines())
+    title = re.sub(r"([\\\[\]*_`~<>])", r"\\\1", title)
+    return ("!" if image else "") + f"[{title}]({url})"
+
+
+def article(api, row):
+    return {
+        **row,
+        "url": api.url + "/#/doc/" + row["id"],
+        "base_revision_id": row["current_revision_id"],
+    }
+
+
+def document(api, a, base):
+    op = a.action
+    if op == "list":
+        return api.call(base + "documents")
+    if op != "create":
+        path = "documents/" + a.id
+        if op == "history":
+            return api.call(path + "/revisions")
+        if op == "revision":
+            return api.call(path + "/revisions/" + a.revision)
+        if op == "backlinks":
+            return api.call(path + "/backlinks")
+        row = api.call(path)
+        if op == "get":
+            return article(api, row)
+        if op == "link":
+            title = row["title"]
+            link = "/#/doc/" + a.id
+            if a.revision:
+                revision = api.call(path + "/revisions/" + a.revision)
+                title = f"{revision['title']} · R{revision['revision_number']}"
+                link += "?revision=" + a.revision
+            return {"markdown": markdown(title, link), "url": api.url + link}
+        if op == "delete":
+            api.call(path, "DELETE", base_revision_id=a.base)
+            return {
+                "id": a.id,
+                "title": row["title"],
+                "revision_number": row["revision_number"],
+                "base_revision_id": a.base,
+                "backlinks": row["backlinks"],
+                "trashed": True,
+            }
+    data = {}
+    for name in (
+        "title",
+        "status",
+        "product_version",
+        "tags",
+        "effective_at",
+        "change_summary",
+    ):
+        value = getattr(a, name)
+        if value is not None:
+            data[name] = None if name == "effective_at" and value == "" else value
+    if a.folder:
+        data["folder_id"] = parent(a.folder)
+    if a.file:
+        data["content"] = body(a.file)
+    if op == "create":
+        return article(api, api.call(base + "documents", "POST", data))
+    data.setdefault("title", row["title"])
+    data["base_revision_id"] = a.base
+    return article(api, api.call(path, "PATCH", data))
+
+
+def folders(api, a, base):
+    path = base + "folders"
+    if a.action == "create":
+        return api.call(path, "POST", {"name": a.name, "parent_id": parent(a.parent)})
+    if a.action == "delete":
+        return api.call("folders/" + a.id, "DELETE")
+    rows = api.call(path)
+    if a.action == "list":
+        return rows
+    if a.action == "tree":
+        children = {}
+        for row in rows:
+            row["children"] = children.setdefault(row["id"], [])
+            children.setdefault(row["parent_id"], []).append(row)
+        return children.get(None, [])
+    row = find(rows, a.id)
+    data = {k: row[k] for k in ("parent_id", "name", "sort_order")}
+    if a.action == "rename":
+        data["name"] = a.name
+    else:
+        data["parent_id"] = parent(a.parent)
+    return api.call("folders/" + a.id, "PATCH", data)
+
+
+def find(rows, key):
+    for row in rows:
+        if row["id"] == key:
+            return row
+    raise Failure("当前项目中找不到目标", "NOT_FOUND")
+
+
+def memo(api, a, base):
+    path = base + "memos"
+    if a.action == "create":
+        return api.call(path, "POST", {"title": a.title, "content": body(a.file)})
+    if a.action == "convert":
+        if bool(a.document) != bool(a.base) or (a.document and a.folder):
+            raise Failure("追加需同时传 --document 和 --base，新建可指定 --folder")
+        data = {
+            "document_id": a.document,
+            "base_revision_id": a.base,
+            "folder_id": a.folder,
+        }
+        return article(api, api.call("memos/" + a.id + "/convert", "POST", data))
+    rows = api.call(path)
+    if a.action == "list":
+        return rows
+    row = find(rows, a.id)
+    if a.action == "get":
+        return row
+    data = {k: row[k] for k in ("title", "content", "status")}
+    if a.action == "update":
+        if a.title:
+            data["title"] = a.title
+        if a.file:
+            data["content"] = body(a.file)
+    else:
+        data["status"] = "archived" if a.action == "archive" else "inbox"
+    return api.call("memos/" + a.id, "PATCH", data)
+
+
+def attachment(api, a, base):
+    path = base + "attachments"
+    if a.action == "list":
+        return api.call(path)
+    row = (
+        api.call(path, "POST", a.file)
+        if a.action == "upload"
+        else find(api.call(path), a.id)
+    )
+    link = "/api/v1/attachments/" + row["id"] + "/content"
+    return {
+        **row,
+        "markdown": markdown(
+            row["original_filename"], link, row["content_type"].startswith("image/")
+        ),
+    }
+
+
+def bound_project(path, projects):
+    target = tomllib.loads(path.read_text(encoding="utf8"))["project"]
+    for project in projects:
+        if (
+            project["workspace_id"] == target["workspace_id"]
+            and project["id"] == target["project_id"]
+        ):
+            return project
+    raise Failure("当前绑定不可用，请核对项目授权或使用 project use 重新绑定")
+
+
+def run(a):
+    env = os.getenv("KNOWTRACE_TOKEN")
+    if a.command == "logout":
+        PROFILE.unlink(missing_ok=True)
+        return {"logged_out": True}
+    if a.command == "login":
+        url = origin(a.url, a.allow_http)
+        if not env and (a.json or not sys.stdin.isatty()):
+            raise Failure("非交互登录需要 KNOWTRACE_TOKEN")
+        key = env or getpass.getpass("访问令牌 > ").strip()
+        info = Client(url, key).call("tokens/current")
+        store(PROFILE, json.dumps({"url": url, "token": None if env else key}))
+        return info if a.json else account_output(info, url, True)
+    if not PROFILE.exists():
+        raise Failure("尚未登录，请先运行 login 服务地址")
+    profile = json.loads(PROFILE.read_text(encoding="utf8"))
+    api = Client(profile["url"], env or profile["token"])
+    info = api.call("tokens/current")
+    projects = info["projects"]
+    if a.command == "whoami":
+        return info if a.json else account_output(info, api.url, False)
+    if a.command == "status" and not a.json:
+        if a.project:
+            details = [
+                f"本次指定    {project_label(choose(projects, a.project, False))}（不修改绑定）"
+            ]
+        else:
+            details = binding_summary(projects)
+        return "\n".join(["已登录", *account_summary(info, api.url), "", *details])
+    if a.command == "workspace":
+        if a.action == "list":
+            return info["workspaces"]
+        return api.call("workspaces", "POST", {"name": a.name})
+    if a.command == "project" and a.action == "create":
+        return api.call(f"workspaces/{a.workspace}/projects", "POST", {"name": a.name})
+    if a.command == "project" and a.action == "list":
+        return projects
+    if a.command in ("init", "project"):
+        path = binding()
+        p = choose(projects, a.project, not a.json and sys.stdin.isatty())
+        store(
+            path,
+            f'[project]\nworkspace_id = "{ident(p["workspace_id"])}"\nproject_id = "{ident(p["id"])}"\n',
+        )
+        return p
+    if a.project:
+        p = choose(projects, a.project, False)
+    else:
+        path = binding()
+        if not path.is_file():
+            raise Failure("仓库未绑定，请先运行 init")
+        p = bound_project(path, projects)
+    if a.command == "status":
+        return {
+            "url": api.url,
+            "username": info["username"],
+            "project": p,
+            "scopes": info["scopes"],
+            "expires_at": info["expires_at"],
+        }
+    pid = ident(p["id"])
+    api.headers["X-KnowTrace-Project"] = pid
+    base = "projects/" + pid + "/"
+    if a.command == "search":
+        return api.call(
+            "search",
+            q=a.query,
+            project_id=pid,
+            kind=a.kind,
+            offset=a.offset,
+            tag=a.tag,
+            status=a.status,
+        )
+    if a.command == "tags":
+        return api.call(base + "tags")
+    return {"doc": document, "memo": memo, "folder": folders, "attachment": attachment}[
+        a.command
+    ](api, a, base)
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Failure(message, "INVALID_ARGUMENTS")
+
+
+def parse():
+    common = Parser(add_help=False, allow_abbrev=False)
+    common.add_argument("--project")
+    common.add_argument("--json", action="store_true")
+    flags, rest = common.parse_known_args()
+    root = Parser(
+        description="KnowTrace Skill · 支持全局参数 --project ID 和 --json",
+        epilog="首次使用请依次运行 login 服务地址、init、status。智能体调用请添加 --json。",
+    )
+    commands = root.add_subparsers(dest="command", required=True)
+    login = commands.add_parser("login", help="登录服务并保存登录信息")
+    login.add_argument("url", metavar="服务地址")
+    login.add_argument(
+        "--allow-http", action="store_true", help="允许通过局域网 HTTP 连接"
+    )
+    for command, help_text in {
+        "logout": "退出登录",
+        "whoami": "查看账号及权限",
+        "init": "绑定当前仓库",
+        "status": "查看登录与绑定状态",
+        "tags": "列出标签",
+    }.items():
+        commands.add_parser(command, help=help_text)
+    search = commands.add_parser("search", help="检索当前项目")
+    search.add_argument("query")
+    search.add_argument(
+        "--kind", choices=["document", "memo", "revision", "attachment"]
+    )
+    search.add_argument("--offset", type=int, default=0)
+    search.add_argument("--tag")
+    search.add_argument("--status")
+    labels = {
+        "workspace": "工作空间",
+        "project": "项目",
+        "doc": "文章",
+        "folder": "目录",
+        "memo": "备忘",
+        "attachment": "附件",
+    }
+    for group, actions in {
+        "workspace": "list create",
+        "project": "list use create",
+        "doc": "list get create update delete history revision backlinks link",
+        "folder": "list tree create rename move delete",
+        "memo": "list get create update archive unarchive convert",
+        "attachment": "list upload link",
+    }.items():
+        sub = commands.add_parser(group, help="管理" + labels[group]).add_subparsers(
+            dest="action", required=True
+        )
+        for action in actions.split():
+            parser = sub.add_parser(action)
+            if action not in ("list", "use", "tree", "create", "upload"):
+                parser.add_argument("id", type=ident)
+            if group in ("workspace", "project") and action == "create":
+                parser.add_argument("--name", required=True)
+                if group == "project":
+                    parser.add_argument("--workspace", type=ident, required=True)
+            if group in ("doc", "memo") and action in ("create", "update"):
+                parser.add_argument("--title", required=action == "create")
+                parser.add_argument(
+                    "--file",
+                    required=action == "create",
+                    help="UTF-8 文件路径，- 表示标准输入",
+                )
+                if group == "doc":
+                    parser.add_argument("--summary", dest="change_summary")
+                    parser.add_argument("--product-version")
+                    parser.add_argument("--effective-at")
+                    parser.add_argument("--folder", help="目录 ID 或 root")
+                    parser.add_argument("--tags", nargs="*")
+                    parser.add_argument(
+                        "--status",
+                        choices=["active", "deprecated", "archived", "draft"],
+                    )
+            if group == "doc":
+                if action in ("update", "delete"):
+                    parser.add_argument("--base", type=ident, required=True)
+                if action == "revision":
+                    parser.add_argument("revision", type=ident)
+                if action == "link":
+                    parser.add_argument("--revision", type=ident)
+            if group == "folder":
+                if action in ("create", "rename"):
+                    parser.add_argument("--name", required=True)
+                if action in ("create", "move"):
+                    parser.add_argument(
+                        "--parent", required=action == "move", default="root"
+                    )
+            if action == "convert":
+                for name in ("--base", "--document", "--folder"):
+                    parser.add_argument(name, type=ident)
+            if action == "upload":
+                parser.add_argument("file", type=Path)
+    return root.parse_args(rest, namespace=flags)
+
+
+if __name__ == "__main__":
+    try:
+        args = parse()
+        result = run(args)
+        print(
+            json.dumps(result, ensure_ascii=False)
+            if args.json
+            else human_output(args, result)
+        )
+    except KeyboardInterrupt:
+        print("\n已取消。", file=sys.stderr)
+        sys.exit(130)
+    except (
+        Failure,
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+        KeyError,
+        TypeError,
+        EOFError,
+    ) as exc:
+        message = (
+            str(exc)
+            if isinstance(exc, (Failure, OSError))
+            else "请检查地址、参数或本地配置"
+        )
+        error = {"code": getattr(exc, "code", "REQUEST_FAILED"), "message": message}
+        print(
+            json.dumps(error, ensure_ascii=False) if "--json" in sys.argv else message,
+            file=sys.stderr,
+        )
+        sys.exit(1)

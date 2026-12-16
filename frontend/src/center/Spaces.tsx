@@ -1,0 +1,321 @@
+import { Author } from "../Contributions";
+import { useState } from "react";
+import { settingsContext } from "./navigation";
+import {
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Table,
+  Tag,
+  Empty,
+} from "antd";
+import { act, options, useData, type Item, type User } from "../api";
+import { colors, levelOptions, levels, type Level } from "./shared";
+
+type Member = {
+  avatar?: string | null;
+  user_id: string;
+  username: string;
+  is_active: boolean;
+  role: Level;
+  direct_role: Level | null;
+  sources: { name: string; level: Level }[];
+};
+type Edit = { title: string; path: string; item?: Item };
+export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
+  const [selected, setSelected] = useState(() => settingsContext(me.id).space);
+  const space = spaces.find((s) => s.id === selected) || spaces[0];
+  const selectSpace = (id: string) => {
+    settingsContext(me.id).selectSpace(id);
+    setSelected(id);
+  };
+  const ws = space ? "workspaces/" + space.id : "";
+  const owner = space?.role === "owner";
+  const projects = useData<Item[]>(ws && ws + "/projects") || [];
+  const deleted =
+    useData<Item[]>(owner ? ws + "/projects?trash=true" : "") || [];
+  const roles = useData<
+    { id: string; name: string; version: number; level: Level }[]
+  >(owner ? ws + "/roles" : "");
+  const members = useData<Member[]>(owner ? ws + "/members" : "");
+  const users = useData<User[]>(owner && me.is_admin ? "users" : "") || [];
+  const [edit, setEdit] = useState<Edit>();
+  const [adding, add] = useState(false);
+  const grant = (username: string, role: string) =>
+    act(ws + "/members", "PUT", { username, role }, () => add(false));
+  return (
+    <>
+      <div className="center-tools">
+        <Select
+          style={{ width: 240 }}
+          aria-label="管理空间"
+          placeholder="选择空间"
+          value={space?.id}
+          onChange={selectSpace}
+          options={options(spaces)}
+        />
+        {owner && (
+          <Button
+            onClick={() =>
+              setEdit({ path: ws, item: space, title: "重命名空间" })
+            }
+          >
+            重命名空间
+          </Button>
+        )}
+        <Button
+          type="primary"
+          onClick={() => setEdit({ path: "workspaces", title: "新建工作空间" })}
+        >
+          新建工作空间
+        </Button>
+      </div>
+      {!space ? (
+        <Empty description="尚未加入工作空间" />
+      ) : (
+        <>
+          {!owner && (
+            <p>
+              你在这个空间的权限为「{levels[space.role as Level]}
+              」，仅空间所有者可以管理项目和成员。
+            </p>
+          )}
+          {owner && (
+            <>
+              {!!roles?.length && (
+                <>
+                  <h3>已授权角色</h3>
+                  {roles.map((r) => (
+                    <div key={r.id} className="center-line">
+                      <div className="actions">
+                        <strong>{r.name}</strong>
+                        <Tag color={colors[r.level]}>{levels[r.level]}</Tag>
+                      </div>
+                      <Popconfirm
+                        title={"撤销「" + r.name + "」在当前空间的授权？"}
+                        description="该角色的所有成员都会失去这项授权，其他授权不变。"
+                        onConfirm={() =>
+                          act(
+                            ws + "/roles/" + r.id + "?version=" + r.version,
+                            "DELETE",
+                          )
+                        }
+                      >
+                        <Button type="link" danger>
+                          撤销空间授权
+                        </Button>
+                      </Popconfirm>
+                    </div>
+                  ))}
+                </>
+              )}
+              <div className="center-tools">
+                <h3>空间成员</h3>
+                <Button onClick={() => add(true)}>添加成员</Button>
+              </div>
+              <Table<Member>
+                loading={!members}
+                rowKey="user_id"
+                dataSource={members}
+                scroll={{ x: 650 }}
+                pagination={{ hideOnSinglePage: true }}
+                columns={[
+                  {
+                    title: "成员",
+                    render: (_, m) => (
+                      <strong>
+                        <Author
+                          id={m.user_id}
+                          name={m.username}
+                          avatar={m.avatar}
+                          size={24}
+                        />
+                        {m.user_id === me.id
+                          ? "（我）"
+                          : !m.is_active
+                            ? "（已禁用）"
+                            : ""}
+                      </strong>
+                    ),
+                  },
+                  {
+                    title: "所属角色",
+                    render: (_, m) =>
+                      m.sources.length ? (
+                        <div className="grant-tags">
+                          {m.sources.map((s) => (
+                            <Tag key={s.name}>
+                              {s.name} · {levels[s.level]}
+                            </Tag>
+                          ))}
+                        </div>
+                      ) : (
+                        <small>无</small>
+                      ),
+                  },
+                  {
+                    title: "直接授权",
+                    width: 166,
+                    render: (_, m) =>
+                      m.user_id === me.id ? (
+                        m.direct_role ? (
+                          levels[m.direct_role]
+                        ) : (
+                          "无直接授权"
+                        )
+                      ) : (
+                        <Select
+                          aria-label={m.username + "的直接授权"}
+                          style={{ width: 130 }}
+                          options={[
+                            { label: "无直接授权", value: "remove" },
+                            ...levelOptions,
+                          ]}
+                          value={m.direct_role || "remove"}
+                          onChange={(level) => grant(m.username, level)}
+                        />
+                      ),
+                  },
+                  {
+                    title: "生效权限",
+                    width: 120,
+                    render: (_, m) =>
+                      m.is_active ? (
+                        <Tag color={colors[m.role]}>{levels[m.role]}</Tag>
+                      ) : (
+                        <small>已停用</small>
+                      ),
+                  },
+                ]}
+              />
+              <p>
+                直接授权与所属角色取最高权限。要将成员降为只读，需同时移除所有更高权限的授权。
+              </p>
+            </>
+          )}
+          <div className="center-tools">
+            <h3>项目管理</h3>
+            {owner && (
+              <Button
+                onClick={() =>
+                  setEdit({ path: ws + "/projects", title: "新建项目" })
+                }
+              >
+                新建项目
+              </Button>
+            )}
+          </div>
+          {!projects.length && <Empty description="暂无项目" />}
+          {projects.map((p) => (
+            <div className="center-line" key={p.id}>
+              {p.name}
+              {owner && (
+                <div className="actions">
+                  <Button
+                    type="link"
+                    onClick={() =>
+                      setEdit({
+                        path: "projects/" + p.id,
+                        item: p,
+                        title: "重命名项目",
+                      })
+                    }
+                  >
+                    重命名
+                  </Button>
+                  <Popconfirm
+                    title="将项目移入回收站？"
+                    onConfirm={() => act("projects/" + p.id, "DELETE")}
+                  >
+                    <Button type="link" danger>
+                      删除
+                    </Button>
+                  </Popconfirm>
+                </div>
+              )}
+            </div>
+          ))}
+          {!!deleted.length && <h3>已删除项目</h3>}
+          {deleted.map((p) => (
+            <div className="center-line" key={p.id}>
+              {p.name}
+              <Button
+                onClick={() => act("projects/" + p.id + "/recover", "POST")}
+              >
+                恢复项目
+              </Button>
+            </div>
+          ))}
+        </>
+      )}
+      <Modal
+        title={edit?.title}
+        open={!!edit}
+        destroyOnHidden
+        footer={null}
+        onCancel={() => setEdit(undefined)}
+      >
+        {edit && (
+          <Form
+            initialValues={edit.item}
+            onFinish={(v) =>
+              act<Item>(edit.path, edit.item ? "PATCH" : "POST", v, (item) => {
+                if (edit.path === "workspaces") selectSpace(item.id);
+                setEdit(undefined);
+              })
+            }
+          >
+            <Form.Item
+              name="name"
+              rules={[{ required: true, whitespace: true }]}
+            >
+              <Input placeholder="名称" />
+            </Form.Item>
+            <Button type="primary" htmlType="submit">
+              保存
+            </Button>
+          </Form>
+        )}
+      </Modal>
+      <Modal
+        title={"添加成员 · " + space?.name}
+        open={adding}
+        destroyOnHidden
+        footer={null}
+        onCancel={() => add(false)}
+      >
+        <Form
+          layout="vertical"
+          initialValues={{ role: "viewer" }}
+          onFinish={(v) => grant(v.username, v.role)}
+        >
+          <Form.Item name="username" label="用户" rules={[{ required: true }]}>
+            {me.is_admin ? (
+              <Select
+                showSearch
+                placeholder="搜索并选择用户"
+                options={users
+                  .filter(
+                    (u) =>
+                      u.is_active && !members?.some((m) => m.user_id === u.id),
+                  )
+                  .map((u) => ({ value: u.username, label: u.username }))}
+              />
+            ) : (
+              <Input placeholder="输入已有用户名" />
+            )}
+          </Form.Item>
+          <Form.Item label="直接授权" name="role">
+            <Select options={levelOptions} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            确认添加
+          </Button>
+        </Form>
+      </Modal>
+    </>
+  );
+}

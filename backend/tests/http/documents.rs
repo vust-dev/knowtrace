@@ -1,0 +1,238 @@
+use super::*;
+
+#[test]
+fn revisions() {
+    let (_server, c, _, p) = owner();
+    let mut b = json!({"title":"登录规则","content":"初始","tags":["账号"]});
+    let doc = c.doc(&p, b.clone());
+    let url = path(&doc);
+    b["base_revision_id"] = json!(revision(&doc));
+    assert_eq!(c.patch(&url, b.clone())["revision_number"], 1);
+    std::thread::scope(|scope| {
+        let handles = ["第一", "第二"].map(|content| {
+            let mut body = b.clone();
+            body["content"] = json!(content);
+            scope.spawn(|| c.send("PATCH", &url, body).status().as_u16())
+        });
+        let mut codes = handles.map(|h| h.join().unwrap());
+        codes.sort();
+        assert_eq!(codes, [200, 409]);
+    });
+    c.put(format!("{url}/draft"), b.clone());
+    assert_eq!(
+        c.error("PATCH", &url, b, 409)["code"],
+        "DOCUMENT_REVISION_CONFLICT"
+    );
+    let latest = c.get(&url);
+    assert_eq!(latest["draft"]["content"], "初始");
+    let restored = c.post(
+        format!("{url}/restore"),
+        json!({"revision_id":revision(&doc),"base_revision_id":revision(&latest)}),
+    );
+    assert_eq!(restored["content"], "初始");
+    assert_eq!(restored["revision_number"], 3);
+    assert_eq!(list(&c.get(format!("{url}/revisions"))).len(), 3);
+    for q in ["登录", "登录规则", "账号", "初"] {
+        assert_eq!(c.get(format!("search?q={q}"))[0]["id"], doc["id"]);
+    }
+    c.delete(&url);
+    c.error(
+        "GET",
+        format!("locations/document/{}", id(&doc)),
+        V::Null,
+        404,
+    );
+    let search = "search?q=登录规则&kind=revision";
+    assert_eq!(c.get(search), json!([]));
+    c.post(format!("{url}/recover"), V::Null);
+    assert_eq!(list(&c.get(search)).len(), 3);
+}
+
+#[test]
+fn isolation() {
+    let (s, c, w, p) = owner();
+    c.user("reader");
+    status(
+        c.client
+            .post(format!("{}/api/v1/auth/login", s.base))
+            .json(&credentials("reader"))
+            .send()
+            .unwrap(),
+        403,
+    );
+    let r = s.login("reader");
+    let docs = format!("projects/{p}/documents");
+    let d = c.doc(&p, json!({"title":"保密信息"}));
+    let loc = format!("locations/document/{}", id(&d));
+    for url in [&loc, &docs] {
+        r.error("GET", url, V::Null, 403);
+    }
+    assert_eq!(r.get("search?q=保密信息"), json!([]));
+    c.assign(&w, "reader", "viewer");
+    assert_eq!(r.get(loc), json!({"wid":w,"pid":p}));
+    r.get(&docs);
+    r.error("POST", docs, json!({"title":"bad"}), 403);
+    r.error("DELETE", path(&d), V::Null, 403);
+    c.error(
+        "GET",
+        format!("workspaces/{}/projects", r.workspace()),
+        V::Null,
+        403,
+    );
+}
+
+#[test]
+fn memo_and_files() {
+    let (_s, c, _, p) = owner();
+    let a = c.file(&p, "notes.txt");
+    let m = c.post(
+        format!("projects/{p}/memos"),
+        json!({"title":"备忘","content":format!("[说明]({})",a["url"].as_str().unwrap())}),
+    );
+    let d = c.post(format!("memos/{}/convert", id(&m)), V::Null);
+    assert_eq!(d["title"], "备忘");
+    assert_eq!(
+        c.send("GET", format!("attachments/{}/content", id(&a)), V::Null)
+            .bytes()
+            .unwrap(),
+        "content"
+    );
+    c.patch(
+        path(&d),
+        json!({"title":"修改","content":"new","base_revision_id":revision(&d)}),
+    );
+    c.error("DELETE", format!("attachments/{}", id(&a)), V::Null, 409);
+    let mut z = zip(c.send("GET", format!("projects/{p}/export?history=true"), V::Null));
+    assert_eq!(
+        member(&mut z, &format!("attachments/{}.txt", id(&a))),
+        b"content"
+    );
+    let name = z
+        .file_names()
+        .find(|n| n.starts_with(&format!("revisions/{}", id(&d))))
+        .unwrap()
+        .to_owned();
+    assert!(
+        String::from_utf8(member(&mut z, &name))
+            .unwrap()
+            .contains("../../attachments/")
+    );
+}
+
+#[test]
+fn folders() {
+    let (_s, c, w, p) = owner();
+    let url = format!("projects/{p}/folders");
+    let a = id(&c.post(&url, json!({"name":"a"})));
+    assert_eq!(
+        c.get(format!("locations/folder/{a}")),
+        json!({"wid":w,"pid":p})
+    );
+    let b = c.post(url, json!({"name":"b","parent_id":a}));
+    c.error(
+        "PATCH",
+        format!("folders/{a}"),
+        json!({"name":"a","parent_id":b["id"]}),
+        400,
+    );
+    c.error("DELETE", format!("folders/{a}"), V::Null, 409);
+}
+
+#[test]
+fn links_and_tags() {
+    let (_s, c, _, p) = owner();
+    let a = c.doc(&p, json!({"title":"相关知识"}));
+    let b = c.doc(
+        &p,
+        json!({"title":"引用","links":[{"document_id":a["id"],"name":"关联"}],"tags":["版本"]}),
+    );
+    assert_eq!(c.get(path(&a))["backlinks"][0]["id"], b["id"]);
+    assert_eq!(c.get("search?q=引用&tag=版本")[0]["id"], b["id"]);
+    c.error(
+        "POST",
+        format!("projects/{p}/documents"),
+        json!({"title":"外部资源","links":[{"name":"错误链接","url":"javascript:bad"}]}),
+        422,
+    );
+}
+
+#[test]
+fn revision_metadata() {
+    let (_s, c, _, p) = owner();
+    let d = c.doc(&p, json!({"title":"版本属性","content":"保持正文"}));
+    let url = path(&d);
+    let save = |prev: &V, n: i32, mut body: V| {
+        body["title"] = d["title"].clone();
+        body["base_revision_id"] = json!(revision(prev));
+        c.patch(&url, body);
+        let result = c.get(&url);
+        assert_eq!(result["revision_number"], n);
+        assert_eq!(result["content"], "保持正文");
+        result
+    };
+    let version = save(
+        &d,
+        2,
+        json!({"content":"保持正文","product_version":"v2.3.0"}),
+    );
+    assert_eq!(version["product_version"], "v2.3.0");
+    assert_eq!(
+        c.get(format!("{url}/revisions/{}", revision(&d)))["product_version"],
+        ""
+    );
+    let scheduled = save(&version, 3, json!({"effective_at":"2026-12-15T02:00:00Z"}));
+    assert_eq!(scheduled["product_version"], "v2.3.0");
+    assert_eq!(scheduled["effective_at"], "2026-12-15T02:00:00Z");
+    let annotated = save(&scheduled, 4, json!({"change_summary":"补充上线说明"}));
+    assert_eq!(annotated["change_summary"], "补充上线说明");
+    save(
+        &annotated,
+        4,
+        json!({"change_summary":"","tags":["标签"],"effective_at":"2026-12-15T10:00:00+08:00"}),
+    );
+    let cleared = save(
+        &annotated,
+        5,
+        json!({"product_version":"","effective_at":null}),
+    );
+    assert_eq!(cleared["product_version"], "");
+    assert!(cleared["effective_at"].is_null());
+    let restored = c.post(
+        format!("{url}/restore"),
+        json!({"revision_id":revision(&scheduled),"base_revision_id":revision(&cleared)}),
+    );
+    assert_eq!(restored["product_version"], "v2.3.0");
+    assert_eq!(restored["effective_at"], scheduled["effective_at"]);
+}
+
+#[test]
+fn audit_snapshots_and_search() {
+    let (_s, c, w, _) = owner();
+    let pid = id(&c.post(
+        format!("workspaces/{w}/projects"),
+        json!({"name":"原项目名称"}),
+    ));
+    let url = format!("projects/{pid}");
+    c.patch(&url, json!({"name":"新项目名称"}));
+    c.delete(url);
+    let query = format!("system/audit?q={pid}");
+    let rows = c.get(&query);
+    assert_eq!(
+        list(&rows)
+            .iter()
+            .map(|r| r["target"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["新项目名称", "原项目名称 → 新项目名称", "原项目名称"]
+    );
+    assert!(list(&rows).iter().all(|r| r["target_id"] == pid));
+    assert_eq!(list(&c.get("system/audit?q=原项目名称")).len(), 2);
+    for (filter, total, expected) in [
+        ("", "3", json!([rows[0]])),
+        ("&action=project_created&offset=1", "1", json!([])),
+        ("&action=login", "0", json!([])),
+    ] {
+        let r = c.send("GET", format!("{query}&limit=1{filter}"), V::Null);
+        assert_eq!(r.headers()["X-Total-Count"], total);
+        assert_eq!(decode(r), expected);
+    }
+}

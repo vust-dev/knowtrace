@@ -1,0 +1,444 @@
+import { copyReference } from "./clipboard";
+import { FileOutlined, CopyOutlined, DeleteOutlined } from "@ant-design/icons";
+import { useState, useRef, type ComponentRef } from "react";
+import {
+  Button,
+  Form,
+  Image,
+  Segmented,
+  Input,
+  Select,
+  Tag,
+  Empty,
+  Popconfirm,
+  Modal,
+  message,
+} from "antd";
+import {
+  api,
+  act,
+  date,
+  useData,
+  useAttachmentRules,
+  statuses,
+  type Doc,
+  type FileInfo,
+  type Memo,
+} from "./api";
+import { localDrafts, removeDraftUpload } from "./localDrafts";
+import type { Context } from "./Workspace";
+
+type PanelProps = Context & { heading: React.ReactNode };
+export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
+  const rows = useData<Memo[]>(root + "memos") || [];
+  const [memo, setMemo] = useState<Partial<Memo>>();
+  const [target, setTarget] = useState<string>();
+  const [convert, setConvert] = useState<Memo>();
+  return (
+    <>
+      <div className="row wrap">
+        {heading}
+        {canEdit && (
+          <Button type="primary" onClick={() => setMemo({})}>
+            新建备忘
+          </Button>
+        )}
+      </div>
+      {!rows.length && <Empty description="还没有备忘" />}
+      {rows.map((m) => (
+        <section className="entryRow" key={m.id}>
+          <div className="row">
+            <h3>{m.title}</h3>
+            <small>{date(m.updated_at)}</small>
+          </div>
+          <p className="plain">{m.content}</p>
+          <div className="actions">
+            <Tag>
+              {m.document_id
+                ? "已沉淀"
+                : m.status === "archived"
+                  ? "已归档"
+                  : "待整理"}
+            </Tag>
+            {m.document_id ? (
+              <Button onClick={() => go("doc/" + m.document_id)}>
+                查看知识
+              </Button>
+            ) : (
+              canEdit && (
+                <>
+                  <Button onClick={() => setMemo(m)}>编辑</Button>
+                  <Button
+                    onClick={() => {
+                      setConvert(m);
+                      setTarget(undefined);
+                    }}
+                  >
+                    转换为知识
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      act("memos/" + m.id, "PATCH", {
+                        ...m,
+                        status: m.status === "archived" ? "inbox" : "archived",
+                      })
+                    }
+                  >
+                    {m.status === "archived" ? "移回收件箱" : "归档"}
+                  </Button>
+                </>
+              )
+            )}
+          </div>
+        </section>
+      ))}
+      <Modal
+        open={!!memo}
+        destroyOnHidden
+        title="工作备忘"
+        footer={null}
+        onCancel={() => setMemo(undefined)}
+      >
+        <Form
+          initialValues={memo}
+          onFinish={(v) =>
+            act(
+              memo?.id ? "memos/" + memo.id : root + "memos",
+              memo?.id ? "PATCH" : "POST",
+              { ...memo, ...v },
+              () => setMemo(undefined),
+            )
+          }
+        >
+          <Form.Item name="title" rules={[{ required: true }]}>
+            <Input placeholder="备忘标题" />
+          </Form.Item>
+          <Form.Item name="content" rules={[{ required: true }]}>
+            <Input.TextArea rows={7} placeholder="记录想法…" />
+          </Form.Item>
+          <Button htmlType="submit" type="primary">
+            保存备忘
+          </Button>
+        </Form>
+      </Modal>
+      <Modal
+        title="转换为知识"
+        open={!!convert}
+        onCancel={() => setConvert(undefined)}
+        onOk={() =>
+          act<Doc>(
+            "memos/" + convert?.id + "/convert",
+            "POST",
+            {
+              document_id: target,
+              base_revision_id: docs.find((d) => d.id === target)
+                ?.current_revision_id,
+            },
+            (d) => go("doc/" + d.id),
+          )
+        }
+      >
+        <p>默认创建新文档，也可以选择合并到现有文档末尾。</p>
+        <Select
+          style={{ width: "100%" }}
+          allowClear
+          placeholder="新建知识文档"
+          value={target}
+          onChange={setTarget}
+          options={docs.map((d) => ({ value: d.id, label: d.title }))}
+        />
+      </Modal>
+    </>
+  );
+}
+
+export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
+  const rules = useAttachmentRules();
+  const [showDraft, setDraft] = useState(false);
+  const draft = canEdit && showDraft;
+  const manual = useRef<ComponentRef<typeof Input.TextArea>>(null);
+  const [reference, setReference] = useState("");
+  const files =
+    useData<FileInfo[]>(root + "attachments" + (draft ? "?draft=true" : "")) ||
+    [];
+  function deleteFile(id: string) {
+    if (
+      !draft &&
+      localDrafts(userId, root).some(({ draft }) =>
+        JSON.stringify(draft).includes(id),
+      )
+    ) {
+      message.warning("当前标签页的草稿仍在使用该附件");
+      return;
+    }
+    return act("attachments/" + id, "DELETE", undefined, () => {
+      if (!draft) return;
+      removeDraftUpload(userId, root, id);
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("knowtrace:uploads:" + userId);
+        channel.postMessage({ root, id });
+        channel.close();
+      }
+    });
+  }
+  async function copy(text: string) {
+    if (await copyReference(text)) message.success("已复制 Markdown");
+    else setReference(text);
+  }
+  return (
+    <>
+      <div className="row wrap">
+        {heading}
+        {canEdit && !draft && (
+          <label className="upload">
+            上传附件
+            <input
+              hidden
+              type="file"
+              accept={rules?.accept}
+              aria-describedby={rules ? "attachment-hint" : undefined}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const body = new FormData();
+                body.append("file", file);
+                void act(root + "attachments", "POST", body);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
+      </div>
+      {canEdit && !draft && rules && (
+        <p className="muted" id="attachment-hint">
+          {rules.hint}
+        </p>
+      )}
+      {canEdit && (
+        <Segmented
+          value={draft ? "draft" : "project"}
+          options={[
+            { label: "项目附件", value: "project" },
+            { label: "我的草稿附件", value: "draft" },
+          ]}
+          onChange={(value) => setDraft(value === "draft")}
+        />
+      )}
+      {draft && (
+        <p className="muted">
+          仅自己可见。删除附件会同时移除草稿中对应的图片或文件链接。
+        </p>
+      )}
+      {!files.length && (
+        <Empty description={draft ? "暂无草稿附件" : "暂无附件"} />
+      )}
+      <div className="attachment-grid">
+        {files.map((a) => {
+          const url = api + "attachments/" + a.id + "/content";
+          const image = a.content_type.startsWith("image/");
+          return (
+            <section className="attachment-card" key={a.id}>
+              <div className="attachment-thumb">
+                {image ? (
+                  <Image
+                    src={url}
+                    alt={a.original_filename}
+                    loading="lazy"
+                    width="100%"
+                    height="100%"
+                    styles={{ image: { objectFit: "contain" } }}
+                    preview={{ cover: "放大查看" }}
+                  />
+                ) : (
+                  <a href={url} title="下载附件">
+                    <FileOutlined />
+                    {a.original_filename.split(".").pop()?.toUpperCase()}
+                  </a>
+                )}
+              </div>
+              <div className="attachment-info">
+                <a
+                  className="attachment-name"
+                  title={a.original_filename}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {a.original_filename}
+                </a>
+                <small>
+                  {Math.ceil(a.size / 1024)} KB · {date(a.created_at)}
+                </small>
+                <div className="row">
+                  {canEdit && !draft && (
+                    <Button
+                      size="small"
+                      icon={<CopyOutlined />}
+                      onClick={() =>
+                        copy(
+                          (image ? "!" : "") +
+                            "[" +
+                            a.original_filename +
+                            "](" +
+                            url +
+                            ")",
+                        )
+                      }
+                    >
+                      复制引用
+                    </Button>
+                  )}
+                  {canEdit && (owner || a.created_by === userId) && (
+                    <Popconfirm
+                      title={
+                        draft
+                          ? "删除附件并移除草稿中的对应链接？"
+                          : "删除未引用的附件？"
+                      }
+                      onConfirm={() => deleteFile(a.id)}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                      >
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </div>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      <Modal
+        title="复制 Markdown 引用"
+        open={canEdit && !!reference}
+        afterOpenChange={(open) => {
+          if (open) manual.current?.focus({ cursor: "all" });
+        }}
+        footer={null}
+        onCancel={() => setReference("")}
+      >
+        <p>浏览器未能自动复制，请手动复制以下内容。</p>
+        <Input.TextArea
+          ref={manual}
+          readOnly
+          value={reference}
+          autoSize
+          onFocus={(e) => e.target.select()}
+        />
+      </Modal>
+    </>
+  );
+}
+
+type Hit = {
+  id: string;
+  title: string;
+  excerpt: string;
+  project: string;
+  project_id: string;
+  workspace_id: string;
+  kind: string;
+  document_id: string;
+  revision_number: number;
+};
+export function Search({
+  pid,
+  wid,
+  q,
+  navigate,
+}: {
+  pid: string;
+  wid: string;
+  q: string;
+  navigate: (s: string, target: { wid: string; pid: string }) => void;
+}) {
+  const [filters, change] = useState<Record<string, string>>({});
+  const [scope, range] = useState("all");
+  const params = new URLSearchParams({ q, ...filters });
+  if (scope === "project") params.set("project_id", pid);
+  if (scope === "workspace") params.set("workspace_id", wid);
+  const hits = useData<Hit[]>(q ? "search?" + params : "") || [];
+  const kinds: Record<string, string> = {
+    document: "当前知识",
+    revision: "历史版本",
+    memo: "备忘",
+    attachment: "附件",
+  };
+  function filter(key: string, value: string) {
+    const next = { ...filters };
+    if (value) next[key] = value;
+    else delete next[key];
+    change(next);
+  }
+  return (
+    <>
+      <h1>搜索 “{q}”</h1>
+      <div className="actions">
+        <Select
+          value={scope}
+          onChange={range}
+          options={[
+            { value: "all", label: "全部空间" },
+            { value: "workspace", label: "当前空间" },
+            { value: "project", label: "当前项目" },
+          ]}
+        />
+        {[
+          ["kind", "内容类型", kinds],
+          ["status", "知识状态", statuses],
+        ].map(([key, name, items]) => (
+          <Select
+            key={String(key)}
+            placeholder={String(name)}
+            allowClear
+            options={Object.entries(items).map(([value, label]) => ({
+              value,
+              label,
+            }))}
+            onChange={(x) => filter(String(key), x)}
+          />
+        ))}
+        <Input
+          style={{ width: 150 }}
+          placeholder="按标签筛选"
+          onChange={(e) => filter("tag", e.target.value)}
+        />
+      </div>
+      {!hits.length && <Empty description="没有找到匹配内容" />}
+      {hits.map((h) => (
+        <section key={h.id} className="entryRow">
+          <Tag>
+            {h.project} / {kinds[h.kind]}
+          </Tag>
+          <button
+            onClick={() => {
+              if (h.kind === "attachment")
+                window.open(
+                  api + "attachments/" + h.id + "/content",
+                  "_blank",
+                  "noopener",
+                );
+              else
+                navigate(
+                  h.kind === "memo"
+                    ? "memos"
+                    : h.kind === "revision"
+                      ? "history/" + h.document_id + "?revision=" + h.id
+                      : "doc/" + h.id,
+                  { wid: h.workspace_id, pid: h.project_id },
+                );
+            }}
+          >
+            {h.title} {h.revision_number && "· R" + h.revision_number}
+          </button>
+          <p>{h.excerpt}</p>
+        </section>
+      ))}
+    </>
+  );
+}

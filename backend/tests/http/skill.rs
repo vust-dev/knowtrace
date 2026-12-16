@@ -1,0 +1,205 @@
+use super::*;
+use std::io::Write;
+
+// Exercise the standalone Skill in a disposable repository and home directory.
+#[test]
+#[ignore = "requires Python 3.11+ to run the standalone Skill"]
+fn skill_http() {
+    let (s, c, _, _) = owner();
+    let t = c.post(
+        "tokens",
+        json!({
+            "name": "Skill",
+            "scopes": [
+                "workspace:create", "project:create", "doc:create", "doc:update",
+                "doc:delete", "memo:manage", "folder:manage", "attachment:upload"
+            ]
+        }),
+    );
+    let token = t["token"].as_str().unwrap();
+    let home = s.dir.path();
+    fs::create_dir(home.join(".git")).unwrap();
+    let cwd = home.join("src");
+    fs::create_dir(&cwd).unwrap();
+    let script =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills/knowtrace/scripts/knowtrace.py");
+    let invoke = |args: &[&str], input: &str, fails: bool| -> V {
+        let mut child = Command::new("python3")
+            .arg(&script)
+            .args(args)
+            .arg("--json")
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("KNOWTRACE_TOKEN", token)
+            .env("NO_PROXY", "127.0.0.1")
+            .current_dir(&cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        for stream in [&result.stdout, &result.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains(token));
+        }
+        assert_eq!(
+            result.status.code(),
+            Some(i32::from(fails)),
+            "{args:?} {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        serde_json::from_slice(if fails {
+            &result.stderr
+        } else {
+            &result.stdout
+        })
+        .unwrap()
+    };
+    let human = |args: &[&str]| {
+        let result = Command::new("python3")
+            .arg(&script)
+            .args(args)
+            .env("HOME", home)
+            .env("USERPROFILE", home)
+            .env("KNOWTRACE_TOKEN", token)
+            .current_dir(&cwd)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{args:?}");
+        let output = String::from_utf8(result.stdout).unwrap();
+        assert!(!output.contains(token));
+        output
+    };
+    let run = |args: &[&str]| invoke(args, "", false);
+    let fail = |args: &[&str]| invoke(args, "", true);
+    fail(&["login", "http://192.168.1.1"]);
+    run(&["login", &s.base]);
+    fail(&["status"]);
+    assert!(human(&["status"]).contains("尚未绑定"));
+    assert!(human(&["whoami"]).contains("已授权项目（0）"));
+    assert_eq!(run(&["project", "list"]), json!([]));
+    let w = id(&run(&["workspace", "create", "--name", "演示"]));
+    assert_eq!(run(&["workspace", "list"])[0]["id"], w);
+    let [p, other] = ["项目1", "项目2"].map(|name| {
+        id(&run(&[
+            "project",
+            "create",
+            "--workspace",
+            &w,
+            "--name",
+            name,
+        ]))
+    });
+    let greeting = human(&["login", &s.base]);
+    for text in [
+        "登录成功",
+        "当前用户",
+        "演示 / 项目1",
+        "所有者",
+        "更新文章",
+        "尚未绑定",
+    ] {
+        assert!(greeting.contains(text), "{text}");
+    }
+    assert!(!greeting.contains(&p));
+    assert!(human(&["project", "list"]).contains(&p));
+    assert!(human(&["workspace", "list"]).contains(&w));
+    assert!(human(&["init", "--project", &other]).contains("项目2"));
+    assert!(human(&["status", "--project", &p]).contains("本次指定"));
+    assert!(human(&["status"]).contains("项目2"));
+    assert!(human(&["project", "use", "--project", &p]).contains("项目1"));
+    run(&["init", "--project", &p]);
+    assert!(
+        !fs::read_to_string(home.join(".knowtrace.toml"))
+            .unwrap()
+            .contains(token)
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(home.join(".config/knowtrace/login.json"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o077,
+            0
+        );
+    }
+    assert_eq!(run(&["status"])["project"]["id"], p);
+    let folder = id(&run(&["folder", "create", "--name", "设计"]));
+    assert_eq!(run(&["folder", "tree"])[0]["id"], folder);
+    fs::write(cwd.join("附件.txt"), "测试").unwrap();
+    let file = run(&["attachment", "upload", "附件.txt"]);
+    assert_eq!(
+        file["markdown"],
+        run(&["attachment", "link", &id(&file)])["markdown"]
+    );
+    let row = invoke(
+        &[
+            "doc", "create", "--folder", &folder, "--file", "-", "--title", "文章", "--tags",
+            "试验",
+        ],
+        file["markdown"].as_str().unwrap(),
+        false,
+    );
+    let doc = id(&row);
+    let base = row["base_revision_id"].as_str().unwrap();
+    assert_eq!(run(&["doc", "get", &doc])["content"], file["markdown"]);
+    assert_eq!(run(&["search", "文章"])[0]["id"], doc);
+    fail(&["doc", "get", &doc, "--project", &other]);
+    let updated = run(&[
+        "doc",
+        "update",
+        &doc,
+        "--summary",
+        "附加信息",
+        "--product-version",
+        "v2",
+        "--base",
+        base,
+    ]);
+    assert_eq!(updated["tags"], json!(["试验"]));
+    assert_eq!(updated["revision_number"], 2);
+    assert_eq!(
+        run(&["doc", "revision", &doc, base])["content"],
+        file["markdown"]
+    );
+    assert_eq!(list(&run(&["doc", "history", &doc])).len(), 2);
+    assert_eq!(
+        fail(&["doc", "delete", &doc, "--base", base])["code"],
+        "DOCUMENT_REVISION_CONFLICT"
+    );
+    let link = run(&["doc", "link", &doc]);
+    let memo = id(&invoke(
+        &["memo", "create", "--title", "日志", "--file", "-"],
+        link["markdown"].as_str().unwrap(),
+        false,
+    ));
+    assert_eq!(run(&["memo", "archive", &memo])["status"], "archived");
+    run(&["memo", "unarchive", &memo]);
+    let src = run(&["memo", "convert", &memo]);
+    assert_eq!(run(&["doc", "backlinks", &doc])[0]["id"], src["id"]);
+    assert_eq!(
+        run(&[
+            "doc",
+            "delete",
+            &doc,
+            "--base",
+            updated["base_revision_id"].as_str().unwrap()
+        ])["trashed"],
+        true
+    );
+    let docs = run(&["doc", "list"]);
+    assert_eq!(list(&docs).len(), 1);
+    assert_eq!(docs[0]["id"], src["id"]);
+    assert!(human(&["logout"]).contains("已退出登录"));
+    fail(&["status"]);
+    run(&["logout"]);
+}

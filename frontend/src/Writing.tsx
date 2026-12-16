@@ -1,0 +1,750 @@
+import { DATE_MINUTE } from "./datetime";
+import { Author } from "./Contributions";
+import { useState, useRef, useEffect } from "react";
+import {
+  Input,
+  DatePicker,
+  Dropdown,
+  Button,
+  Tag,
+  Select,
+  Popconfirm,
+  Modal,
+  Alert,
+  Segmented,
+  Switch,
+  Spin,
+  message,
+} from "antd";
+import { PaperClipOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+import { useEditorScroll } from "./useEditorScroll";
+import { Preview } from "./Preview";
+export { Preview } from "./Preview";
+import { ReferencePicker, type Source } from "./ReferencePicker";
+import { diffLines } from "diff";
+import {
+  date,
+  statuses,
+  folderOptions,
+  act,
+  request,
+  query,
+  ApiError,
+  report,
+  useData,
+  useAttachmentRules,
+  type Doc,
+  type FileInfo,
+  type Save,
+  type Revision,
+} from "./api";
+import { onUploadRemoved, stripUpload } from "./localDrafts";
+import type { Context } from "./Workspace";
+import { linkTypes, linkLabel } from "./linkTypes";
+function Diff({ a, b }: { a: Save; b: Save }) {
+  function snapshot(r: Save) {
+    const lines = [r.title];
+    if (a.product_version !== b.product_version)
+      lines.push("产品版本：" + (r.product_version || "未填写"));
+    if (a.effective_at !== b.effective_at)
+      lines.push(
+        "生效时间：" + (r.effective_at ? date(r.effective_at) : "未设置"),
+      );
+    if (a.change_summary !== b.change_summary)
+      lines.push("变更摘要：" + (r.change_summary || "未填写"));
+    return [...lines, r.content].join("\n");
+  }
+  return (
+    <pre className="diff">
+      {diffLines(snapshot(a), snapshot(b)).map((s, i) => (
+        <span
+          key={i}
+          className={s.added ? "added" : s.removed ? "removed" : ""}
+        >
+          <span className="diff-marker">
+            {s.added ? "+" : s.removed ? "−" : ""}
+          </span>
+          <span>{s.value}</span>
+        </span>
+      ))}
+    </pre>
+  );
+}
+type EditProps = Context & { id: string; folder?: string };
+export function Editor(props: EditProps) {
+  const d = useData<Doc>(props.id ? "documents/" + props.id : "");
+  if (props.id && !d) return <Spin />;
+  return <Writing {...props} d={d} />;
+}
+function Writing({
+  space,
+  d,
+  go,
+  id,
+  docs,
+  folders,
+  folder,
+  root,
+  userId,
+}: EditProps & { d?: Doc }) {
+  const url = "documents/" + id;
+  const draftKey = "knowtrace:" + userId + ":" + root + (folder || "");
+  const uploadKey = draftKey + ":uploads";
+  const [uploadId, setUploadId] = useState(() =>
+    id ? null : sessionStorage.getItem(uploadKey),
+  );
+  const [uploading, setUploading] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [v, set] = useState<Save>(
+    () =>
+      d?.draft ||
+      (!id && JSON.parse(sessionStorage.getItem(draftKey) || "null")) || {
+        title: d?.title || "",
+        content: d?.content || "",
+        status: d?.status || "active",
+        folder_id: d?.folder_id || folder || null,
+        tags: d?.tags || [],
+        links: d?.links || [],
+        product_version: d?.product_version || "",
+        change_summary: "",
+        effective_at: d?.effective_at || null,
+        base_revision_id: d?.current_revision_id || null,
+      },
+  );
+
+  useEffect(() => {
+    if (id) return;
+    return onUploadRemoved(userId, (project, upload) => {
+      if (project === root)
+        set((old) => ({ ...old, content: stripUpload(old.content, upload) }));
+    });
+  }, [id, root, userId]);
+
+  const [note, noteSet] = useState(d?.draft ? "已载入个人草稿" : "");
+  const [dirty, mark] = useState(false);
+  const [saving, busy] = useState(false);
+  const [latest, compare] = useState<Doc>();
+
+  const timer = useRef<number>(0);
+  const pending = useRef(Promise.resolve());
+  const [link, setLink] = useState({
+    name: "",
+    url: "",
+    type: "related",
+    document_id: "",
+  });
+  function update(delta: Partial<Save>) {
+    set((old) => ({ ...old, ...delta }));
+    mark(true);
+    noteSet("未保存");
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    if (!id) {
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify(v));
+        noteSet("草稿已保存在此标签页");
+      } catch {
+        noteSet("本地草稿保存失败");
+      }
+      return;
+    }
+    if (!v.title.trim()) return;
+    timer.current = window.setTimeout(() => {
+      pending.current = pending.current
+        .then(() => request(url + "/draft", "PUT", v))
+        .then(() => {
+          query.setQueryData<Doc>([url], (old) =>
+            old ? { ...old, draft: v } : old,
+          );
+          noteSet("个人草稿已保存");
+        })
+        .catch(report);
+    }, 650);
+    return () => clearTimeout(timer.current);
+  }, [dirty, id, v, url, draftKey]);
+  function clearLocalDraft() {
+    sessionStorage.removeItem(draftKey);
+    sessionStorage.removeItem(uploadKey);
+  }
+  async function discardDraft() {
+    setDiscarding(true);
+    try {
+      if (uploadId)
+        await request(root + "draft-attachments/" + uploadId, "DELETE");
+      clearLocalDraft();
+      void query.invalidateQueries();
+      go("library");
+    } catch (error) {
+      report(error);
+    } finally {
+      setDiscarding(false);
+    }
+  }
+  async function uploadAttachment(file: File) {
+    if (uploading || saving) throw new Error("请等待当前操作完成");
+    let batch = uploadId;
+    if (!id && !batch) {
+      // getRandomValues also works on HTTP deployments in a private network.
+      batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+        n.toString(16).padStart(2, "0"),
+      ).join("");
+      sessionStorage.setItem(uploadKey, batch);
+      setUploadId(batch);
+    }
+    const body = new FormData();
+    body.append("file", file);
+    setUploading(true);
+    try {
+      const fileInfo = await request<FileInfo>(
+        root + "attachments" + (batch ? "?draft_id=" + batch : ""),
+        "POST",
+        body,
+      );
+      void query.invalidateQueries({
+        queryKey: [root + "attachments" + (batch ? "?draft=true" : "")],
+      });
+      return fileInfo;
+    } finally {
+      setUploading(false);
+    }
+  }
+  async function save() {
+    clearTimeout(timer.current);
+    busy(true);
+    try {
+      await pending.current;
+      const result = await request<Doc>(
+        id
+          ? url
+          : root + "documents" + (uploadId ? "?draft_id=" + uploadId : ""),
+        id ? "PATCH" : "POST",
+        v,
+      );
+      if (!id) clearLocalDraft();
+      query.setQueryData(["documents/" + result.id], {
+        ...result,
+        backlinks: [],
+      });
+      go("doc/" + result.id);
+      void query.invalidateQueries();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        await request(url + "/draft", "PUT", v);
+        compare(await request<Doc>(url));
+      } else report(e);
+    } finally {
+      busy(false);
+    }
+  }
+  return (
+    <>
+      <div className="row wrap">
+        <small>
+          {id ? "编辑知识" : "新建知识"} · {note}
+        </small>
+        <div className="actions">
+          <Button
+            disabled={saving || uploading}
+            onClick={() => {
+              if (
+                !id &&
+                (dirty || uploadId || sessionStorage.getItem(draftKey))
+              )
+                setLeaving(true);
+              else go(id ? "doc/" + id : "library");
+            }}
+          >
+            返回
+          </Button>
+          <Modal
+            title="保留这份草稿吗？"
+            open={leaving}
+            onCancel={() => setLeaving(false)}
+            closable={!discarding}
+            keyboard={!discarding}
+            mask={{ closable: !discarding }}
+            footer={
+              <div className="actions draft-actions">
+                <Button danger loading={discarding} onClick={discardDraft}>
+                  放弃草稿
+                </Button>
+                <Button disabled={discarding} onClick={() => setLeaving(false)}>
+                  继续编辑
+                </Button>
+                <Button
+                  type="primary"
+                  disabled={discarding || !sessionStorage.getItem(draftKey)}
+                  onClick={() => go("library")}
+                >
+                  保留草稿
+                </Button>
+              </div>
+            }
+          >
+            <p>保留后，可在当前标签页从同一目录继续编辑。</p>
+            <p>放弃将清除草稿和本次上传且未被引用的附件，无法撤销。</p>
+          </Modal>
+          <Button
+            type="primary"
+            disabled={uploading || !v.title.trim() || !!latest}
+            loading={saving}
+            onClick={save}
+          >
+            保存版本
+          </Button>
+        </div>
+      </div>
+      {latest && (
+        <>
+          <Alert
+            type="warning"
+            title="文档已更新，下方显示最新版本与本地草稿的差异。请手动合并后再保存。"
+          />
+          <Diff a={latest} b={v} />
+          <Button
+            onClick={() => {
+              update({ base_revision_id: latest.current_revision_id });
+              compare(undefined);
+            }}
+          >
+            已核对，基于 R{latest.revision_number} 继续编辑
+          </Button>
+        </>
+      )}
+      <Input
+        className="title"
+        variant="borderless"
+        placeholder="输入知识标题"
+        value={v.title}
+        onChange={(e) => update({ title: e.target.value })}
+      />
+      <div className="actions">
+        <Select
+          aria-label="知识目录"
+          value={v.folder_id ?? ""}
+          options={folderOptions(folders)}
+          onChange={(x) => update({ folder_id: x || null })}
+        />
+        <Select
+          value={v.status}
+          options={Object.entries(statuses).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+          onChange={(status) => update({ status })}
+        />
+        <Select
+          mode="tags"
+          aria-label="标签（选填）"
+          placeholder="标签（选填，回车添加）"
+          className="knowledge-tags"
+          maxTagCount="responsive"
+          value={v.tags}
+          onChange={(tags) => update({ tags })}
+        />
+      </div>
+      <KnowledgeEditor
+        source={{ wid: space?.id || "", pid: root.split("/")[1], id }}
+        value={v.content}
+        onChange={(content) => update({ content })}
+        onUploadImage={uploadAttachment}
+      />
+      <div className="fields">
+        <Input
+          placeholder="本次变更摘要（选填）"
+          value={v.change_summary}
+          onChange={(e) => update({ change_summary: e.target.value })}
+        />
+        <Input
+          placeholder="产品版本"
+          value={v.product_version}
+          onChange={(e) => update({ product_version: e.target.value })}
+        />
+        <DatePicker
+          aria-label="生效时间"
+          placeholder="请选择生效时间"
+          showTime={{ format: "HH:mm" }}
+          format={DATE_MINUTE}
+          value={v.effective_at ? dayjs(v.effective_at) : null}
+          onChange={(time) =>
+            update({
+              effective_at: time?.startOf("minute").toISOString() ?? null,
+            })
+          }
+        />
+      </div>
+      <details>
+        <summary>知识与外部资源关联（{v.links.length}）</summary>
+        {v.links.map((l, i) => (
+          <p key={i}>
+            {linkLabel(l.type)} · {l.name}
+            <Button
+              type="link"
+              onClick={() =>
+                update({ links: v.links.filter((_, j) => i !== j) })
+              }
+            >
+              移除
+            </Button>
+          </p>
+        ))}
+        <div className="fields">
+          <Select
+            aria-label="关联类型"
+            options={linkTypes}
+            value={link.type}
+            onChange={(type) => setLink({ ...link, type })}
+          />
+          <Select
+            placeholder="选择知识"
+            allowClear
+            options={docs
+              .filter((x) => x.id !== id)
+              .map((x) => ({ value: x.id, label: x.title }))}
+            value={link.document_id || undefined}
+            onChange={(x) =>
+              setLink({
+                ...link,
+                document_id: x || "",
+                name: docs.find((d) => d.id === x)?.title || "",
+              })
+            }
+          />
+          {!link.document_id && (
+            <>
+              <Input
+                placeholder="资源名称"
+                value={link.name}
+                onChange={(e) => setLink({ ...link, name: e.target.value })}
+              />
+              <Input
+                placeholder="https://"
+                value={link.url}
+                onChange={(e) => setLink({ ...link, url: e.target.value })}
+              />
+            </>
+          )}
+          <Button
+            disabled={!link.name || (!link.url && !link.document_id)}
+            onClick={() => {
+              update({
+                links: [
+                  ...v.links,
+                  {
+                    ...link,
+                    url: link.document_id ? null : link.url,
+                    document_id: link.document_id || null,
+                  },
+                ],
+              });
+              setLink({ ...link, name: "", url: "", document_id: "" });
+            }}
+          >
+            添加关联
+          </Button>
+        </div>
+      </details>
+    </>
+  );
+}
+export function History({
+  id,
+  selected,
+  go,
+  canEdit,
+}: EditProps & { selected: string }) {
+  const url = "documents/" + id;
+  const rows = useData<Revision[]>(url + "/revisions") || [];
+  const [left, setLeft] = useState(selected);
+  const [right, setRight] = useState("");
+  const a = left || rows[1]?.id || rows[0]?.id,
+    b = right || rows[0]?.id;
+  const first = useData<Revision>(a ? url + "/revisions/" + a : "");
+  const last = useData<Revision>(b ? url + "/revisions/" + b : "");
+  const choices = rows.map((r) => ({
+    label: "R" + r.revision_number + " · " + r.title,
+    value: r.id,
+  }));
+  return (
+    <>
+      <Button onClick={() => go("doc/" + id)}>返回文档</Button>
+      <h1>历史版本</h1>
+      <div className="actions revision-compare">
+        <Select options={choices} value={a} onChange={setLeft} /> 对比{" "}
+        <Select options={choices} value={b} onChange={setRight} />
+      </div>
+      {first && last && (
+        <>
+          <Diff a={first} b={last} />
+          <details open={!!selected}>
+            <summary>查看 R{first.revision_number} 正文</summary>
+            <Preview text={first.content} />
+          </details>
+        </>
+      )}
+      <div className="revision-list">
+        <table aria-label="历史版本列表">
+          <thead>
+            <tr>
+              <th>版本与标题</th>
+              <th>变更摘要</th>
+              <th>产品版本</th>
+              <th>提交人 / 时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="entryRow">
+                <td>
+                  <button onClick={() => setLeft(r.id)}>
+                    R{r.revision_number} · {r.title}
+                  </button>
+                </td>
+                <td data-label="变更摘要">{r.change_summary || "—"}</td>
+                <td data-label="产品版本">{r.product_version || "—"}</td>
+                <td>
+                  <Author id={r.created_by} name={r.author} avatar={r.avatar} />
+                  <br />
+                  <small>{date(r.created_at)}</small>
+                </td>
+                <td>
+                  {r.id === rows[0].id && <Tag color="green">当前版本</Tag>}
+                  {canEdit && r.id !== rows[0].id && (
+                    <Popconfirm
+                      title="将此版本恢复为新版本？"
+                      onConfirm={() =>
+                        act(
+                          url + "/restore",
+                          "POST",
+                          { revision_id: r.id, base_revision_id: rows[0].id },
+                          () => go("doc/" + id),
+                        )
+                      }
+                    >
+                      <Button>恢复版本</Button>
+                    </Popconfirm>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+const diagrams = [
+  {
+    key: "flow",
+    label: "流程图",
+    source:
+      "flowchart LR\n  A[提交申请] --> B{审核通过？}\n  B -->|是| C[完成]\n  B -->|否| A",
+  },
+  {
+    key: "swim",
+    label: "泳道图",
+    source: `swimlane-beta TB
+  subgraph 产品
+    A[提出需求]
+  end
+  subgraph 开发
+    B[实现功能]
+  end
+  subgraph 测试
+    C[验证功能]
+  end
+  A --> B --> C`,
+  },
+  {
+    key: "sequence",
+    label: "时序图",
+    source:
+      "sequenceDiagram\n  用户->>系统: 提交申请\n  系统-->>用户: 返回结果",
+  },
+];
+
+export function KnowledgeEditor({
+  source,
+  value,
+  onChange,
+  onUploadImage,
+}: {
+  source: Source;
+  value: string;
+  onChange: (markdown: string) => void;
+  onUploadImage: (file: File) => Promise<FileInfo>;
+}) {
+  const rules = useAttachmentRules();
+  const [mode, modeSet] = useState("编辑");
+  const [sync, setSync] = useState(true);
+  const editor = useEditorScroll(value, mode, sync);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [range, setRange] = useState<{ start: number; end: number }>();
+  function pick(
+    start = ref.current?.selectionStart ?? value.length,
+    end = ref.current?.selectionEnd ?? start,
+  ) {
+    if (mode === "预览") modeSet("分屏");
+    setRange({ start, end });
+  }
+  function insertReference(markdown: string) {
+    if (!range) return;
+    onChange(value.slice(0, range.start) + markdown + value.slice(range.end));
+    setRange(undefined);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(
+        range.start + markdown.length,
+        range.start + markdown.length,
+      );
+    });
+  }
+  function insert(before: string, after = "") {
+    const el = ref.current;
+    const a = el?.selectionStart ?? value.length,
+      b = el?.selectionEnd ?? a;
+    const current = el?.value ?? value;
+    onChange(
+      current.slice(0, a) +
+        before +
+        current.slice(a, b) +
+        after +
+        current.slice(b),
+    );
+    el?.focus();
+    requestAnimationFrame(() =>
+      el?.setSelectionRange(a + before.length, b + before.length),
+    );
+  }
+  async function upload(file: File) {
+    try {
+      const a = await onUploadImage(file);
+      insert(
+        (a.content_type.startsWith("image/") ? "!" : "") +
+          "[" +
+          a.original_filename +
+          "](" +
+          a.url +
+          ")",
+      );
+      message.success("已插入附件");
+    } catch (e) {
+      report(e);
+    }
+  }
+  return (
+    <>
+      <div className="row toolbar wrap">
+        <div className="actions">
+          {[
+            ["标题", "## ", ""],
+            ["B", "**", "**"],
+            ["斜体", "*", "*"],
+            ["列表", "- ", ""],
+            ["代码", "`", "`"],
+            ["链接", "[", "](https://)"],
+          ].map(([label, a, b]) => (
+            <Button type="text" key={label} onClick={() => insert(a, b)}>
+              {label}
+            </Button>
+          ))}
+          <Button
+            type="text"
+            title="引用文章（输入 [[）"
+            onClick={() => pick()}
+          >
+            引用
+          </Button>
+          {range && (
+            <ReferencePicker
+              source={source}
+              selection={value.slice(range.start, range.end)}
+              close={() => setRange(undefined)}
+              insert={insertReference}
+            />
+          )}
+          <Dropdown
+            trigger={["click"]}
+            menu={{
+              items: diagrams.map(({ key, label, source }) => ({
+                key,
+                label,
+                onClick: () => {
+                  if (mode === "预览") modeSet("分屏");
+                  insert("\n\n```mermaid\n" + source + "\n```\n", "");
+                },
+              })),
+            }}
+          >
+            <Button type="text" title="插入 Mermaid 图表">
+              图表 ▾
+            </Button>
+          </Dropdown>
+          <label className="upload" title={rules?.hint}>
+            <PaperClipOutlined /> 附件
+            <input
+              type="file"
+              accept={rules?.accept}
+              hidden
+              onChange={(e) => {
+                if (e.target.files?.[0]) void upload(e.target.files[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+        <div className="actions">
+          {mode === "分屏" && (
+            <label className="scroll-toggle">
+              <Switch
+                size="small"
+                aria-label="同步滚动"
+                checked={sync}
+                onChange={setSync}
+              />
+              同步滚动
+            </label>
+          )}
+          <Segmented
+            options={["编辑", "分屏", "预览"]}
+            value={mode}
+            onChange={modeSet}
+          />
+        </div>
+      </div>
+      <div className="editor" ref={editor}>
+        {mode !== "预览" && (
+          <textarea
+            ref={ref}
+            placeholder="使用 Markdown 记录知识，支持粘贴截图…"
+            value={value}
+            onPaste={(e) => {
+              const f = e.clipboardData.files[0];
+              if (f) {
+                e.preventDefault();
+                void upload(f);
+              }
+            }}
+            onChange={(e) => {
+              const { value: next, selectionStart: end } = e.target;
+              if (
+                next.length === value.length + 1 &&
+                next.slice(end - 2, end) === "[[" &&
+                (e.nativeEvent as InputEvent).data === "["
+              ) {
+                onChange(next.slice(0, end - 2) + next.slice(end));
+                pick(end - 2, end - 2);
+              } else onChange(next);
+            }}
+          />
+        )}
+        {mode !== "编辑" && <Preview text={value} editor />}
+      </div>
+    </>
+  );
+}

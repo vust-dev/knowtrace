@@ -1,0 +1,51 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm install --global pnpm@12.29.0
+          pnpm install --frozen-lockfile
+          pnpm exec openapi-typescript ../backend/openapi.json -o src/api.generated.ts
+          git diff --exit-code -- src/api.generated.ts
+          pnpm lint
+          pnpm exec prettier --check src
+          pnpm test
+          pnpm build
+      - name: Backend
+        working-directory: backend
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.100.1
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --all-targets
+          cargo run --locked --example bump_version -- --check
+      - name: Standalone Skill
+        working-directory: backend
+        run: |
+          pipx run ruff check ../skills
+          pipx run ruff format --check ../skills
+          cargo test --locked --test integration skill_http -- --ignored
+      - name: Browser tests
+        working-directory: frontend
+        run: |
+          pnpm exec playwright install --with-deps chromium --only-shell
+          pnpm exec playwright test
+      - name: Container smoke test
+        run: |
+          test ! -e ./data
+          docker compose up --build -d --wait --wait-timeout 90
+          docker compose exec -T -u knowtrace knowtrace test -s /data/knowtrace.db
+          docker compose exec -T knowtrace grep -Eq '^Uid:[[:space:]]+10001[[:space:]]+10001' /proc/1/status
+          curl --fail http://127.0.0.1:8000/api/v1/health
+          curl --fail http://127.0.0.1:8000/

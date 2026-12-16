@@ -1,0 +1,833 @@
+use super::*;
+use axum::{
+    extract::{ConnectInfo, DefaultBodyLimit, MatchedPath, Request, State},
+    middleware::{self, Next},
+    routing::{MethodFilter, get, on},
+};
+use std::{net::SocketAddr, sync::LazyLock};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+static CONTRACT: LazyLock<V> = LazyLock::new(|| {
+    let mut api: V = serde_json::from_str(include_str!("../openapi.json")).unwrap();
+    api["info"]["version"] = json!(env!("CARGO_PKG_VERSION"));
+    api
+});
+static VALIDATORS: LazyLock<HashMap<String, jsonschema::Validator>> = LazyLock::new(|| {
+    let mut validators = HashMap::new();
+    for name in CONTRACT["components"]["schemas"]
+        .as_object()
+        .unwrap()
+        .keys()
+    {
+        let schema = json!({
+            "components": CONTRACT["components"],
+            "$ref": format!("#/components/schemas/{name}")
+        });
+        let validator = jsonschema::options()
+            .should_validate_formats(true)
+            .build(&schema)
+            .expect("invalid request schema");
+        validators.insert(name.clone(), validator);
+    }
+    validators
+});
+
+pub fn validate(name: &str, body: &V) -> Result<()> {
+    valid(VALIDATORS[name].is_valid(body))
+}
+
+pub async fn health() -> Result<()> {
+    let mut address: SocketAddr = bind_address().parse()?;
+    if address.ip().is_unspecified() {
+        address.set_ip(if address.is_ipv4() {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        });
+    }
+    let mut stream = tokio::net::TcpStream::connect(address).await?;
+    stream
+        .write_all(b"GET /api/v1/health HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .await?;
+    let mut buf = [0; 12];
+    stream.read_exact(&mut buf).await?;
+    anyhow::ensure!(&buf[9..] == b"200", "health check failed");
+    Ok(())
+}
+
+pub fn router(app: App) -> Router {
+    let mut router = Router::new();
+    for (path, methods) in CONTRACT["paths"].as_object().unwrap() {
+        for method in methods.as_object().unwrap().keys() {
+            operation(method, path);
+            let filter = match method.as_str() {
+                "get" => MethodFilter::GET,
+                "post" => MethodFilter::POST,
+                "put" => MethodFilter::PUT,
+                "patch" => MethodFilter::PATCH,
+                "delete" => MethodFilter::DELETE,
+                _ => unreachable!(),
+            };
+            router = router.route(path, on(filter, handle));
+        }
+    }
+    router
+        .route(
+            "/api/v1/openapi.json",
+            get(|| async { Json(CONTRACT.clone()) }),
+        )
+        .route(
+            "/api/{*rest}",
+            axum::routing::any(|| async { StatusCode::NOT_FOUND }),
+        )
+        .fallback(get(frontend))
+        .layer(DefaultBodyLimit::disable())
+        .layer(middleware::from_fn_with_state(app.cfg.clone(), protect))
+        .with_state(app)
+}
+
+#[cfg(embedded_web)]
+fn frontend_file(name: &str) -> Option<rust_embed::EmbeddedFile> {
+    #[derive(rust_embed::RustEmbed)]
+    #[folder = "../frontend/dist/"]
+    struct Assets;
+
+    Assets::get(name)
+}
+
+#[cfg(not(embedded_web))]
+fn frontend_file(_: &str) -> Option<rust_embed::EmbeddedFile> {
+    None
+}
+
+// Explicit weights override the wildcard. Identity is the fallback unless excluded.
+fn encoding_quality(headers: &HeaderMap, encoding: &str) -> f32 {
+    let mut wildcard = None;
+    for item in headers
+        .get_all("accept-encoding")
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .flat_map(|h| h.split(','))
+    {
+        let mut parts = item.split(';');
+        let name = parts.next().unwrap().trim();
+        let q = parts
+            .find_map(|p| {
+                let (key, value) = p.split_once('=')?;
+                key.trim().eq_ignore_ascii_case("q").then(|| {
+                    value
+                        .trim()
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|v| (0.0..=1.0).contains(v))
+                        .unwrap_or(0.0)
+                })
+            })
+            .unwrap_or(1.0);
+        if name.eq_ignore_ascii_case(encoding) {
+            return q;
+        }
+        if name == "*" {
+            wildcard = Some(q);
+        }
+    }
+    if encoding == "identity" && wildcard != Some(0.0) {
+        return f32::MIN_POSITIVE;
+    }
+    wildcard.unwrap_or(0.0)
+}
+
+async fn frontend(uri: axum::http::Uri, headers: HeaderMap) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    if path == "api" || path.starts_with("api/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let asset = path.starts_with("assets/");
+    let name = if !asset && Path::new(path).extension().is_none() {
+        "index.html"
+    } else {
+        path
+    };
+    if name.ends_with(".gz") || name.ends_with(".br") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let mut variants = [("br", ".br"), ("gzip", ".gz"), ("identity", "")]
+        .map(|(encoding, suffix)| (encoding_quality(&headers, encoding), encoding, suffix));
+    variants.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let selected = variants
+        .into_iter()
+        .find_map(|(quality, encoding, suffix)| {
+            let file = if suffix.is_empty() {
+                frontend_file(name)?
+            } else if quality > 0.0 {
+                frontend_file(&format!("{name}{suffix}"))?
+            } else {
+                return None;
+            };
+            Some((quality, encoding, file))
+        });
+    let Some((quality, encoding, file)) = selected else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if quality == 0.0 {
+        return (StatusCode::NOT_ACCEPTABLE, [("vary", "Accept-Encoding")]).into_response();
+    }
+    let cache = if asset {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    let mime = mime_guess::from_path(name).first_or_octet_stream();
+    let mut response = (
+        [
+            ("content-type", mime.as_ref()),
+            ("cache-control", cache),
+            ("vary", "Accept-Encoding"),
+        ],
+        Body::from(file.data),
+    )
+        .into_response();
+    if encoding != "identity" {
+        response.headers_mut().insert(
+            "content-encoding",
+            axum::http::HeaderValue::from_static(encoding),
+        );
+    }
+    response
+}
+
+pub const ACCESS_LOG: &str = "knowtrace::access";
+
+#[tracing::instrument(
+    name = "request",
+    target = "knowtrace::access",
+    skip_all,
+    fields(
+        request_id = tracing::field::Empty,
+        client_ip = tracing::field::Empty,
+        user_id = tracing::field::Empty,
+        method = %req.method(),
+        route = req.extensions().get::<MatchedPath>().map_or("static", MatchedPath::as_str),
+    )
+)]
+async fn protect(
+    State(cfg): State<Arc<Config>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let client_ip = cfg.proxies.client(peer.ip(), req.headers());
+    tracing::Span::current().record("client_ip", tracing::field::display(client_ip));
+    let request_id = uid();
+    tracing::Span::current().record("request_id", tracing::field::display(&request_id));
+    req.extensions_mut().insert(RequestSource {
+        client_ip: client_ip.to_string(),
+        request_id,
+    });
+    let api = req.uri().path().starts_with("/api/");
+    let start = std::time::Instant::now();
+    let health = req.uri().path() == "/api/v1/health";
+    let mut res = if !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS")
+        && (req.headers().get("x-knowtrace").is_none_or(|h| h != "1")
+            || req
+                .headers()
+                .get("sec-fetch-site")
+                .is_some_and(|h| h == "cross-site"))
+    {
+        problem(error(403, "请求来源无效"))
+    } else {
+        next.run(req).await
+    };
+    let status = res.status().as_u16();
+    let elapsed_ms = start.elapsed().as_millis() as u64;
+    if status >= 500 {
+        tracing::error!(target: ACCESS_LOG, status, elapsed_ms, "Request failed");
+    } else if !health || status >= 400 {
+        tracing::info!(target: ACCESS_LOG, status, elapsed_ms, "Request completed");
+    }
+    let headers = res.headers_mut();
+    headers.insert("x-content-type-options", "nosniff".parse().unwrap());
+    headers.insert("x-frame-options", "DENY".parse().unwrap());
+    if api {
+        headers.insert("cache-control", "no-store".parse().unwrap());
+    }
+    res
+}
+
+fn problem(err: anyhow::Error) -> Response {
+    if let Some(f) = err.downcast_ref::<Failure>() {
+        let mut res = (StatusCode::from_u16(f.0).unwrap(), Json(&f.1)).into_response();
+        if let Some(seconds) = f.1["retry_after"].as_u64() {
+            res.headers_mut().insert("retry-after", seconds.into());
+        }
+        return res;
+    }
+    if let Some(sqlx::Error::Database(db)) = err.downcast_ref::<sqlx::Error>()
+        && (db.is_unique_violation() || db.is_foreign_key_violation())
+    {
+        return problem(error(409, "资源已存在或仍被引用"));
+    }
+    tracing::error!(error = %err, "Internal request error");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({"message": "服务内部错误"})),
+    )
+        .into_response()
+}
+
+async fn handle(
+    State(app): State<App>,
+    axum::Extension(source): axum::Extension<RequestSource>,
+    path: MatchedPath,
+    axum::extract::Path(params): axum::extract::Path<HashMap<String, String>>,
+    req: Request,
+) -> Response {
+    run(app, source, path.as_str(), params, req)
+        .await
+        .unwrap_or_else(problem)
+}
+
+fn normalize(name: &str, body: &mut V) -> Result<()> {
+    // Ignore extra properties sent by the UI, including fields from other operations.
+    let fields = &CONTRACT["components"]["schemas"][name]["properties"];
+    if let Some(obj) = body.as_object_mut() {
+        obj.retain(|k, _| fields.get(k).is_some());
+    }
+    for k in ["title", "name", "username", "type"] {
+        if let Some(V::String(s)) = body.get_mut(k) {
+            *s = s.trim().to_owned();
+        }
+    }
+    if let Some(V::Array(tags)) = body.get_mut("tags") {
+        for tag in tags {
+            if let V::String(s) = tag {
+                *s = s.trim().to_owned();
+            }
+        }
+    }
+    if let Some(V::Array(links)) = body.get_mut("links") {
+        for link in links {
+            normalize("Link", link)?;
+            if link.is_object() {
+                if link.get("type").is_none() {
+                    link["type"] = json!("related");
+                }
+                if let Some(addr) = link["url"].as_str() {
+                    valid(url::Url::parse(addr).is_ok_and(|x| {
+                        matches!(x.scheme(), "https" | "http") && x.host().is_some()
+                    }))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn context(app: &App, write: bool) -> Result<Ctx> {
+    let tx = app
+        .pool
+        .begin_with(if write { "BEGIN IMMEDIATE" } else { "BEGIN" })
+        .await?;
+    Ok(Ctx {
+        source: None,
+        tx,
+        cfg: app.cfg.clone(),
+        me: V::Null,
+        token: V::Null,
+        headers: HeaderMap::new(),
+        output: None,
+        commit_failure: false,
+        files: files::Changes::default(),
+    })
+}
+
+async fn run(
+    app: App,
+    source: RequestSource,
+    path: &str,
+    captures: HashMap<String, String>,
+    req: Request,
+) -> Result<Response> {
+    let method = if req.method() == axum::http::Method::HEAD {
+        "get".to_owned()
+    } else {
+        req.method().as_str().to_lowercase()
+    };
+    let spec = &CONTRACT["paths"][path][&method];
+    let op = operation(&method, path);
+    if op == Op::Health {
+        return Ok(Json(json!({"status": "ok"})).into_response());
+    }
+    let headers = req.headers().clone();
+    let mut params = json!(captures);
+    let query: HashMap<_, _> =
+        url::form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes())
+            .into_owned()
+            .collect();
+    for param in spec.list("parameters") {
+        let k = param.s("name");
+        if param["in"] != "query" && param["in"] != "path" {
+            continue;
+        }
+        let schema = &param["schema"];
+        if param["in"] == "query" {
+            if let Some(val) = query.get(k) {
+                params[k] = match schema.s("type") {
+                    "boolean" => match val.as_str() {
+                        "true" | "1" => json!(true),
+                        "false" | "0" => json!(false),
+                        _ => return Err(error(422, "布尔参数无效")),
+                    },
+                    "integer" => json!(val.parse::<i64>().map_err(|_| error(422, "整数参数无效"))?),
+                    _ => json!(val),
+                };
+            } else if param["required"] == true {
+                return Err(error(422, "缺少查询参数"));
+            } else if schema.get("default").is_some() {
+                params[k] = schema["default"].clone();
+            }
+        }
+        if !params[k].is_null() {
+            valid(jsonschema::is_valid(schema, &params[k]))?;
+        }
+    }
+    if let Some(draft) = params["draft_id"].as_str() {
+        params["draft_id"] = json!(
+            uuid::Uuid::parse_str(draft)
+                .map_err(|_| error(422, "草稿标识无效"))?
+                .to_string()
+        );
+    }
+    let mut body = json!({});
+    let mut request_stream = Some(req);
+    let multipart = matches!(op, Op::Upload | Op::RestoreInstance);
+    let request = &spec["requestBody"];
+    if !multipart && !request.is_null() {
+        let limit = if op == Op::SetAvatar {
+            96 * 1024
+        } else {
+            files::max_bytes(&app, false)
+                .await?
+                .saturating_add(1024 * 1024)
+        };
+        let raw = axum::body::to_bytes(request_stream.take().unwrap().into_body(), limit as usize)
+            .await
+            .map_err(|_| error(413, "请求过大"))?;
+        if !raw.is_empty() {
+            body = serde_json::from_slice(&raw).map_err(|_| error(422, "JSON 格式错误"))?;
+        }
+        if request["required"] == true || !body.is_null() {
+            let schema = &request["content"]["application/json"]["schema"];
+            let reference = schema["$ref"]
+                .as_str()
+                .or_else(|| schema["anyOf"][0]["$ref"].as_str())
+                .context("request schema")?;
+            let name = reference.rsplit('/').next().unwrap();
+            normalize(name, &mut body)?;
+            validate(name, &body)?;
+        }
+    }
+    let mut i = Input {
+        op,
+        id: params.s("id").to_owned(),
+        params,
+        ip: digest(&source.client_ip),
+        headers,
+        body,
+        upload: None,
+    };
+    if multipart {
+        let restore = op == Op::RestoreInstance;
+        if restore {
+            check(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM users")
+                    .fetch_one(&app.pool)
+                    .await?
+                    == 0,
+                409,
+                "仅未初始化的实例可以还原",
+            )?;
+        } else {
+            // Avoid receiving unauthorised files. Repeat the checks after streaming,
+            // so no database transaction is held open during a slow upload.
+            let mut preflight = context(&app, false).await?;
+            auth::authenticate(&mut preflight, &i, false).await?;
+            preflight.project(&i.id, "editor", false).await?;
+            preflight.tx.rollback().await?;
+        }
+        i.upload = Some(files::receive(request_stream.unwrap(), &app, restore).await?);
+    }
+    let write =
+        method != "get" || i.headers.contains_key("authorization") || op == Op::ExportProject;
+    let mut c = context(&app, write).await?;
+    c.source = Some(source);
+    auth::authenticate(&mut c, &i, true).await?;
+    let result = match op {
+        Op::Health => unreachable!("handled without a transaction"),
+        Op::ContributionProfile
+        | Op::MyBadges
+        | Op::FeatureBadges
+        | Op::SeeBadges
+        | Op::ReadFeedback
+        | Op::Vote => Box::pin(contributions::handle(&mut c, &i)).await,
+        Op::SetAvatar | Op::ReadAvatar => avatars::handle(&mut c, &i).await,
+        Op::CleanupStatus | Op::ConfigureCleanup | Op::RunCleanup => {
+            Box::pin(cleanup::handle(&mut c, &i)).await
+        }
+        Op::AuditLogs | Op::SystemInfo | Op::ConfigureSystem => {
+            Box::pin(system::handle(&mut c, &i)).await
+        }
+        Op::AuthStatus
+        | Op::Setup
+        | Op::Login
+        | Op::Logout
+        | Op::Profile
+        | Op::SetAppearance
+        | Op::ChangePassword
+        | Op::ListTokens
+        | Op::CreateToken
+        | Op::RevokeToken
+        | Op::TokenIdentity => Box::pin(auth::handle(&mut c, &i)).await,
+        Op::Users
+        | Op::CreateUser
+        | Op::UpdateUser
+        | Op::DeleteUser
+        | Op::TransferOwnership
+        | Op::DeletionPreview
+        | Op::Roles
+        | Op::CreateRole
+        | Op::UpdateRole
+        | Op::DeleteRole
+        | Op::AssignRoles
+        | Op::SpaceRoles
+        | Op::RevokeSpaceRole => Box::pin(admin::handle(&mut c, &i)).await,
+        Op::ExportInstance | Op::RestoreInstance => Box::pin(transfer::handle(&mut c, &i)).await,
+        Op::Spaces
+        | Op::CreateSpace
+        | Op::RenameSpace
+        | Op::Members
+        | Op::Assign
+        | Op::Projects
+        | Op::CreateProject
+        | Op::RenameProject
+        | Op::RemoveProject
+        | Op::RecoverProject
+        | Op::Folders
+        | Op::CreateFolder
+        | Op::EditFolder
+        | Op::RemoveFolder
+        | Op::Locate => Box::pin(spaces::handle(&mut c, &i)).await,
+        Op::Documents
+        | Op::CreateDocument
+        | Op::Tags
+        | Op::ReadDocument
+        | Op::UpdateDocument
+        | Op::TrashDocument
+        | Op::RecoverDocument
+        | Op::PurgePreview
+        | Op::Purge
+        | Op::Draft
+        | Op::History
+        | Op::Snapshot
+        | Op::RestoreRevision
+        | Op::Notes
+        | Op::NewNote
+        | Op::EditNote
+        | Op::Convert
+        | Op::Backlinks
+        | Op::Search => Box::pin(knowledge::handle(&mut c, &i)).await,
+        Op::ToggleSharing
+        | Op::CreateShare
+        | Op::ListShares
+        | Op::RevokeShare
+        | Op::ReadShare
+        | Op::SharedFile
+        | Op::ShareLink
+        | Op::RotateShare => Box::pin(shares::handle(&mut c, &i)).await,
+        Op::Files
+        | Op::Upload
+        | Op::Download
+        | Op::DiscardDraft
+        | Op::DeleteAttachment
+        | Op::ExportProject => Box::pin(files::handle(&mut c, &i)).await,
+    };
+    if let Some(user_id) = c.me["id"].as_str() {
+        tracing::Span::current().record("user_id", user_id);
+    }
+    if result.is_ok() || c.commit_failure {
+        c.tx.commit().await?;
+        c.files.finish();
+    }
+    let value = result?;
+    if op == Op::RunCleanup {
+        cleanup::log_completed(&value);
+    }
+    let status = if spec["responses"].get("201").is_some() {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    let mut res = c
+        .output
+        .unwrap_or_else(|| (status, Json(value)).into_response());
+    res.headers_mut().extend(c.headers);
+    Ok(res)
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
+pub enum Op {
+    Health,
+    AuthStatus,
+    Setup,
+    Login,
+    Logout,
+    Profile,
+    SetAppearance,
+    ChangePassword,
+    ContributionProfile,
+    MyBadges,
+    FeatureBadges,
+    SeeBadges,
+    ReadFeedback,
+    Vote,
+    SetAvatar,
+    ReadAvatar,
+    Users,
+    CreateUser,
+    UpdateUser,
+    DeleteUser,
+    TransferOwnership,
+    DeletionPreview,
+    ListTokens,
+    CreateToken,
+    RevokeToken,
+    TokenIdentity,
+    Roles,
+    CreateRole,
+    UpdateRole,
+    DeleteRole,
+    AssignRoles,
+    SpaceRoles,
+    RevokeSpaceRole,
+    AuditLogs,
+    SystemInfo,
+    ConfigureSystem,
+    CleanupStatus,
+    ConfigureCleanup,
+    RunCleanup,
+    ExportInstance,
+    RestoreInstance,
+    Spaces,
+    CreateSpace,
+    RenameSpace,
+    Members,
+    Assign,
+    Projects,
+    CreateProject,
+    RenameProject,
+    RemoveProject,
+    RecoverProject,
+    Folders,
+    CreateFolder,
+    EditFolder,
+    RemoveFolder,
+    Locate,
+    Documents,
+    CreateDocument,
+    Tags,
+    ReadDocument,
+    UpdateDocument,
+    TrashDocument,
+    RecoverDocument,
+    PurgePreview,
+    Purge,
+    Draft,
+    History,
+    Snapshot,
+    RestoreRevision,
+    Notes,
+    NewNote,
+    EditNote,
+    Convert,
+    Backlinks,
+    Search,
+    ToggleSharing,
+    CreateShare,
+    ListShares,
+    RevokeShare,
+    ReadShare,
+    SharedFile,
+    ShareLink,
+    RotateShare,
+    Files,
+    Upload,
+    Download,
+    DiscardDraft,
+    DeleteAttachment,
+    ExportProject,
+}
+
+fn operation(method: &str, path: &str) -> Op {
+    match (method, path) {
+        ("get", "/api/v1/health") => Op::Health,
+        ("get", "/api/v1/auth/status") => Op::AuthStatus,
+        ("post", "/api/v1/auth/setup") => Op::Setup,
+        ("post", "/api/v1/auth/login") => Op::Login,
+        ("post", "/api/v1/auth/logout") => Op::Logout,
+        ("get", "/api/v1/profiles/{id}") => Op::ContributionProfile,
+        ("get", "/api/v1/auth/me/badges") => Op::MyBadges,
+        ("put", "/api/v1/auth/me/badges") => Op::FeatureBadges,
+        ("put", "/api/v1/auth/me/badges/seen") => Op::SeeBadges,
+        ("get", "/api/v1/documents/{id}/feedback") => Op::ReadFeedback,
+        ("put", "/api/v1/documents/{id}/feedback") => Op::Vote,
+        ("put", "/api/v1/auth/me/appearance") => Op::SetAppearance,
+        ("get", "/api/v1/auth/me") => Op::Profile,
+        ("patch", "/api/v1/auth/me") => Op::ChangePassword,
+        ("put", "/api/v1/auth/me/avatar") => Op::SetAvatar,
+        ("get", "/api/v1/avatars/{id}") => Op::ReadAvatar,
+        ("get", "/api/v1/users") => Op::Users,
+        ("post", "/api/v1/users") => Op::CreateUser,
+        ("patch", "/api/v1/users/{id}") => Op::UpdateUser,
+        ("delete", "/api/v1/users/{id}") => Op::DeleteUser,
+        ("post", "/api/v1/users/{id}/handover") => Op::TransferOwnership,
+        ("get", "/api/v1/users/{id}/deletion") => Op::DeletionPreview,
+        ("get", "/api/v1/tokens") => Op::ListTokens,
+        ("post", "/api/v1/tokens") => Op::CreateToken,
+        ("delete", "/api/v1/tokens/{id}") => Op::RevokeToken,
+        ("get", "/api/v1/tokens/current") => Op::TokenIdentity,
+        ("get", "/api/v1/roles") => Op::Roles,
+        ("post", "/api/v1/roles") => Op::CreateRole,
+        ("put", "/api/v1/roles/{id}") => Op::UpdateRole,
+        ("delete", "/api/v1/roles/{id}") => Op::DeleteRole,
+        ("put", "/api/v1/users/{id}/roles") => Op::AssignRoles,
+        ("get", "/api/v1/workspaces/{id}/roles") => Op::SpaceRoles,
+        ("delete", "/api/v1/workspaces/{id}/roles/{role_id}") => Op::RevokeSpaceRole,
+        ("get", "/api/v1/system/audit") => Op::AuditLogs,
+        ("get", "/api/v1/system/cleanup") => Op::CleanupStatus,
+        ("put", "/api/v1/system/cleanup") => Op::ConfigureCleanup,
+        ("post", "/api/v1/system/cleanup/run") => Op::RunCleanup,
+        ("get", "/api/v1/system/info") => Op::SystemInfo,
+        ("put", "/api/v1/system/settings") => Op::ConfigureSystem,
+        ("post", "/api/v1/system/export") => Op::ExportInstance,
+        ("post", "/api/v1/system/restore") => Op::RestoreInstance,
+        ("get", "/api/v1/workspaces") => Op::Spaces,
+        ("post", "/api/v1/workspaces") => Op::CreateSpace,
+        ("patch", "/api/v1/workspaces/{id}") => Op::RenameSpace,
+        ("get", "/api/v1/workspaces/{id}/members") => Op::Members,
+        ("put", "/api/v1/workspaces/{id}/members") => Op::Assign,
+        ("get", "/api/v1/workspaces/{id}/projects") => Op::Projects,
+        ("post", "/api/v1/workspaces/{id}/projects") => Op::CreateProject,
+        ("patch", "/api/v1/projects/{id}") => Op::RenameProject,
+        ("delete", "/api/v1/projects/{id}") => Op::RemoveProject,
+        ("post", "/api/v1/projects/{id}/recover") => Op::RecoverProject,
+        ("get", "/api/v1/projects/{id}/folders") => Op::Folders,
+        ("post", "/api/v1/projects/{id}/folders") => Op::CreateFolder,
+        ("patch", "/api/v1/folders/{id}") => Op::EditFolder,
+        ("delete", "/api/v1/folders/{id}") => Op::RemoveFolder,
+        ("get", "/api/v1/locations/{kind}/{id}") => Op::Locate,
+        ("get", "/api/v1/projects/{id}/documents") => Op::Documents,
+        ("post", "/api/v1/projects/{id}/documents") => Op::CreateDocument,
+        ("get", "/api/v1/projects/{id}/tags") => Op::Tags,
+        ("get", "/api/v1/documents/{id}") => Op::ReadDocument,
+        ("patch", "/api/v1/documents/{id}") => Op::UpdateDocument,
+        ("delete", "/api/v1/documents/{id}") => Op::TrashDocument,
+        ("post", "/api/v1/documents/{id}/recover") => Op::RecoverDocument,
+        ("get", "/api/v1/documents/{id}/purge") => Op::PurgePreview,
+        ("post", "/api/v1/documents/{id}/purge") => Op::Purge,
+        ("put", "/api/v1/documents/{id}/draft") => Op::Draft,
+        ("get", "/api/v1/documents/{id}/revisions") => Op::History,
+        ("get", "/api/v1/documents/{id}/revisions/{revision_id}") => Op::Snapshot,
+        ("post", "/api/v1/documents/{id}/restore") => Op::RestoreRevision,
+        ("get", "/api/v1/projects/{id}/memos") => Op::Notes,
+        ("post", "/api/v1/projects/{id}/memos") => Op::NewNote,
+        ("patch", "/api/v1/memos/{id}") => Op::EditNote,
+        ("post", "/api/v1/memos/{id}/convert") => Op::Convert,
+        ("get", "/api/v1/documents/{id}/backlinks") => Op::Backlinks,
+        ("get", "/api/v1/search") => Op::Search,
+        ("put", "/api/v1/workspaces/{id}/sharing") => Op::ToggleSharing,
+        ("post", "/api/v1/documents/{id}/shares") => Op::CreateShare,
+        ("get", "/api/v1/workspaces/{id}/shares") => Op::ListShares,
+        ("delete", "/api/v1/shares/{id}") => Op::RevokeShare,
+        ("post", "/api/v1/public/read") => Op::ReadShare,
+        ("get", "/api/v1/public/files/{id}") => Op::SharedFile,
+        ("post", "/api/v1/shares/{id}/link") => Op::ShareLink,
+        ("post", "/api/v1/shares/{id}/rotate") => Op::RotateShare,
+        ("get", "/api/v1/projects/{id}/attachments") => Op::Files,
+        ("post", "/api/v1/projects/{id}/attachments") => Op::Upload,
+        ("get", "/api/v1/attachments/{id}/content") => Op::Download,
+        ("delete", "/api/v1/projects/{id}/draft-attachments/{draft_id}") => Op::DiscardDraft,
+        ("delete", "/api/v1/attachments/{id}") => Op::DeleteAttachment,
+        ("get", "/api/v1/projects/{id}/export") => Op::ExportProject,
+        _ => unreachable!("missing OpenAPI operation"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_operation_has_a_distinct_handler() {
+        let mut handlers = HashSet::new();
+        for (path, methods) in CONTRACT["paths"].as_object().unwrap() {
+            for method in methods.as_object().unwrap().keys() {
+                assert!(handlers.insert(operation(method, path)), "{method} {path}");
+            }
+        }
+    }
+
+    #[test]
+    fn accepted_fields_are_operation_specific() {
+        let mut body = json!({"title":"  修订  ", "tags":[" 功能 "], "created_by":"other",
+            "links":[{"name":" 设计 ", "document_id":"abc","id":"unexpected"}]});
+        normalize("Save", &mut body).unwrap();
+        validate("Save", &body).unwrap();
+        assert_eq!(
+            body,
+            json!({"title":"修订", "tags":["功能"],
+            "links":[{"name":"设计", "type":"related", "document_id":"abc"}]})
+        );
+        assert!(validate("Save", &json!({"title": ""})).is_err());
+        assert!(
+            validate(
+                "Credentials",
+                &json!({"username": "user","password": "1234"})
+            )
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn migrations_preserve_existing_documents_and_search() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let cfg = Config {
+            data: temp.path().into(),
+            ..Config::default()
+        };
+        let pool = connect(&cfg).await?;
+        sqlx::query("INSERT INTO workspaces(id,name,created_at) VALUES('w','workspace','2026')")
+            .execute(&pool)
+            .await?;
+        sqlx::query("INSERT INTO search_index VALUES('document','d','历史文章')")
+            .execute(&pool)
+            .await?;
+        pool.close().await;
+        let pool = connect(&cfg).await?;
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM workspaces")
+                .fetch_one(&pool)
+                .await?,
+            1
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, String>(
+                "SELECT resource FROM search_index WHERE search_index MATCH '历史文章'"
+            )
+            .fetch_one(&pool)
+            .await?,
+            "d"
+        );
+        pool.close().await;
+        Ok(())
+    }
+}

@@ -1,0 +1,26 @@
+services:
+  knowtrace:
+    build: .
+    container_name: knowtrace
+    image: knowtrace:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      KNOWTRACE_SECURE_COOKIE: ${KNOWTRACE_SECURE_COOKIE:-false}
+      KNOWTRACE_TRUSTED_PROXIES: ${KNOWTRACE_TRUSTED_PROXIES:-}
+      KNOWTRACE_PUBLIC_URL: ${KNOWTRACE_PUBLIC_URL:-}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "knowtrace", "health"]
+      interval: 30s
+      start_period: 10s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3

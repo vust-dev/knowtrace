@@ -1,0 +1,177 @@
+use super::*;
+use std::io::Write;
+#[test]
+fn backup() {
+    let (s, c, _, p) = owner();
+    let key = id(&c.file(&p, "报告.md"));
+    let archive = s.backup();
+    let dst = s.dir.path().join("restored");
+    snapshot("restore", &dst, &archive);
+    assert_eq!(
+        fs::read(dst.join("attachments").join(&key[..2]).join(&key)).unwrap(),
+        b"content"
+    );
+    database(&dst, async |db| {
+        for sql in [
+            "SELECT count(*)=0 FROM sessions",
+            "SELECT count(*)>0 FROM users",
+            "SELECT count(*)=1 FROM audit_logs WHERE action='restore'",
+        ] {
+            assert!(
+                sqlx::query_scalar::<_, bool>(sql)
+                    .fetch_one(&mut *db)
+                    .await
+                    .unwrap()
+            );
+        }
+    });
+}
+
+fn baseline(s: &Server) -> Vec<(i64, Vec<u8>)> {
+    database(&s.root(), async |db| {
+        sqlx::query_as("SELECT version,checksum FROM _sqlx_migrations ORDER BY version")
+            .fetch_all(db)
+            .await
+            .unwrap()
+    })
+}
+
+#[test]
+fn portable_instance() {
+    let (s, c, w, p) = owner();
+    let cleanup = json!({"enabled": false,"run_time":"23:10","token_days":10,"share_days":45});
+    c.put("system/cleanup", cleanup.clone());
+    let appearance = json!({"enabled":true,"motion":false,"dismissed":"christmas:2026"});
+    c.put("auth/me/appearance", appearance.clone());
+    c.put("system/settings", json!({"festivals_enabled":false}));
+    let uid = c.user("migration-user");
+    c.put("auth/me/avatar", json!({"avatar":"panda"}));
+    c.post(
+        "roles",
+        json!({"name":"迁移角色","grants":{(&w):"editor"},"user_ids":[uid]}),
+    );
+    s.login("migration-user")
+        .error("POST", "system/export", V::Null, 403);
+    let a = c.file(&p, "transfer.txt");
+    let mut policy = c.get("system/info");
+    policy["attachment_extensions"] = json!([".html", ".custom"]);
+    c.put("system/settings", policy);
+    let d = c.doc(
+        &p,
+        json!({"title":"迁移测试文章","content":a["url"],"tags":["迁移标签"]}),
+    );
+    c.put(
+        format!("{}/draft", path(&d)),
+        json!({"title":"个人草稿","content":"未完成"}),
+    );
+    let feedback = format!("{}/feedback", path(&d));
+    s.login("migration-user").put(
+        &feedback,
+        json!({"vote":"helpful","revision_id":revision(&d)}),
+    );
+    c.put("auth/me/badges", json!({"badges":["first"]}));
+    let former = "迁移历史用户";
+    let old = format!("users/{}", c.user(former));
+    let plan = c.get(format!("{old}/deletion"));
+    success(c.send(
+        "DELETE",
+        &old,
+        json!({"username":former,"token":plan["token"]}),
+    ));
+    let replacement = c.user(former);
+    c.put(format!("workspaces/{w}/sharing"), json!({"enabled":true}));
+    let share = c.post(
+        format!("{}/shares", path(&d)),
+        json!({"revision_id":revision(&d),"hours":1,"password":"abcde"}),
+    );
+    c.error(
+        "POST",
+        "public/read",
+        json!({"token":share["token"],"password":"wrong"}),
+        403,
+    );
+    let audit = c.get("system/audit?action=share_failed");
+    assert_eq!(audit[0]["context"]["title"], "迁移测试文章");
+    let mut z = zip(c.send("POST", "system/export", V::Null));
+    let records = String::from_utf8(member(&mut z, "records.jsonl")).unwrap();
+    assert!(!records.contains("_sqlx_migrations") && !records.contains("[\"sessions\","));
+    let mut bad = zip::ZipWriter::new(Cursor::new(vec![]));
+    for i in 0..z.len() {
+        let mut item = z.by_index(i).unwrap();
+        bad.start_file(
+            item.name(),
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )
+        .unwrap();
+        if item.name().ends_with(&id(&a)) {
+            bad.write_all(b"corrupted").unwrap();
+        } else {
+            std::io::copy(&mut item, &mut bad).unwrap();
+        }
+    }
+    let package = z.into_inner().into_inner();
+    let damaged = bad.finish().unwrap().into_inner();
+    let dst = Server::start();
+    let target = dst.client();
+    let migrations = baseline(&dst);
+    let restore = |bytes| target.upload("system/restore", "knowtrace.zip", bytes);
+    status(restore(b"not a zip".to_vec()), 400);
+    assert!(
+        status(restore(damaged), 400)
+            .text()
+            .unwrap()
+            .contains("校验")
+    );
+    assert!(!dst.file(&id(&a)).exists());
+    assert_eq!(target.get("auth/status")["initialized"], false);
+    status(restore(package.clone()), 200);
+    status(restore(package), 409);
+    assert_eq!(baseline(&dst), migrations);
+    database(&dst.root(), async |db| {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions")
+                .fetch_one(db)
+                .await
+                .unwrap(),
+            0
+        )
+    });
+    let user = dst.login("migration-user");
+    user.error("GET", "system/audit", V::Null, 403);
+    assert_eq!(find(&user.get("workspaces"), "id", &w)["role"], "editor");
+    assert_eq!(
+        user.send("GET", format!("attachments/{}/content", id(&a)), V::Null)
+            .bytes()
+            .unwrap(),
+        "content"
+    );
+    assert_eq!(user.get("search?q=迁移标签")[0]["id"], d["id"]);
+    let admin = dst.login("admin");
+    assert_eq!(admin.get("system/audit?action=share_failed"), audit);
+    assert_eq!(admin.get("system/cleanup")["policy"], cleanup);
+    assert_eq!(admin.get("auth/me")["avatar"], "panda");
+    assert_eq!(admin.get("auth/me")["appearance"], appearance);
+    assert_eq!(admin.get("auth/status")["festivals_enabled"], false);
+    assert_eq!(
+        admin.get("system/info")["attachment_extensions"],
+        json!([".html", ".custom"])
+    );
+    admin.file(&p, "report.CUSTOM");
+    status(
+        admin.upload(format!("projects/{p}/attachments"), "new.txt", b"test"),
+        400,
+    );
+    assert_eq!(admin.get("auth/me/badges")[0]["featured"], 1);
+    assert_eq!(user.get(feedback)["mine"], "helpful");
+    assert_eq!(admin.get(path(&d))["draft"]["content"], "未完成");
+    assert_eq!(
+        list(&admin.get("users"))
+            .iter()
+            .filter(|u| u["username"] == former)
+            .map(id)
+            .collect::<Vec<_>>(),
+        [replacement]
+    );
+    admin.error("PATCH", old, json!({"is_active":true}), 404);
+}

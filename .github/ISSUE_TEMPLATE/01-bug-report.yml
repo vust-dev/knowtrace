@@ -1,0 +1,66 @@
+name: 报告 Bug
+description: 反馈安装、升级或使用 KnowTrace 时遇到的问题。
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有 Issue，并在标题中概括触发条件和异常现象。
+        例如「清空搜索框后按回车，文章列表仍显示为空」。
+        **提交前请移除密码、令牌、Cookie、分享链接和私人文档内容。**
+  - type: input
+    id: version
+    attributes:
+      label: KnowTrace 版本
+      description: 请尽量提供实际版本号或提交哈希。若安装失败，可填写镜像标签或安装包文件名。
+      placeholder: "例如 0.1.0 或 guowenju/knowtrace:latest"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - Docker 或 Docker Compose
+        - Linux 二进制文件
+        - 从源码运行
+        - 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 可填写服务器系统、CPU 架构、浏览器版本和反向代理等相关信息。
+      placeholder: "例如群晖 DSM 7、x86_64、Chrome、Nginx 反向代理"
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从安装命令或操作入口开始，按顺序描述如何触发问题。
+      placeholder: |
+        1. 在知识库搜索框输入一个不存在的标题并回车。
+        2. 清空搜索框。
+        3. 再次按回车。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      placeholder: "页面仍显示「没有找到匹配内容」。"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      placeholder: "恢复显示搜索前的文章列表。"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 日志或截图
+      description: 如有相关信息，请附上脱敏后的报错、发生时间和时区、请求 ID 或截图。

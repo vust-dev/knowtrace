@@ -1,0 +1,36 @@
+name: 提出功能需求
+description: 建议新增功能，或改进 KnowTrace 现有的使用体验。
+title: "[功能需求] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有 Issue，每个 Issue 聚焦一个需求。
+        标题示例「在工作台快速访问收藏的文章」。请用示例数据代替真实的内部资料。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与问题
+      description: 你想完成什么任务？目前在哪一步遇到了困难？
+      placeholder: "每天值班都要查阅分散在多个项目中的操作手册，每次都要切换项目并重新搜索。"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的功能
+      description: 描述希望如何操作，以及完成后应该看到什么结果。
+      placeholder: "希望能在文章页一键收藏，在工作台集中查看收藏的文章，点击标题即可打开。"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 目前的替代方案
+      placeholder: "现在用浏览器书签保存链接，换设备后需要重新整理。"
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充说明
+      description: 可提供使用频率、受影响的用户、权限要求、界面草图或脱敏截图。
