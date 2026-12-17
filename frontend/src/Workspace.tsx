@@ -4,7 +4,14 @@ import { UserAvatar } from "./UserAvatar";
 import { ReferenceTarget } from "./referenceTarget";
 import { useWorkbench } from "./navigation";
 import { Author, FeaturesContext } from "./Contributions";
-import { lazy, Suspense, type ReactNode, useState, useContext } from "react";
+import {
+  lazy,
+  Suspense,
+  type ComponentType,
+  type ReactNode,
+  useState,
+  useContext,
+} from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   Layout,
@@ -46,6 +53,7 @@ import {
   folderOptions,
   statuses,
   useData,
+  useDataQuery,
   type Doc,
   type Item,
   type User,
@@ -92,18 +100,22 @@ function Content({ children }: { children: ReactNode }) {
   );
 }
 
-export function Workspace({ me }: { me: User }) {
+type WorkspaceProps = {
+  me: User;
+  StartupScreen: ComponentType<{ reconnect?: () => void }>;
+};
+export function Workspace({ me, StartupScreen }: WorkspaceProps) {
   const info = useData<{ reference_new_tab: boolean }>("system/info");
   return (
     <ReferenceTarget
       value={info?.reference_new_tab === false ? "_self" : "_blank"}
     >
-      <Workbench me={me} />
+      <Workbench me={me} StartupScreen={StartupScreen} />
     </ReferenceTarget>
   );
 }
 
-function Workbench({ me }: { me: User }) {
+function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const {
@@ -118,16 +130,20 @@ function Workbench({ me }: { me: User }) {
     searchTerm,
     unavailable,
     pending,
+    ready,
+    failed,
   } = useWorkbench(me.id);
   const revision = new URLSearchParams(search).get("revision");
   const treeKey = "knowtrace:" + me.id + ":tree:" + (project?.id ?? "");
   const root = project ? "projects/" + project.id + "/" : "";
-  const docs = useData<Doc[]>(root && root + "documents") || [];
+  const documents = useDataQuery<Doc[]>(root && root + "documents");
+  const docs = documents.data || [];
   const trash =
     useData<Doc[]>(
       root && view === "trash" ? root + "documents?trash=true" : "",
     ) || [];
-  const folders = useData<Item[]>(root && root + "folders") || [];
+  const directory = useDataQuery<Item[]>(root && root + "folders");
+  const folders = directory.data || [];
   const tags = Array.from(new Set(docs.flatMap((d) => d.tags)));
   const [selectedTag, setTag] = useState("");
   const tag = tags.includes(selectedTag) ? selectedTag : "";
@@ -156,6 +172,22 @@ function Workbench({ me }: { me: User }) {
     navigate("/settings/" + page);
   }
   const flags = useContext(FeaturesContext);
+  // 工作台首次显示后，切换页面时只在内容区域显示加载状态。
+  const [started, setStarted] = useState(false);
+  if (!started) {
+    if (!unavailable) {
+      if (
+        failed ||
+        (ready &&
+          project &&
+          (documents.isLoadingError || directory.isLoadingError))
+      )
+        return <StartupScreen reconnect={() => location.reload()} />;
+      if (!ready || (project && (documents.isPending || directory.isPending)))
+        return <StartupScreen />;
+    }
+    setStarted(true);
+  }
   const actions = [
     ...(flags?.profiles_enabled ? [{ key: "home", label: "个人主页" }] : []),
     { key: "settings", label: "系统设置" },

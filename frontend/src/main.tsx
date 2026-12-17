@@ -2,7 +2,7 @@ import "@fontsource-variable/noto-sans-sc";
 import { createRoot } from "react-dom/client";
 import { createHashRouter, RouterProvider, Routes, Route } from "react-router";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { Spin, Button, ConfigProvider, Form, Input } from "antd";
+import { Button, ConfigProvider, Form, Input } from "antd";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 import zhCN from "antd/locale/zh_CN";
@@ -35,8 +35,9 @@ const ContributionPage = lazy(() => import("./ContributionPage"));
 const Center = lazy(() =>
   import("./center/Center").then((m) => ({ default: m.Center })),
 );
+const loadWorkspace = () => import("./Workspace");
 const Workspace = lazy(() =>
-  import("./Workspace").then((m) => ({ default: m.Workspace })),
+  loadWorkspace().then((m) => ({ default: m.Workspace })),
 );
 const RestoreInstance = lazy(() =>
   import("./Transfer").then((m) => ({ default: m.RestoreInstance })),
@@ -117,11 +118,11 @@ function ConnectionScreen({ reconnect }: { reconnect?: () => void }) {
       <section>
         <KnowledgeArt />
         <div role="status">
-          <h1>{reconnect ? "暂时无法连接 KnowTrace" : "正在连接 KnowTrace"}</h1>
+          <h1>{reconnect ? "书页暂未翻开" : "知识，正在徐徐展开"}</h1>
           <p>
             {reconnect
-              ? "服务可能仍在启动。请检查网络，稍后再试。"
-              : "连接成功后将自动进入，请稍候。"}
+              ? "暂时无法连接 KnowTrace，请检查网络后重试。"
+              : "让每一次思考都有迹可循。"}
           </p>
         </div>
         {reconnect ? (
@@ -272,6 +273,16 @@ function App() {
     enabled: !!status?.initialized,
   });
   useEffect(() => {
+    if (
+      status?.initialized &&
+      me.isPending &&
+      !/^#\/(settings|user)\//.test(location.hash)
+    ) {
+      // 这里只预加载工作台模块，加载失败时由进入页面时的懒加载逻辑处理。
+      void loadWorkspace().catch(() => undefined);
+    }
+  }, [status?.initialized, me.isPending]);
+  useEffect(() => {
     if (status?.deleted_account) {
       const prefix = "knowtrace:" + status.deleted_account + ":";
       for (const key of Object.keys(sessionStorage)) {
@@ -315,7 +326,12 @@ function App() {
               element={<ContributionPage me={me.data} />}
             />
             <Route path="/settings/:page" element={<Center me={me.data} />} />
-            <Route path="*" element={<Workspace me={me.data} />} />
+            <Route
+              path="*"
+              element={
+                <Workspace me={me.data} StartupScreen={ConnectionScreen} />
+              }
+            />
           </Routes>
         </ContributionProvider>
       ) : (
@@ -339,7 +355,7 @@ createRoot(document.getElementById("root")!).render(
     }}
   >
     <QueryClientProvider client={query}>
-      <Suspense fallback={<Spin />}>
+      <Suspense fallback={<ConnectionScreen />}>
         <RouterProvider
           router={createHashRouter([
             { path: "/s/:token", element: <SharedReader /> },

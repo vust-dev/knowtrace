@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **工作台加载**　刷新知识库时，启动页会一直显示到目录和文章列表就绪，避免短暂白屏、重复显示加载动画或误提示目录为空。[#6](https://github.com/vust-dev/knowtrace/issues/6)
 - **节日动画**　23 套主题按节日循环播放不同元素，编辑、全屏或切到后台时暂停。可选择跟随系统、始终开启或始终关闭。 [#5](https://github.com/vust-dev/knowtrace/issues/5)
 
 ## [0.1.0](https://github.com/vust-dev/knowtrace/releases/tag/v0.1.0) - 2026-12-16

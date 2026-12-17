@@ -110,13 +110,15 @@ export async function readPage<T>(path: string) {
 export function read<T>(path: string) {
   return request<T>(path);
 }
-export function useData<T>(path: string) {
-  const { data } = useQuery({
+export function useDataQuery<T>(path: string) {
+  return useQuery({
     queryKey: [path],
     enabled: !!path,
     queryFn: () => read<T>(path),
   });
-  return data;
+}
+export function useData<T>(path: string) {
+  return useDataQuery<T>(path).data;
 }
 export function usePasswordPolicy() {
   const info = useData<{

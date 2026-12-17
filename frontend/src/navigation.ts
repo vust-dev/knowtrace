@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import { read, useData, type Item } from "./api";
+import { read, useDataQuery, type Item } from "./api";
 
 type Selection = { wid: string; pid: string };
 const workbench =
@@ -38,14 +38,16 @@ export function useWorkbench(userId: string) {
           wid: sessionStorage.getItem(key + "space"),
           pid: sessionStorage.getItem(key + "project"),
         });
-  const spaces = useData<Item[]>("workspaces");
+  const spacesQuery = useDataQuery<Item[]>("workspaces");
+  const spaces = spacesQuery.data;
   const space = spaces?.find((s) => s.id === selection.wid) || spaces?.[0];
   const canEdit = space?.role === "owner" || space?.role === "editor";
   const restricted = view === "trash" && !canEdit;
   const canonical = restricted ? "/library" : requested;
-  const projects = useData<Item[]>(
+  const projectsQuery = useDataQuery<Item[]>(
     space ? "workspaces/" + space.id + "/projects" : "",
   );
+  const projects = projectsQuery.data;
   const project =
     projects?.find((p) => p.id === selection.pid) || projects?.[0];
   const wid = space?.id || "",
@@ -90,6 +92,9 @@ export function useWorkbench(userId: string) {
     navigate("/" + path.replace(/\/$/, ""), { state: { userId, ...target } });
   }
   return {
+    ready,
+    failed:
+      spacesQuery.isLoadingError || (!!space && projectsQuery.isLoadingError),
     spaces: spaces || [],
     space,
     projects,
