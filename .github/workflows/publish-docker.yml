@@ -47,11 +47,13 @@ jobs:
             echo "::error::Enter a valid Docker tag. To publish latest, select the separate checkbox."
             exit 1
           fi
-          image="docker.io/${NAMESPACE,,}/knowtrace"
+          repository="${NAMESPACE,,}/knowtrace"
+          image="docker.io/$repository"
           tags="$image:$TAG"
           if [[ "$UPDATE_LATEST" == true ]]; then
             tags="$tags,$image:latest"
           fi
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
 
@@ -81,3 +83,13 @@ jobs:
             org.opencontainers.image.version=${{ steps.release.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Sync Docker Hub README
+        if: ${{ inputs.latest }}
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ steps.release.outputs.repository }}
+          readme-filepath: README.md
+          enable-url-completion: true
