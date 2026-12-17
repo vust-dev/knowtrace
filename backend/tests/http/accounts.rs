@@ -412,6 +412,15 @@ fn appearance_is_private_and_independent_of_the_global_switch() {
         json!({"enabled":true,"motion":false,"dismissed":"spring"}),
         422,
     );
+    let always = json!({"enabled":true,"motion":"always","dismissed":null});
+    assert_eq!(reader.put(path, always.clone()), always);
+    assert_eq!(s.login("reader").get("auth/me")["appearance"], always);
+    reader.error(
+        "PUT",
+        path,
+        json!({"enabled":true,"motion":"invalid","dismissed":null}),
+        422,
+    );
     assert_eq!(reader.put(path, saved.clone()), saved);
     admin.put("system/settings", json!({"festivals_enabled":false}));
     admin.put("system/settings", json!({"max_share_days":7}));

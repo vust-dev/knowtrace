@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -10,7 +11,14 @@ import type { components } from "../api.generated";
 import { query, report, request, type User } from "../api";
 import { festivalAt, calendarYear, festivalName } from "./calendar";
 import type { Rule } from "./rules";
+import { Celebration } from "./Celebration";
 import "./festivals.css";
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+function subscribeMotion(change: () => void) {
+  reducedMotion.addEventListener("change", change);
+  return () => reducedMotion.removeEventListener("change", change);
+}
 
 export type Appearance = components["schemas"]["Appearance"];
 export type Status = components["schemas"]["StartupStatus"];
@@ -25,9 +33,13 @@ type State = {
   allowed: boolean;
   appearance: Appearance;
   saving: boolean;
+  reduced: boolean;
+  playing: boolean;
+  setPreviewMotion: (play: boolean) => void;
   save: (patch: Partial<Appearance>) => Promise<void>;
   occasion?: ReturnType<typeof festivalAt>;
   preview?: Rule;
+  previewRun: number;
   selectPreview: (rule?: Rule) => void;
   active?: Rule;
   Art?: ComponentType<ArtProps>;
@@ -48,7 +60,18 @@ export function Festivals({
   me?: User;
   children: ReactNode;
 }) {
-  const [preview, selectPreview] = useState<Rule>();
+  const reduced = useSyncExternalStore(
+    subscribeMotion,
+    () => reducedMotion.matches,
+  );
+  const [preview, setPreview] = useState<Rule>();
+  const [previewMotion, setPreviewMotion] = useState<boolean>();
+  const [previewRun, setPreviewRun] = useState(0);
+  function selectPreview(rule?: Rule) {
+    setPreview(rule);
+    if (!rule) setPreviewMotion(undefined);
+    if (rule) setPreviewRun((run) => run + 1);
+  }
   const [saving, setSaving] = useState(false);
   const [guest, setGuest] = useState<Appearance>(() => ({
     ...defaults,
@@ -56,11 +79,14 @@ export function Festivals({
   }));
   const appearance = me ? (me.appearance ?? defaults) : guest;
   const allowed = status.festivals_enabled;
+  const automatic =
+    appearance.motion === "always" || (appearance.motion && !reduced);
+  const previewing = Boolean(me?.is_admin && preview);
+  const playing = previewing ? (previewMotion ?? automatic) : automatic;
   const occasion = festivalAt(status.server_time);
   const visible =
     allowed && appearance.enabled && appearance.dismissed !== occasion?.key;
-  const active =
-    me?.is_admin && preview ? preview : visible ? occasion?.rule : undefined;
+  const active = previewing ? preview : visible ? occasion?.rule : undefined;
   const [loaded, setLoaded] = useState<Pick<State, "Art" | "active">>({});
   useEffect(() => {
     if (!active) return;
@@ -108,15 +134,26 @@ export function Festivals({
         allowed,
         appearance,
         saving,
+        reduced,
+        playing,
+        setPreviewMotion,
         save,
         occasion,
         preview,
+        previewRun,
         selectPreview,
         active,
         Art,
       }}
     >
-      {Art && appearance.motion && <Celebration />}
+      {Art && active && playing && (
+        <Celebration
+          key={previewing ? previewRun : (me?.id ?? "guest") + occasion?.key}
+          rule={active}
+          login={!me}
+          preview={previewing}
+        />
+      )}
       {children}
     </Context.Provider>
   );
@@ -147,46 +184,23 @@ export function Greeting() {
   ) : null;
 }
 
-function Celebration() {
-  const { active, preview, occasion } = useFestivals();
-  const [paused, setPaused] = useState(document.hidden);
-  useEffect(() => {
-    const visibility = () => setPaused(document.hidden);
-    document.addEventListener("visibilitychange", visibility);
-    return () => document.removeEventListener("visibilitychange", visibility);
-  }, []);
-  if (!active) return null;
-  return (
-    <span
-      key={preview?.id ?? occasion?.key}
-      aria-hidden="true"
-      className="festival-shower"
-      data-paused={paused}
-      data-theme={active.id}
-    >
-      {Array.from({ length: 22 }, (_, i) => (
-        <i
-          key={i}
-          style={{
-            left: ((i * 37) % 100) + "%",
-            animationDelay: ((i * 137) % 1500) + "ms",
-          }}
-        />
-      ))}
-    </span>
-  );
-}
-
 export function GuestDismiss() {
-  const { occasion, active, save } = useFestivals();
+  const { occasion, active, save, playing } = useFestivals();
   if (!active || !occasion) return null;
   return (
-    <button
-      type="button"
-      className="guest-dismiss"
-      onClick={() => void save({ dismissed: occasion.key })}
-    >
-      关闭本次节日氛围
-    </button>
+    <div className="guest-festival">
+      <button
+        type="button"
+        onClick={() => void save({ motion: playing ? false : "always" })}
+      >
+        {playing ? "暂停动画" : "播放动画"}
+      </button>
+      <button
+        type="button"
+        onClick={() => void save({ dismissed: occasion.key })}
+      >
+        关闭本次节日氛围
+      </button>
+    </div>
   );
 }

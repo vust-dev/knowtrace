@@ -41,7 +41,7 @@ fn portable_instance() {
     let (s, c, w, p) = owner();
     let cleanup = json!({"enabled": false,"run_time":"23:10","token_days":10,"share_days":45});
     c.put("system/cleanup", cleanup.clone());
-    let appearance = json!({"enabled":true,"motion":false,"dismissed":"christmas:2026"});
+    let appearance = json!({"enabled":true,"motion":"always","dismissed":"christmas:2026"});
     c.put("auth/me/appearance", appearance.clone());
     c.put("system/settings", json!({"festivals_enabled":false}));
     let uid = c.user("migration-user");

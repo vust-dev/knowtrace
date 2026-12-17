@@ -1225,7 +1225,11 @@ export interface components {
         };
         Appearance: {
             enabled: boolean;
-            motion: boolean;
+            /**
+             * @description true follows the device preference, false disables animation, always explicitly enables it.
+             * @enum {unknown}
+             */
+            motion: true | false | "always";
             dismissed: string | null;
         };
         StartupStatus: {

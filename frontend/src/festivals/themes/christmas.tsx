@@ -1,4 +1,3 @@
-import "./christmas.css";
 import type { ArtProps } from "../Festivals";
 
 function Tree({ x, y, size }: { x: number; y: number; size: number }) {

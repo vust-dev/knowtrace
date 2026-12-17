@@ -1,3 +1,4 @@
+import { Celebration } from "./Celebration";
 import { rules } from "./rules";
 import { calendarFor, festivalName } from "./calendar";
 import { useState } from "react";
@@ -5,17 +6,39 @@ import { Button, Popover, Select, Switch } from "antd";
 import { Decoration, Greeting, useFestivals } from "./Festivals";
 
 function Motion() {
-  const { appearance, saving, save } = useFestivals();
+  const { appearance, saving, save, reduced } = useFestivals();
+  const mode =
+    appearance.motion === true
+      ? "system"
+      : appearance.motion === false
+        ? "off"
+        : "always";
   return (
-    <div className="festival-option">
-      节日动画
-      <Switch
-        aria-label="节日动画"
-        checked={appearance.motion}
-        disabled={saving || !appearance.enabled}
-        onChange={(motion) => void save({ motion })}
-      />
-    </div>
+    <>
+      <div className="festival-option">
+        节日动画
+        <Select
+          aria-label="节日动画"
+          value={mode}
+          disabled={saving || !appearance.enabled}
+          options={[
+            { value: "system", label: "跟随系统" },
+            { value: "always", label: "始终开启" },
+            { value: "off", label: "始终关闭" },
+          ]}
+          onChange={(value) =>
+            void save({
+              motion: value === "always" ? "always" : value === "system",
+            })
+          }
+        />
+      </div>
+      {appearance.enabled && reduced && mode === "system" && (
+        <small>
+          浏览器报告了「减少动态效果」偏好。选择「始终开启」可在此账号下播放动画。
+        </small>
+      )}
+    </>
   );
 }
 
@@ -76,7 +99,7 @@ export function AppearanceSettings() {
       </div>
       <Motion />
       <small>
-        按北京时间自动切换。偏好随账号保存，动画遵循设备的减少动态效果设置。
+        按北京时间切换节日，偏好随账号保存。编辑、全屏和后台时暂停动画。
       </small>
       {allowed && appearance.enabled && dismissed && (
         <div>
@@ -93,7 +116,16 @@ export function AppearanceSettings() {
 }
 
 export function FestivalPreview() {
-  const { year, preview, selectPreview } = useFestivals();
+  const {
+    year,
+    preview,
+    previewRun,
+    selectPreview,
+    playing,
+    setPreviewMotion,
+    reduced,
+    appearance,
+  } = useFestivals();
   const calendar = calendarFor(year);
   const [id, choose] = useState(preview?.id ?? rules[0].id);
   const selected = calendar.find((item) => item.rule.id === id)!;
@@ -117,14 +149,33 @@ export function FestivalPreview() {
       <small>
         {year} 年 · 共 {rules.length} 个主题。
         {selected.overlap && selected.overlap + "。"}
-        仅在当前标签页生效。返回工作台可查看实际布局，刷新后退出预览。
+        仅当前标签页可见，刷新后退出。
       </small>
+      {preview && !playing && (
+        <small>
+          {reduced && appearance.motion === true
+            ? "浏览器报告了「减少动态效果」偏好。"
+            : "当前仅显示静态装饰。"}
+          点击「播放预览动画」可临时开启。
+        </small>
+      )}
       {preview && (
         <div className="festival-sample" data-theme={preview.id}>
           <div>
             <strong>{preview.name}</strong>
             <Greeting />
+            <Button size="small" onClick={() => setPreviewMotion(!playing)}>
+              {playing ? "暂停预览动画" : "播放预览动画"}
+            </Button>
           </div>
+          {playing && (
+            <Celebration
+              key={previewRun}
+              rule={preview}
+              login={false}
+              preview
+            />
+          )}
           <Decoration slot="scene" />
         </div>
       )}

@@ -69,7 +69,12 @@ aside > .festival-scene {
   display: block;
   margin: 10px 0;
 }
+.festival-option .ant-select {
+  width: 124px;
+}
 .festival-sample {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -97,64 +102,108 @@ aside > .festival-scene {
   margin: -18px 0 22px;
   font-size: 14px;
 }
-.signin .guest-dismiss {
-  display: block;
+.guest-festival {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.signin .guest-festival button {
   font-size: 13px;
-  margin: 10px auto 0;
   color: #507069;
 }
 .festival-shower {
+  --fall: 66px;
+  --intensity: 0.46;
   position: fixed;
   inset: 0 0 auto;
-  height: 66px;
+  height: var(--fall);
   overflow: hidden;
   pointer-events: none;
   z-index: 2;
 }
-.festival-shower:has(~ .entry) {
-  height: 100dvh;
-  width: 51vw;
+.festival-shower[data-preview="true"] {
+  --intensity: 0.82;
+}
+@media (min-width: 801px) {
+  .festival-shower[data-login="true"] {
+    --fall: 100dvh;
+    --intensity: 0.76;
+    width: 51vw;
+  }
+  .festival-shower[data-login="true"] i {
+    width: 18px;
+    height: 18px;
+    font-size: 16px;
+  }
+}
+.festival-sample .festival-shower {
+  position: absolute;
+  --fall: 100%;
+  inset: 0 0 0 auto;
+  width: 50%;
+  container-type: size;
+}
+.festival-sample .festival-shower i {
+  --fall: 100cqh;
+  width: 17px;
+  height: 17px;
 }
 .festival-shower i {
   position: absolute;
-  top: -12px;
-  width: 6px;
-  height: 9px;
-  border-radius: 2px;
-  background: #e5a83b;
-  animation: festival-fall 3.4s ease-out both;
+  top: -20px;
+  width: 13px;
+  height: 13px;
+  font: bold 12px/1 monospace;
+  animation: festival-fall linear infinite both;
 }
-.festival-shower i:nth-child(3n) {
-  background: #da5142;
+.festival-shower i[data-burst="true"] {
+  --intensity: 0.85;
+  animation-iteration-count: 1;
+  animation-timing-function: ease-out;
 }
-.festival-shower i:nth-child(3n + 1) {
-  background: #1f9b80;
-}
-.festival-shower[data-paused="true"] i {
+.festival-shower[data-paused="true"] i,
+.festival-shower:has(~ * .editor) i,
+:root:has(:fullscreen) .festival-shower:has(~ .shell) i {
   animation-play-state: paused;
+  visibility: hidden;
+}
+@media (display-mode: fullscreen) {
+  .festival-shower:has(~ .shell) i {
+    animation-play-state: paused;
+    visibility: hidden;
+  }
 }
 @keyframes festival-fall {
   0% {
-    top: -12px;
+    transform: translate(0, 0) rotate(-10deg);
     opacity: 0;
   }
-  20% {
-    opacity: 0.96;
+  20%,
+  72% {
+    opacity: var(--intensity);
+  }
+  50% {
+    transform: translate(var(--drift), calc(var(--fall) / 2 + 10px))
+      rotate(calc(var(--turn) / 2));
   }
   100% {
-    top: 100%;
-    transform: translateX(32px) rotate(260deg);
+    transform: translate(0, calc(var(--fall) + 20px)) rotate(var(--turn));
     opacity: 0;
   }
 }
 @media (max-width: 800px) {
   .festival-trim,
-  .festival-shower:has(~ .entry) {
+  .festival-shower[data-login="true"] i:nth-child(n + 7) {
     display: none;
   }
   .festival-sample {
     flex-direction: column;
     align-items: stretch;
+  }
+  .festival-sample .festival-shower {
+    width: 100%;
+    height: 50%;
+    top: auto;
   }
   .festival-sample .festival-art {
     max-width: 260px;
@@ -164,11 +213,6 @@ aside > .festival-scene {
 }
 @media (max-height: 660px) {
   aside > .festival-scene {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .festival-shower {
     display: none;
   }
 }

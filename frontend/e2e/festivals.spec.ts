@@ -33,6 +33,14 @@ test("按服务端时间跨零点切换，访客可关闭，分享页面不加�
     "christmas",
   );
   await expect(page.locator(".festival-shower")).toBeHidden();
+  await page.getByRole("button", { name: "播放动画" }).click();
+  await expect(page.locator(".festival-shower i")).toHaveCount(24);
+  await expect(page.locator(".festival-shower i").first()).toHaveCSS(
+    "animation-iteration-count",
+    "infinite",
+  );
+  await page.getByRole("button", { name: "暂停动画" }).click();
+  await expect(page.locator(".festival-shower")).toHaveCount(0);
   expect(loaded.every((url) => url.includes("christmas-"))).toBe(true);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.getByText("关闭本次节日氛围").click();
@@ -59,8 +67,16 @@ test("账号偏好、关闭当次与恢复，在新页面中保持一致", async
     "spring",
   );
   await toggle.click();
-  const motion = page.getByRole("switch", { name: "节日动画" });
-  await motion.click();
+  const motion = page.getByRole("combobox", { name: "节日动画" });
+  const choose = async (label: string) => {
+    await motion.click();
+    await page
+      .locator(".ant-select-item-option")
+      .filter({ hasText: label })
+      .click();
+    await expect(motion).toBeEnabled();
+  };
+  await choose("始终关闭");
   await expect(page.locator(".festival-shower")).toHaveCount(0);
   await page.getByText("关闭本次节日氛围").click();
   await expect(toggle).toHaveCount(0);
@@ -71,9 +87,22 @@ test("账号偏好、关闭当次与恢复，在新页面中保持一致", async
   await page.goto("/#/settings/profile");
   await page.getByText("恢复本次春节氛围").click();
   await expect(page.locator(".festival-mark")).toBeVisible();
-  await expect(motion).not.toBeChecked();
-  await motion.click();
-  await expect(motion).toBeChecked();
+  await expect(page.locator(".festival-option")).toContainText("始终关闭");
+  await expect(page.locator(".festival-shower")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await choose("始终开启");
+  const steady = page.locator('.festival-shower i[data-burst="false"]');
+  await expect(steady).toHaveCount(8);
+  await expect(steady.first()).toHaveCSS(
+    "animation-iteration-count",
+    "infinite",
+  );
+  await page.reload();
+  await expect(steady.first()).toBeVisible();
+  await choose("跟随系统");
+  await expect(page.locator(".festival-shower")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(steady.first()).toBeVisible();
   const theme = page.getByRole("switch", { name: "节日氛围" });
   await theme.click();
   await expect(theme).not.toBeChecked();
@@ -87,9 +116,29 @@ test("管理员预览仅当前标签可见，系统开关控制自动展示", as
   await signIn(page);
   let time = "2026-12-15T03:00:00Z";
   await clock(page, () => time);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#/settings/basic");
   await page.getByRole("button", { name: "预览效果" }).click();
-  await expect(page.locator(".festival-sample svg")).toBeVisible();
+  await expect(page.locator(".festival-shower")).toHaveCount(0);
+  await page.getByRole("button", { name: "播放预览动画" }).click();
+  const particle = page.locator(".festival-shower i").first();
+  await expect(particle).toHaveCSS("animation-iteration-count", "infinite");
+  await page.getByRole("button", { name: "暂停预览动画" }).click();
+  await expect(particle).toHaveCount(0);
+  await page.getByRole("button", { name: "播放预览动画" }).click();
+  await expect(
+    page.locator(".festival-sample .festival-scene svg"),
+  ).toBeVisible();
+  const sample = page.locator(".festival-sample .festival-shower");
+  await expect(sample).toBeVisible();
+  await page.evaluate(() => document.documentElement.requestFullscreen());
+  await expect(sample.locator("i").first()).toHaveCSS(
+    "animation-play-state",
+    "running",
+  );
+  await page.evaluate(() => document.exitFullscreen());
+  await page.getByRole("button", { name: "预览效果" }).click();
+  await expect(sample).toBeVisible();
   const other = await page.context().newPage();
   await clock(other, () => time);
   await other.goto("/#/library");
@@ -101,7 +150,9 @@ test("管理员预览仅当前标签可见，系统开关控制自动展示", as
     "data-theme",
     "spring",
   );
+  await expect(particle).toBeVisible();
   await page.getByRole("button", { name: "退出预览" }).click();
+  await expect(particle).toHaveCount(0);
   await expect(page.locator(".festival-art")).toHaveCount(0);
   time = "2026-12-24T03:00:00Z";
   await page.goto("/#/settings/basic");
@@ -142,8 +193,15 @@ test("管理员可检索并预览全部主题，首发日和周年使用不同�
       "data-theme",
       rule.id,
     );
-    await expect(cover.locator("svg")).toBeVisible();
+    await expect(cover.locator(".festival-scene svg")).toBeVisible();
     await expect(cover).toContainText(rule.greeting);
+    const shower = cover.locator(".festival-shower");
+    await expect(shower).toHaveAttribute("data-theme", rule.id);
+    await expect(shower.locator("i")).toHaveCount(rule.animation.density ?? 6);
+    await expect(shower.locator("i").first()).toHaveCSS(
+      "animation-iteration-count",
+      "infinite",
+    );
   }
   await page.getByRole("button", { name: "退出预览" }).click();
   await page.getByRole("button", { name: "返回工作台" }).click();
@@ -157,4 +215,28 @@ test("管理员可检索并预览全部主题，首发日和周年使用不同�
   await expect(page.locator(".festival-options")).toContainText(
     "KnowTrace 1 周年",
   );
+});
+
+test("节日动画在编辑和全屏时暂停，返回工作台后继续", async ({ page }) => {
+  await signIn(page);
+  await clock(page, () => "2026-10-24T04:00:00Z");
+  await page.goto("/#/library");
+  const shower = page.locator(".festival-shower");
+  const steady = shower.locator('i[data-burst="false"]').first();
+  await expect(shower).toContainText("</>");
+  await expect(shower.locator('i[data-burst="true"]').first()).toHaveCSS(
+    "animation-iteration-count",
+    "1",
+  );
+  await expect(steady).toHaveCSS("animation-play-state", "running");
+  await page.evaluate(() => document.documentElement.requestFullscreen());
+  await expect(steady).toHaveCSS("animation-play-state", "paused");
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(steady).toHaveCSS("animation-play-state", "running");
+  await page.goto("/#/new");
+  await expect(page.locator(".editor")).toBeVisible();
+  await expect(steady).toHaveCSS("animation-play-state", "paused");
+  await expect(steady).toBeHidden();
+  await page.goto("/#/library");
+  await expect(steady).toHaveCSS("animation-play-state", "running");
 });

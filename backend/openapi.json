@@ -3724,7 +3724,8 @@
             "type": "boolean"
           },
           "motion": {
-            "type": "boolean"
+            "description": "true follows the device preference, false disables animation, always explicitly enables it.",
+            "enum": [true, false, "always"]
           },
           "dismissed": {
             "type": [
