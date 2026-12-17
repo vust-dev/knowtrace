@@ -1,3 +1,4 @@
+import { editorKey } from "./editorKeys";
 import { DATE_MINUTE } from "./datetime";
 import { Author } from "./Contributions";
 import { useState, useRef, useEffect } from "react";
@@ -582,6 +583,7 @@ export function KnowledgeEditor({
   const rules = useAttachmentRules();
   const [mode, modeSet] = useState("编辑");
   const [sync, setSync] = useState(true);
+  const releaseTab = useRef(false);
   const editor = useEditorScroll(value, mode, sync);
   const ref = useRef<HTMLTextAreaElement>(null);
   const [range, setRange] = useState<{ start: number; end: number }>();
@@ -723,6 +725,44 @@ export function KnowledgeEditor({
             ref={ref}
             placeholder="使用 Markdown 记录知识，支持粘贴截图…"
             value={value}
+            aria-description="Tab 缩进，Shift + Tab 减少缩进。按 Esc 后可用 Tab 离开编辑区。"
+            onBlur={() => {
+              releaseTab.current = false;
+            }}
+            onKeyDown={(e) => {
+              if (
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229 ||
+                e.altKey ||
+                e.ctrlKey ||
+                e.metaKey
+              )
+                return;
+              if (e.key === "Shift") return;
+              const release = releaseTab.current;
+              releaseTab.current = e.key === "Escape";
+              if (e.key === "Tab" && release) return;
+              const el = e.currentTarget;
+              const { selectionStart, selectionEnd, selectionDirection } = el;
+              const edit = editorKey(
+                el.value,
+                selectionStart,
+                selectionEnd,
+                e.key,
+                e.shiftKey,
+              );
+              if (!edit && e.key !== "Tab") return;
+              e.preventDefault();
+              if (!edit) return;
+              el.setSelectionRange(edit.from, edit.to);
+              // Native editing keeps the change in the browser's undo stack.
+              const command = edit.text ? "insertText" : "delete";
+              if (!document.execCommand?.(command, false, edit.text)) {
+                el.setRangeText(edit.text, edit.from, edit.to, "end");
+                onChange(el.value);
+              }
+              el.setSelectionRange(edit.start, edit.end, selectionDirection);
+            }}
             onPaste={(e) => {
               const f = e.clipboardData.files[0];
               if (f) {

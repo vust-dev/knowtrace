@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Markdown 编辑**　按 `Tab` 增加缩进，按 `Shift + Tab` 减少缩进，支持选中多行批量操作。按 `Enter` 自动延续有序列表、无序列表、任务列表和引用，在空项上按 `Enter` 退出当前层级。按 `Esc` 后再按 `Tab` 可离开编辑区。[#1](https://github.com/vust-dev/knowtrace/issues/1)
+
 ## [0.1.0](https://github.com/vust-dev/knowtrace/releases/tag/v0.1.0) - 2026-12-16
 
 KnowTrace 首次公开发布。团队可以把工作备忘整理成项目文档，追溯每次修订的原因和适用版本，并向外部读者分享指定版本。
