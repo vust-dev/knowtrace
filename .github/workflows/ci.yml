@@ -1,50 +1,120 @@
 name: CI
 on: [push, pull_request]
+
 permissions:
   contents: read
+
 jobs:
-  verify:
+  frontend:
+    name: Frontend
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Frontend
-        working-directory: frontend
+      - name: Install dependencies
         run: |
           npm install --global pnpm@12.29.0
           pnpm install --frozen-lockfile
+      - name: Check generated API types
+        run: |
           pnpm exec openapi-typescript ../backend/openapi.json -o src/api.generated.ts
           git diff --exit-code -- src/api.generated.ts
+      - name: Lint and check formatting
+        run: |
           pnpm lint
           pnpm exec prettier --check src
-          pnpm test
-          pnpm build
-      - name: Backend
+      - name: Unit tests
+        run: pnpm test
+      - name: Build web assets
+        run: pnpm build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-assets
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  backend:
+    name: Backend
+    needs: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      # build.rs enables embedded web tests only when dist/index.html exists.
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-assets
+          path: frontend/dist
+      - name: Check formatting and lint
         run: |
-          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
-          rustup default 1.100.1
+          test -s ../frontend/dist/index.html
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked --all-targets
-          cargo run --locked --example bump_version -- --check
-      - name: Standalone Skill
+      - name: Unit and integration tests
+        run: cargo test --locked --all-targets
+      - name: Check release version
+        run: cargo run --locked --example bump_version -- --check
+
+  skill:
+    name: Standalone Skill
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Lint and check formatting
+        run: |
+          pipx run ruff check skills
+          pipx run ruff format --check skills
+      - name: Test Skill over HTTP
         working-directory: backend
-        run: |
-          pipx run ruff check ../skills
-          pipx run ruff format --check ../skills
-          cargo test --locked --test integration skill_http -- --ignored
-      - name: Browser tests
+        run: cargo test --locked --test integration skill_http -- --ignored
+
+  browser:
+    name: Browser tests
+    needs: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-assets
+          path: frontend/dist
+      - name: Install dependencies and Chromium
         run: |
+          npm install --global pnpm@12.29.0
+          pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium --only-shell
-          pnpm exec playwright test
-      - name: Container smoke test
+      # Keep the initial Rust compile outside Playwright's server startup timeout.
+      - name: Build test server
+        working-directory: backend
+        run: cargo build --locked
+      - name: Run Playwright
+        run: pnpm exec playwright test
+
+  container:
+    name: Container smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and start container
         run: |
           test ! -e ./data
           docker compose up --build -d --wait --wait-timeout 90
+      - name: Check database, process user and HTTP endpoints
+        run: |
           docker compose exec -T -u knowtrace knowtrace test -s /data/knowtrace.db
           docker compose exec -T knowtrace grep -Eq '^Uid:[[:space:]]+10001[[:space:]]+10001' /proc/1/status
           curl --fail http://127.0.0.1:8000/api/v1/health

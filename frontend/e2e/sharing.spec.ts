@@ -98,14 +98,17 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
   const copy = dialog.getByRole("button", { name: "复制链接" });
   const rotate = dialog.getByRole("button", { name: "重新生成" });
   const revoke = dialog.getByRole("button", { name: "撤销链接" });
+  const buttons = copy.or(rotate).or(revoke);
   await expect(copy).toBeVisible();
+  await expect(buttons).toHaveCount(3);
   await page.evaluate(() => document.fonts.ready);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    const buttons = await Promise.all(
-      [copy, rotate, revoke].map((b) => b.boundingBox()),
+    // Measure all three buttons in the same frame while the dialog animates.
+    const tops = await buttons.evaluateAll((elements) =>
+      elements.map((el) => el.getBoundingClientRect().top),
     );
-    expect(new Set(buttons.map((b) => b?.y)).size).toBe(1);
+    expect(tops).toEqual([tops[0], tops[0], tops[0]]);
     const expiry = dialog.locator("td.share-expiry");
     expect(
       await expiry.evaluate((el) => el.scrollWidth <= el.clientWidth),
