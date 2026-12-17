@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -142,6 +143,53 @@ def binding():
     return path
 
 
+def binding_git_status(path, first_binding):
+    def git(*args):
+        return subprocess.run(
+            ["git", *args, "--", path.name],
+            cwd=path.parent,
+            check=False,
+            capture_output=True,
+            timeout=5,
+        )
+
+    ignore = path.parent / ".gitignore"
+    try:
+        tracked = git("ls-files", "--cached")
+        if tracked.returncode:
+            return "无法检查 Git 跟踪状态，请自行确认"
+        if tracked.stdout:
+            return "已被 Git 跟踪，未取消跟踪，请确认是否需要共享"
+        ignored = git("check-ignore", "-q")
+        if ignored.returncode == 0:
+            return "已有忽略规则，无需修改"
+        if ignored.returncode != 1:
+            return "无法检查 Git 忽略规则，请自行确认"
+    except (OSError, subprocess.TimeoutExpired):
+        return "无法运行 Git，请自行确认是否忽略绑定文件"
+
+    if not first_binding:
+        return "当前未忽略，重新绑定保留原有规则"
+    if ignore.is_symlink():
+        return ".gitignore 是符号链接，未修改，请自行处理"
+    if not ignore.is_file():
+        return "未找到 .gitignore，请自行决定是否忽略绑定文件"
+    try:
+        with ignore.open("r+b") as f:
+            content = f.read()
+            newline = b"\r\n" if b"\r\n" in content else b"\n"
+            prefix = b""
+            if content and not content.endswith(b"\n"):
+                prefix += newline
+            if content and content.splitlines()[-1].strip():
+                prefix += newline
+            rule = b"# KnowTrace project binding" + newline + b"/.knowtrace.toml"
+            f.write(prefix + rule + newline)
+    except OSError:
+        return "无法更新 .gitignore，请自行检查忽略规则"
+    return "已添加至 .gitignore"
+
+
 def project_label(project):
     return f"{project['workspace_name']} / {project['name']}"
 
@@ -214,7 +262,11 @@ def human_output(args, result):
     if args.command == "logout":
         return "已退出登录，已清除本地登录信息。"
     if args.command == "init" or (args.command == "project" and args.action == "use"):
-        return f"当前仓库已绑定到 {project_label(result)}"
+        return (
+            f"项目绑定成功\n\n工作空间    {result['workspace_name']}\n"
+            f"知识项目    {result['name']}\n绑定文件    .knowtrace.toml\n"
+            f"Git 跟踪    {result['git_status']}"
+        )
     if args.command == "project" and args.action == "list":
         return "\n".join(project_list(result, show_ids=True))
     if args.command == "workspace" and args.action == "list":
@@ -465,12 +517,13 @@ def run(a):
         return projects
     if a.command in ("init", "project"):
         path = binding()
+        first_binding = not path.exists()
         p = choose(projects, a.project, not a.json and sys.stdin.isatty())
         store(
             path,
             f'[project]\nworkspace_id = "{ident(p["workspace_id"])}"\nproject_id = "{ident(p["id"])}"\n',
         )
-        return p
+        return {**p, "git_status": binding_git_status(path, first_binding)}
     if a.project:
         p = choose(projects, a.project, False)
     else:

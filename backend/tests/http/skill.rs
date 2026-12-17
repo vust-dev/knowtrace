@@ -18,7 +18,18 @@ fn skill_http() {
     );
     let token = t["token"].as_str().unwrap();
     let home = s.dir.path();
-    fs::create_dir(home.join(".git")).unwrap();
+    let git = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .args(args)
+                .current_dir(home)
+                .env("HOME", home)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    git(&["init", "-q"]);
     let cwd = home.join("src");
     fs::create_dir(&cwd).unwrap();
     let script =
@@ -110,11 +121,49 @@ fn skill_http() {
     assert!(!greeting.contains(&p));
     assert!(human(&["project", "list"]).contains(&p));
     assert!(human(&["workspace", "list"]).contains(&w));
-    assert!(human(&["init", "--project", &other]).contains("项目2"));
+    let ignore = home.join(".gitignore");
+    let binding = home.join(".knowtrace.toml");
+    let first = human(&["init", "--project", &other]);
+    assert!(first.contains("项目2") && first.contains("未找到 .gitignore"));
+    assert!(!ignore.exists());
+    fs::write(&ignore, "*.log").unwrap();
     assert!(human(&["status", "--project", &p]).contains("本次指定"));
     assert!(human(&["status"]).contains("项目2"));
     assert!(human(&["project", "use", "--project", &p]).contains("项目1"));
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), "*.log");
+    fs::remove_file(&binding).unwrap();
+    fs::write(&ignore, "*.toml\n").unwrap();
+    assert!(human(&["init", "--project", &p]).contains("已有忽略规则"));
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), "*.toml\n");
+    fs::remove_file(&binding).unwrap();
+    for (original, expected) in [
+        ("", ""),
+        ("*.log", "*.log\n\n"),
+        ("*.log\n", "*.log\n\n"),
+        ("*.log\n\n", "*.log\n\n"),
+    ] {
+        fs::write(&ignore, original).unwrap();
+        run(&["init", "--project", &p]);
+        assert_eq!(
+            fs::read_to_string(&ignore).unwrap(),
+            format!("{expected}# KnowTrace project binding\n/.knowtrace.toml\n")
+        );
+        fs::remove_file(&binding).unwrap();
+    }
+    fs::write(&ignore, "*.log\r\n*.tmp").unwrap();
+    let bound = run(&["init", "--project", &p]);
+    assert_eq!(bound["git_status"], "已添加至 .gitignore");
+    git(&["check-ignore", "-q", ".knowtrace.toml"]);
     run(&["init", "--project", &p]);
+    assert_eq!(
+        fs::read_to_string(&ignore).unwrap(),
+        "*.log\r\n*.tmp\r\n\r\n# KnowTrace project binding\r\n/.knowtrace.toml\r\n"
+    );
+    fs::write(&ignore, "*.log\n").unwrap();
+    git(&["add", ".knowtrace.toml"]);
+    assert!(human(&["project", "use", "--project", &p]).contains("已被 Git 跟踪"));
+    git(&["ls-files", "--error-unmatch", ".knowtrace.toml"]);
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), "*.log\n");
     assert!(
         !fs::read_to_string(home.join(".knowtrace.toml"))
             .unwrap()
