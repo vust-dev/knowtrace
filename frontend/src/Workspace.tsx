@@ -115,6 +115,7 @@ function Workbench({ me }: { me: User }) {
     canEdit,
     id,
     open,
+    searchTerm,
     unavailable,
     pending,
   } = useWorkbench(me.id);
@@ -315,10 +316,11 @@ function Workbench({ me }: { me: User }) {
             revision !== null ? (
               <FixedReader id={id} rid={revision} go={go} />
             ) : (
-              <Reader {...context} id={id} />
+              <Reader {...context} id={id} searchTerm={searchTerm} />
             )
           ) : view === "history" ? (
             <History
+              searchTerm={searchTerm}
               {...context}
               id={id}
               selected={new URLSearchParams(search).get("revision") || ""}

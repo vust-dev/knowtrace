@@ -786,3 +786,46 @@ pre.diff {
     color: #526961;
   }
 }
+
+::highlight(knowtrace-search) {
+  background-color: #fef08a;
+  color: #713f12;
+}
+::highlight(knowtrace-current) {
+  background-color: #fdba74;
+  color: #713f12;
+}
+.search-position {
+  margin-top: 12px;
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.search-position > div {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 12px;
+  background: white;
+  border: 1px solid #d7e3df;
+  border-radius: 10px;
+  box-shadow: 0 3px 14px #183c3321;
+  height: max-content;
+  max-width: 100%;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.search-position span[title] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14em;
+}
+.search-position output {
+  margin: 0 6px;
+  color: #526963;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,3 +1,4 @@
+import { useResultHighlights } from "./SearchHighlight";
 import { copyReference } from "./clipboard";
 import { FileOutlined, CopyOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useState, useRef, type ComponentRef } from "react";
@@ -355,7 +356,10 @@ export function Search({
   pid: string;
   wid: string;
   q: string;
-  navigate: (s: string, target: { wid: string; pid: string }) => void;
+  navigate: (
+    s: string,
+    target: { wid: string; pid: string; searchTerm?: string },
+  ) => void;
 }) {
   const [filters, change] = useState<Record<string, string>>({});
   const [scope, range] = useState("all");
@@ -363,6 +367,7 @@ export function Search({
   if (scope === "project") params.set("project_id", pid);
   if (scope === "workspace") params.set("workspace_id", wid);
   const hits = useData<Hit[]>(q ? "search?" + params : "") || [];
+  const resultRef = useResultHighlights(q, hits);
   const kinds: Record<string, string> = {
     document: "当前知识",
     revision: "历史版本",
@@ -410,35 +415,42 @@ export function Search({
         />
       </div>
       {!hits.length && <Empty description="没有找到匹配内容" />}
-      {hits.map((h) => (
-        <section key={h.id} className="entryRow">
-          <Tag>
-            {h.project} / {kinds[h.kind]}
-          </Tag>
-          <button
-            onClick={() => {
-              if (h.kind === "attachment")
-                window.open(
-                  api + "attachments/" + h.id + "/content",
-                  "_blank",
-                  "noopener",
-                );
-              else
-                navigate(
-                  h.kind === "memo"
-                    ? "memos"
-                    : h.kind === "revision"
-                      ? "history/" + h.document_id + "?revision=" + h.id
-                      : "doc/" + h.id,
-                  { wid: h.workspace_id, pid: h.project_id },
-                );
-            }}
-          >
-            {h.title} {h.revision_number && "· R" + h.revision_number}
-          </button>
-          <p>{h.excerpt}</p>
-        </section>
-      ))}
+      <div ref={resultRef}>
+        {hits.map((h) => (
+          <section key={h.id} className="entryRow">
+            <Tag>
+              {h.project} / {kinds[h.kind]}
+            </Tag>
+            <button
+              onClick={() => {
+                if (h.kind === "attachment")
+                  window.open(
+                    api + "attachments/" + h.id + "/content",
+                    "_blank",
+                    "noopener",
+                  );
+                else
+                  navigate(
+                    h.kind === "memo"
+                      ? "memos"
+                      : h.kind === "revision"
+                        ? "history/" + h.document_id + "?revision=" + h.id
+                        : "doc/" + h.id,
+                    {
+                      wid: h.workspace_id,
+                      pid: h.project_id,
+                      searchTerm: h.kind === "memo" ? undefined : q,
+                    },
+                  );
+              }}
+            >
+              <span data-search-text>{h.title}</span>{" "}
+              {h.revision_number && "· R" + h.revision_number}
+            </button>
+            <p data-search-text>{h.excerpt}</p>
+          </section>
+        ))}
+      </div>
     </>
   );
 }

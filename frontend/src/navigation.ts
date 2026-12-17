@@ -83,7 +83,10 @@ export function useWorkbench(userId: string) {
     userId,
     navigate,
   ]);
-  function open(path: string, target: Selection = { wid, pid }) {
+  function open(
+    path: string,
+    target: Selection & { searchTerm?: string } = { wid, pid },
+  ) {
     navigate("/" + path.replace(/\/$/, ""), { state: { userId, ...target } });
   }
   return {
@@ -94,6 +97,10 @@ export function useWorkbench(userId: string) {
     view: restricted ? "library" : view,
     canEdit,
     id,
+    searchTerm:
+      state?.userId === userId && typeof state.searchTerm === "string"
+        ? state.searchTerm
+        : "",
     open,
     unavailable,
     pending: !!resource && (!ready || unavailable),

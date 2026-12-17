@@ -8,6 +8,7 @@
 
 ### Added
 
+- **搜索高亮**　搜索结果高亮匹配的标题和摘要。从结果打开文章或历史版本时，自动定位首处正文匹配，可循环跳转，按 Esc 关闭。需浏览器支持 CSS Custom Highlight API。[#2](https://github.com/vust-dev/knowtrace/issues/2)
 - **Markdown 编辑**　按 `Tab` 增加缩进，按 `Shift + Tab` 减少缩进，支持选中多行批量操作。按 `Enter` 自动延续有序列表、无序列表、任务列表和引用，在空项上按 `Enter` 退出当前层级。按 `Esc` 后再按 `Tab` 可离开编辑区。[#1](https://github.com/vust-dev/knowtrace/issues/1)
 
 ## [0.1.0](https://github.com/vust-dev/knowtrace/releases/tag/v0.1.0) - 2026-12-16

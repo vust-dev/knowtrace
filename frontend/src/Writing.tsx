@@ -1,3 +1,4 @@
+import { SearchReading, supportsHighlights } from "./SearchHighlight";
 import { editorKey } from "./editorKeys";
 import { DATE_MINUTE } from "./datetime";
 import { Author } from "./Contributions";
@@ -452,11 +453,13 @@ function Writing({
   );
 }
 export function History({
+  searchTerm,
   id,
   selected,
   go,
   canEdit,
-}: EditProps & { selected: string }) {
+}: EditProps & { selected: string; searchTerm: string }) {
+  const heading = useRef<HTMLSpanElement>(null);
   const url = "documents/" + id;
   const rows = useData<Revision[]>(url + "/revisions") || [];
   const [left, setLeft] = useState(selected);
@@ -481,8 +484,22 @@ export function History({
         <>
           <Diff a={first} b={last} />
           <details open={!!selected}>
-            <summary>查看 R{first.revision_number} 正文</summary>
-            <Preview text={first.content} />
+            <summary>
+              查看 R{first.revision_number} 正文
+              {searchTerm && supportsHighlights() && (
+                <>
+                  {" "}
+                  · <span ref={heading}>{first.title}</span>
+                </>
+              )}
+            </summary>
+            <SearchReading
+              key={a + ":" + searchTerm}
+              term={searchTerm}
+              title={heading}
+            >
+              <Preview text={first.content} />
+            </SearchReading>
           </details>
         </>
       )}

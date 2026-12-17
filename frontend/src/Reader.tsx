@@ -1,6 +1,7 @@
 import { Author, ArticleFeedback } from "./Contributions";
 import { ReferenceTarget } from "./referenceTarget";
-import { useContext } from "react";
+import { SearchReading } from "./SearchHighlight";
+import { useContext, useRef } from "react";
 import { Button, Empty, Tag, Popconfirm } from "antd";
 import {
   EditOutlined,
@@ -47,13 +48,15 @@ export function FixedReader({
 }
 
 export function Reader({
+  searchTerm,
   space,
   id,
   go,
   canEdit,
   docs,
   folders,
-}: Context & { id: string }) {
+}: Context & { id: string; searchTerm: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const target = useContext(ReferenceTarget);
   const url = "documents/" + id;
   const d = useData<Doc>(url);
@@ -96,7 +99,7 @@ export function Reader({
           )}
         </div>
       </div>
-      <h1>{d.title}</h1>
+      <h1 ref={heading}>{d.title}</h1>
       <div className="actions">
         <Tag color="green">{statuses[d.status]}</Tag>
         {d.tags.map((t) => (
@@ -109,7 +112,13 @@ export function Reader({
           {d.effective_at && " · 生效于 " + date(d.effective_at)}
         </small>
       </div>
-      <Preview text={d.content} />
+      <SearchReading
+        key={d.revision_number + ":" + searchTerm}
+        term={searchTerm}
+        title={heading}
+      >
+        <Preview text={d.content} />
+      </SearchReading>
       {d.links.map((l, i) => (
         <p key={i}>
           {linkLabel(l.type)} ·{" "}
