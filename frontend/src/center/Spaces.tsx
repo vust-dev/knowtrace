@@ -1,3 +1,4 @@
+import { Purge, type PurgeTarget } from "./Purge";
 import { Author } from "../Contributions";
 import { useState } from "react";
 import { settingsContext } from "./navigation";
@@ -34,9 +35,12 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
   };
   const ws = space ? "workspaces/" + space.id : "";
   const owner = space?.role === "owner";
-  const projects = useData<Item[]>(ws && ws + "/projects") || [];
-  const deleted =
-    useData<Item[]>(owner ? ws + "/projects?trash=true" : "") || [];
+  const [purge, setPurge] = useState<PurgeTarget>();
+  const active = useData<Item[]>(ws && ws + "/projects");
+  const trash = useData<Item[]>(owner ? ws + "/projects?trash=true" : "");
+  const projects = active ?? [];
+  const deleted = trash ?? [];
+  const empty = active?.length === 0 && trash?.length === 0;
   const roles = useData<
     { id: string; name: string; version: number; level: Level }[]
   >(owner ? ws + "/roles" : "");
@@ -242,14 +246,49 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           {deleted.map((p) => (
             <div className="center-line" key={p.id}>
               {p.name}
-              <Button
-                onClick={() => act("projects/" + p.id + "/recover", "POST")}
-              >
-                恢复项目
-              </Button>
+              <div className="actions">
+                <Button
+                  onClick={() => act("projects/" + p.id + "/recover", "POST")}
+                >
+                  恢复项目
+                </Button>
+                <Button
+                  danger
+                  onClick={() => setPurge({ kind: "projects", item: p })}
+                >
+                  彻底删除
+                </Button>
+              </div>
             </div>
           ))}
+          {owner && (
+            <div className="center-line" style={{ marginTop: 32 }}>
+              <small>
+                {empty
+                  ? "此空间已无项目，删除后无法恢复。"
+                  : "彻底删除空间前，请先清空项目和已删除项目。"}
+              </small>
+              <Button
+                danger
+                disabled={!empty}
+                onClick={() => setPurge({ kind: "workspaces", item: space })}
+              >
+                彻底删除空间
+              </Button>
+            </div>
+          )}
         </>
+      )}
+      {purge && (
+        <Purge
+          target={purge}
+          close={() => setPurge(undefined)}
+          removed={() => {
+            if (purge.kind === "workspaces")
+              selectSpace(spaces.find((s) => s.id !== purge.item.id)?.id ?? "");
+            setPurge(undefined);
+          }}
+        />
       )}
       <Modal
         title={edit?.title}

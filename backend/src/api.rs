@@ -511,6 +511,9 @@ async fn run(
         | Op::CreateProject
         | Op::RenameProject
         | Op::RemoveProject
+        | Op::ProjectPurgePreview
+        | Op::PurgeProject
+        | Op::PurgeWorkspace
         | Op::RecoverProject
         | Op::Folders
         | Op::CreateFolder
@@ -627,6 +630,9 @@ pub enum Op {
     RenameProject,
     RemoveProject,
     RecoverProject,
+    ProjectPurgePreview,
+    PurgeProject,
+    PurgeWorkspace,
     Folders,
     CreateFolder,
     EditFolder,
@@ -719,6 +725,9 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/workspaces/{id}/projects") => Op::CreateProject,
         ("patch", "/api/v1/projects/{id}") => Op::RenameProject,
         ("delete", "/api/v1/projects/{id}") => Op::RemoveProject,
+        ("get", "/api/v1/projects/{id}/purge") => Op::ProjectPurgePreview,
+        ("post", "/api/v1/projects/{id}/purge") => Op::PurgeProject,
+        ("post", "/api/v1/workspaces/{id}/purge") => Op::PurgeWorkspace,
         ("post", "/api/v1/projects/{id}/recover") => Op::RecoverProject,
         ("get", "/api/v1/projects/{id}/folders") => Op::Folders,
         ("post", "/api/v1/projects/{id}/folders") => Op::CreateFolder,

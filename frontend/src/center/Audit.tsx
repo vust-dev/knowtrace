@@ -59,6 +59,8 @@ const actions: Record<string, string> = {
   project_created: "创建项目",
   project_deleted: "删除项目",
   project_renamed: "重命名项目",
+  project_purged: "彻底删除项目",
+  workspace_purged: "彻底删除空间",
   project_recovered: "恢复项目",
   document_deleted: "删除知识",
   document_purged: "彻底删除知识",

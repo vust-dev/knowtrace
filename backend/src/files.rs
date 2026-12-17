@@ -230,6 +230,18 @@ pub async fn referenced(
     ) != 0)
 }
 
+pub async fn remove_project_attachments(c: &mut Ctx, project_id: &str) -> Result<()> {
+    let ids = sqlx::query_scalar::<_, String>("SELECT id FROM attachments WHERE project_id=?")
+        .bind(project_id)
+        .fetch_all(&mut *c.tx)
+        .await?;
+    for id in ids {
+        c.files.deleted.push(path(&c.cfg.data, &id)?);
+    }
+    exec!(c, "DELETE FROM attachments WHERE project_id=?", project_id);
+    Ok(())
+}
+
 pub async fn remove(c: &mut Ctx, a: &V) -> Result<()> {
     let id = a.s("id");
     exec!(c, "DELETE FROM search_index WHERE resource=?", id);

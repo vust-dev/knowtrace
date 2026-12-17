@@ -3552,6 +3552,137 @@
           }
         }
       }
+    },
+    "/api/v1/projects/{id}/purge": {
+      "get": {
+        "summary": "Preview permanent deletion of a deleted project",
+        "operationId": "purge_preview_api_v1_projects__id__purge_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPurgePreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Permanently delete a deleted project",
+        "operationId": "purge_api_v1_projects__id__purge_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/purge": {
+      "post": {
+        "summary": "Permanently delete an empty workspace",
+        "operationId": "purge_api_v1_workspaces__id__purge_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeWorkspace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4685,6 +4816,76 @@
         "required": [
           "revision_id",
           "vote"
+        ]
+      },
+      "PurgeWorkspace": {
+        "type": "object",
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "confirm_name"
+        ]
+      },
+      "PurgeProject": {
+        "type": "object",
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deleted_at": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "confirm_name",
+          "deleted_at"
+        ]
+      },
+      "ProjectPurgePreview": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deleted_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "folders": {
+            "type": "integer"
+          },
+          "documents": {
+            "type": "integer"
+          },
+          "history": {
+            "type": "integer"
+          },
+          "memos": {
+            "type": "integer"
+          },
+          "attachments": {
+            "type": "integer"
+          },
+          "attachment_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "deleted_at",
+          "folders",
+          "documents",
+          "history",
+          "memos",
+          "attachments",
+          "attachment_bytes"
         ]
       }
     },

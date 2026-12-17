@@ -142,6 +142,8 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             shares::invalidate(c).await?;
             Ok(ok())
         }
+        Op::ProjectPurgePreview | Op::PurgeProject => purge_project(c, i).await,
+        Op::PurgeWorkspace => purge_workspace(c, id, b.s("confirm_name")).await,
         Op::Projects => {
             let trash = i.params["trash"] == true;
             c.access(id, if trash { "owner" } else { "viewer" }).await?;
@@ -306,4 +308,97 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         }
         _ => unreachable!(),
     }
+}
+
+async fn purge_project(c: &mut Ctx, i: &Input) -> Result<V> {
+    let id = i.id.as_str();
+    let project = c.project(id, "owner", true).await?;
+    check(
+        !project["deleted_at"].is_null(),
+        409,
+        "只能彻底删除已移入回收站的项目",
+    )?;
+    if i.op == Op::ProjectPurgePreview {
+        return Ok(one!(
+            c,
+            "SELECT name,deleted_at,
+            (SELECT count(*) FROM knowledge_folders WHERE project_id=?1) AS folders,
+            (SELECT count(*) FROM documents WHERE project_id=?1) AS documents,
+            (SELECT count(*) FROM document_revisions r JOIN documents d ON d.id=r.document_id
+              WHERE d.project_id=?1 AND r.id<>d.current_revision_id) AS history,
+            (SELECT count(*) FROM memos WHERE project_id=?1) AS memos,
+            (SELECT count(*) FROM attachments WHERE project_id=?1) AS attachments,
+            (SELECT coalesce(sum(size),0) FROM attachments WHERE project_id=?1) AS attachment_bytes
+            FROM projects WHERE id=?1",
+            id
+        ));
+    }
+    check(
+        i.body["deleted_at"] == project["deleted_at"],
+        409,
+        "项目删除记录已变化，请重新确认",
+    )?;
+    check(
+        i.body["confirm_name"] == project["name"],
+        409,
+        "项目名称不匹配，请重新确认",
+    )?;
+
+    exec!(c,"DELETE FROM search_index WHERE resource IN (
+        SELECT id FROM documents WHERE project_id=?1
+        UNION ALL SELECT id FROM document_revisions WHERE document_id IN (SELECT id FROM documents WHERE project_id=?1)
+        UNION ALL SELECT id FROM memos WHERE project_id=?1
+        UNION ALL SELECT id FROM attachments WHERE project_id=?1)",id);
+    exec!(c, "DELETE FROM memos WHERE project_id=?", id);
+    // Incoming citations have no foreign key. Keep the source Markdown unchanged.
+    exec!(
+        c,
+        "DELETE FROM document_citations WHERE target_id IN (SELECT id FROM documents WHERE project_id=?)",
+        id
+    );
+    exec!(
+        c,
+        "DELETE FROM drafts WHERE document_id IN (SELECT id FROM documents WHERE project_id=?)",
+        id
+    );
+    exec!(
+        c,
+        "DELETE FROM document_revisions WHERE document_id IN (SELECT id FROM documents WHERE project_id=?)",
+        id
+    );
+    exec!(c, "DELETE FROM documents WHERE project_id=?", id);
+    exec!(c, "DELETE FROM knowledge_folders WHERE project_id=?", id);
+    files::remove_project_attachments(c, id).await?;
+    exec!(c,"UPDATE access_tokens SET project_ids=(SELECT json_group_array(value) FROM json_each(project_ids) WHERE value<>?1)
+             WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value=?1)",id);
+    exec!(c, "DELETE FROM projects WHERE id=?", id);
+    c.audit("project_purged", project.s("name"), id).await?;
+    Ok(ok())
+}
+
+async fn purge_workspace(c: &mut Ctx, id: &str, confirm_name: &str) -> Result<V> {
+    c.access(id, "owner").await?;
+    let space = one!(c, "SELECT name FROM workspaces WHERE id=?", id);
+    check(
+        confirm_name == space.s("name"),
+        409,
+        "空间名称不匹配，请重新确认",
+    )?;
+    check(
+        count!(c, "SELECT count(*) FROM projects WHERE workspace_id=?", id) == 0,
+        409,
+        "请先清空空间中的项目和已删除项目",
+    )?;
+    exec!(
+        c,
+        "UPDATE roles SET version=version+1 WHERE id IN (SELECT role_id FROM role_grants WHERE workspace_id=?)",
+        id
+    );
+    exec!(c, "DELETE FROM role_grants WHERE workspace_id=?", id);
+    exec!(c, "DELETE FROM members WHERE workspace_id=?", id);
+    exec!(c,"UPDATE access_tokens SET workspace_ids=(SELECT json_group_array(value) FROM json_each(workspace_ids) WHERE value<>?1)
+             WHERE EXISTS (SELECT 1 FROM json_each(workspace_ids) WHERE value=?1)",id);
+    exec!(c, "DELETE FROM workspaces WHERE id=?", id);
+    c.audit("workspace_purged", space.s("name"), id).await?;
+    Ok(ok())
 }
