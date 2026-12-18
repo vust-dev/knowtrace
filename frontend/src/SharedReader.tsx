@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams } from "react-router";
 import { Alert, Button, Input, Spin, Form, Tag } from "antd";
 import { LockOutlined } from "@ant-design/icons";
+import { ClosedBook } from "./ClosedBook";
 import { Brand } from "./Brand";
 import { ApiError, date, request } from "./api";
 import { Preview } from "./Preview";
@@ -19,17 +20,36 @@ type Snapshot = {
 
 export function SharedReader() {
   const { token = "" } = useParams();
+  return <SharedContent key={token} token={token} />;
+}
+
+/** 公开分享页只展示品牌与分享类型，失效时不暴露原文信息。 */
+function ShareHeading() {
   return (
-    <div className="shared-page">
-      <div className="row">
-        <Brand />
-        <Tag color="green">限时分享</Tag>
-      </div>
-      <SharedContent key={token} token={token} />
+    <div className="row">
+      <Brand />
+      <Tag color="green">限时分享</Tag>
     </div>
   );
 }
+
+/** 无效、撤销及到期使用同一提示，不推断链接的具体失效原因。 */
+function UnavailableShare() {
+  return (
+    <div className="share-unavailable" data-page="share-unavailable">
+      <ShareHeading />
+      <section role="status">
+        <ClosedBook />
+        <h1>书页轻合，余韵未尽</h1>
+        <p>这份分享已失效。如需再次阅读，请联系分享者获取新的链接。</p>
+      </section>
+      <footer>让每一次思考都有迹可循。</footer>
+    </div>
+  );
+}
+
 function SharedContent({ token }: { token: string }) {
+  const [unavailable, setUnavailable] = useState(false);
   const [password, setPassword] = useState("");
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState("");
@@ -51,6 +71,10 @@ function SharedContent({ token }: { token: string }) {
       })
       .catch((e) => {
         if (active) {
+          if (e instanceof ApiError && e.status === 404) {
+            setUnavailable(true);
+            return;
+          }
           setLocked(e instanceof ApiError && e.status === 403);
           setError(e instanceof ApiError ? e.message : "读取失败，请刷新重试");
         }
@@ -67,14 +91,16 @@ function SharedContent({ token }: { token: string }) {
     const check = () => {
       if (Date.parse(snapshot.expires_at) <= Date.now()) {
         setSnapshot(undefined);
-        setError("分享已过期");
+        setUnavailable(true);
       }
     };
     const timer = setInterval(check, 1000);
     return () => clearInterval(timer);
   }, [snapshot]);
+  if (unavailable) return <UnavailableShare />;
   return (
-    <>
+    <div className="shared-page">
+      <ShareHeading />
       {error && !locked && <Alert type="warning" title={error} />}
       {locked ? (
         <Form
@@ -126,6 +152,6 @@ function SharedContent({ token }: { token: string }) {
           />
         </>
       ) : null}
-    </>
+    </div>
   );
 }

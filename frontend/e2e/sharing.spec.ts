@@ -166,6 +166,10 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
     });
   }
   await guest.setViewportSize({ width: 1280, height: 850 });
+  await password.fill("incorrect");
+  await guest.getByText("查看文章").click();
+  await expect(guest.getByText("访问密码错误")).toBeVisible();
+  await expect(guest.locator('[data-page="share-unavailable"]')).toHaveCount(0);
   await password.fill("hello");
   await guest.getByText("查看文章").click();
   await expect(guest.locator("article")).toContainText("功能说明书");
@@ -182,7 +186,11 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
     page.getByRole("row").filter({ hasText: "本次发布" }),
   ).toHaveCount(0);
   await guest.reload();
-  await expect(guest.getByText(/分享链接无效/)).toBeVisible();
+  await expect(
+    guest.getByRole("heading", { name: "书页轻合，余韵未尽" }),
+  ).toBeVisible();
+  await expect(guest.locator("article, form")).toHaveCount(0);
+  await expect(guest.getByText("本次发布")).toHaveCount(0);
   await guest.close();
   await page.goto(sourceUrl);
   await page.getByRole("button", { name: /分\s*享/ }).click();
@@ -246,4 +254,48 @@ test("系统设置可以切换当前页打开文章引用，外部链接仍在�
   } finally {
     await page.request.put("/api/v1/system/settings", { headers, data: info });
   }
+});
+
+test("失效页面适配窄屏与减少动态效果，网络异常保留重试提示", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/s/invalid-preview");
+  const end = page.locator('[data-page="share-unavailable"]');
+  await expect(end.getByText(/联系分享者获取新的链接/)).toBeVisible();
+  await expect(end.locator("button, a, article")).toHaveCount(0);
+  await expect(end.locator(".book-volume")).toHaveCSS("animation-name", "none");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.route("**/api/v1/public/read", (route) => route.abort());
+  await page.goto("/#/s/network-test");
+  await expect(page.getByText("读取失败，请刷新重试")).toBeVisible();
+  await expect(end).toHaveCount(0);
+});
+
+test("阅读期间到期后清除正文并显示失效插画", async ({ page }) => {
+  await page.clock.install();
+  await page.route("**/api/v1/public/read", (route) =>
+    route.fulfill({
+      json: {
+        title: "限时文章",
+        content: "这段内容应在到期时隐藏",
+        revision_number: 1,
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        proof: "test",
+        downloads: false,
+      },
+    }),
+  );
+  await page.goto("/#/s/reading");
+  await expect(page.locator("article")).toContainText("这段内容应在到期时隐藏");
+  await page.clock.fastForward(65_000);
+  await expect(
+    page.getByRole("heading", { name: "书页轻合，余韵未尽" }),
+  ).toBeVisible();
+  await expect(page.locator("article")).toHaveCount(0);
+  await expect(page.getByText("限时文章")).toHaveCount(0);
 });

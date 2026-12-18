@@ -606,6 +606,7 @@ pre {
   padding: 10px 14px 10px 30px;
 }
 
+.share-unavailable,
 .connection {
   display: grid;
   min-height: 100dvh;
@@ -627,10 +628,12 @@ pre {
   margin: auto;
   mask-image: radial-gradient(ellipse, black 54%, transparent 76%);
 }
+.share-unavailable h1,
 .connection h1 {
   margin: 18px 0 10px;
   font-size: clamp(22px, 4vw, 30px);
 }
+.share-unavailable p,
 .connection p {
   margin: 0 auto 26px;
   max-width: 26em;
@@ -652,6 +655,68 @@ pre {
   }
   @keyframes connection-in {
     from {
+      opacity: 0;
+    }
+  }
+}
+
+.share-unavailable {
+  grid-template-rows: auto 1fr auto;
+}
+.share-unavailable section {
+  place-self: center;
+  padding: 24px 0;
+  text-align: center;
+}
+.share-unavailable .closed-book {
+  display: block;
+  margin: auto;
+  width: min(360px, 100%);
+  max-height: 34dvh;
+}
+.share-unavailable h1 {
+  letter-spacing: 0.06em;
+}
+.share-unavailable p {
+  margin-bottom: 0;
+  max-width: 23em;
+  line-height: 1.9;
+}
+.share-unavailable footer {
+  font-size: 13px;
+  text-align: center;
+  color: #55776c;
+  letter-spacing: 0.12em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .book-volume {
+    animation: book-float 6s ease-in-out infinite alternate;
+  }
+  .book-leaf {
+    animation: leaf-fall 7s ease-in-out infinite;
+  }
+  .book-leaf + .book-leaf {
+    animation-delay: -3.5s;
+  }
+  @keyframes book-float {
+    to {
+      translate: 0 -5px;
+    }
+  }
+  @keyframes leaf-fall {
+    0% {
+      translate: 8px -16px;
+      opacity: 0;
+    }
+    20%,
+    70% {
+      opacity: 1;
+    }
+    50% {
+      translate: -5px 4px;
+    }
+    100% {
+      translate: 2px 26px;
       opacity: 0;
     }
   }
