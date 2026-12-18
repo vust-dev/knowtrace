@@ -532,6 +532,7 @@ async fn run(
         | Op::PurgePreview
         | Op::Purge
         | Op::Draft
+        | Op::Activity
         | Op::History
         | Op::Snapshot
         | Op::RestoreRevision
@@ -652,6 +653,7 @@ pub enum Op {
     PurgePreview,
     Purge,
     Draft,
+    Activity,
     History,
     Snapshot,
     RestoreRevision,
@@ -750,6 +752,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("get", "/api/v1/documents/{id}/purge") => Op::PurgePreview,
         ("post", "/api/v1/documents/{id}/purge") => Op::Purge,
         ("put", "/api/v1/documents/{id}/draft") => Op::Draft,
+        ("get", "/api/v1/documents/{id}/activity") => Op::Activity,
         ("get", "/api/v1/documents/{id}/revisions") => Op::History,
         ("get", "/api/v1/documents/{id}/revisions/{revision_id}") => Op::Snapshot,
         ("post", "/api/v1/documents/{id}/restore") => Op::RestoreRevision,
@@ -847,6 +850,13 @@ mod tests {
         )
         .fetch_one(&pool)
         .await?;
+        // 从已发布的初始结构升级时，令牌授权和文章操作记录应同时就绪。
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM document_activity")
+                .fetch_one(&pool)
+                .await?,
+            0
+        );
         assert_eq!(row, ("digest".into(), r#"["a"]"#.into(), "[]".into(), 1));
         Ok(())
     }

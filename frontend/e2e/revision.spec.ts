@@ -82,3 +82,93 @@ test("对比多行内容与版本列对齐，窄屏可查看完整信息", async
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBeTruthy();
 });
+
+test("最近更新和操作记录解释关联变更，版本保持 R1", async ({ page }) => {
+  await signIn(page);
+  const [space] = await (await page.request.get("/api/v1/workspaces")).json();
+  const [project] = await (
+    await page.request.get("/api/v1/workspaces/" + space.id + "/projects")
+  ).json();
+  const headers = { "X-KnowTrace": "1" };
+  const title = "关联变更追踪";
+  const doc = await (
+    await page.request.post("/api/v1/projects/" + project.id + "/documents", {
+      headers,
+      data: { title, content: "正文" },
+    })
+  ).json();
+  const result = await page.request.patch("/api/v1/documents/" + doc.id, {
+    headers,
+    data: {
+      title,
+      base_revision_id: doc.current_revision_id,
+      links: [{ name: "示例资源", url: "https://example.org" }],
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  await page.goto("/#/recent");
+  const row = page.locator(".entryRow").filter({ hasText: title });
+  await expect(row.locator('[data-ui="last-activity"]')).toContainText(
+    "新增外部资源关联 · admin",
+  );
+  await row.getByText(title).click();
+  await page.getByText("历史版本", { exact: true }).click();
+  await page.getByRole("tab", { name: "操作记录" }).click();
+  const entries = page.locator('[data-slot="activity"]');
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText("新增外部资源关联《示例资源》");
+  await page.getByRole("tab", { name: "版本历史" }).click();
+  await expect(page.locator(".revision-list .entryRow")).toHaveCount(1);
+});
+
+test("外部地址校验失败保留输入，修正后可添加和保存", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/new");
+  await page.getByPlaceholder("输入知识标题").fill("资源地址校验");
+  await page.locator("textarea").fill("正文");
+  const save = page.getByText("保存版本", { exact: true });
+  await save.click();
+  await page.locator("main button").filter({ hasText: "编辑" }).click();
+  const summary = page
+    .locator("summary")
+    .filter({ hasText: "知识与外部资源关联" });
+  await summary.click();
+  const name = page.getByPlaceholder("资源名称");
+  const url = page.getByPlaceholder("https://", { exact: true });
+  const add = page.getByRole("button", { name: "添加关联" });
+  const error = page.getByText("请输入有效的 HTTP(S) 地址");
+  const drafts: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/draft"))
+      drafts.push(request.postDataJSON().links);
+  });
+  await name.fill("参考资料");
+  for (const invalid of [
+    "abc",
+    "ftp://example.org",
+    "https://",
+    "http://bad host",
+    "http://bad%20host",
+    "https://example.org:99999",
+  ]) {
+    await url.fill(invalid);
+    await add.click();
+    await expect(error, invalid).toBeVisible();
+    await expect(url).toHaveValue(invalid);
+    await expect(name).toHaveValue("参考资料");
+    await expect(summary).toContainText("（0）");
+  }
+  // 在地址仍有错误时触发一次正文草稿保存，确认无效关联没有进入请求。
+  await page.locator("textarea").fill("编辑正文");
+  await expect(page.getByText("个人草稿已保存")).toBeVisible();
+  expect(drafts).toEqual([[]]);
+  await url.fill("  https://example.org/docs  ");
+  await expect(error).toBeHidden();
+  await add.click();
+  await expect(summary).toContainText("（1）");
+  await save.click();
+  await expect(page.getByRole("link", { name: "参考资料" })).toHaveAttribute(
+    "href",
+    "https://example.org/docs",
+  );
+});

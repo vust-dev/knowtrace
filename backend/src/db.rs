@@ -11,6 +11,7 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
         } else if matches!(
             name,
             "attachment_extensions"
+                | "changes"
                 | "tags"
                 | "links"
                 | "body"

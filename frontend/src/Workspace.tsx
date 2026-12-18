@@ -443,11 +443,23 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                         {d.title}
                       </button>
                       <p>
-                        <Author
-                          id={d.created_by}
-                          name={d.author}
-                          avatar={d.avatar}
-                        />{" "}
+                        {view === "recent" ? (
+                          <span data-ui="last-activity">
+                            {d.last_action ? (
+                              <>
+                                {d.last_action} · {d.last_actor}
+                              </>
+                            ) : (
+                              "暂无操作记录"
+                            )}
+                          </span>
+                        ) : (
+                          <Author
+                            id={d.created_by}
+                            name={d.author}
+                            avatar={d.avatar}
+                          />
+                        )}{" "}
                         · {date(d.updated_at)} · R{d.revision_number}
                       </p>
                     </div>

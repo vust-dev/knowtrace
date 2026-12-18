@@ -84,6 +84,7 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
             Op::Documents
             | Op::Tags
             | Op::ReadDocument
+            | Op::Activity
             | Op::History
             | Op::Snapshot
             | Op::Backlinks

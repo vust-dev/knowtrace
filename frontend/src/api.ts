@@ -20,6 +20,8 @@ export type Item = {
   username: string;
 };
 export type Doc = Save & {
+  last_action?: string | null;
+  last_actor?: string | null;
   created_by?: string;
   avatar?: string | null;
   creator_id?: string;

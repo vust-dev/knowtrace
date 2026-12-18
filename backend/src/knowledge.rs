@@ -1,3 +1,4 @@
+mod activity;
 use super::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use regex::Regex;
@@ -140,6 +141,7 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -
         )
         .into());
     }
+    let before = d.clone();
     for k in ["folder_id", "links", "status", "tags"] {
         if let Some(v) = b.get(k) {
             d[k] = v.clone();
@@ -196,6 +198,7 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -
         .get("effective_at")
         .unwrap_or(&old["effective_at"])
         .clone();
+    let mut revision = None;
     let rid = if source.is_some()
         || ["title", "content", "product_version"]
             .iter()
@@ -206,17 +209,37 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -
     {
         check(!points_to(next.s("content"), id), 400, "不能引用文章自身")?;
         next["content_hash"] = json!(digest(next.s("content")));
+        let number = &next["revision_number"];
+        revision = Some(if old.is_null() {
+            format!("创建文章 R{number}")
+        } else if source.is_some() {
+            format!("从 R{} 恢复至 R{number}", b["revision_number"])
+        } else {
+            format!("更新至 R{number}")
+        });
         let r = c.insert("document_revisions", next).await?;
         c.index("revision", r.s("id"), &index_text(&r)).await?;
         r.s("id").to_owned()
     } else {
         d.s("current_revision_id").to_owned()
     };
+    if clear && c.token.is_null() {
+        exec!(
+            c,
+            "DELETE FROM drafts WHERE created_by=? AND document_id=?",
+            c.me.s("id"),
+            id
+        );
+    }
+    let changes = activity::diff(c, &before, &d, revision).await?;
+    if changes.is_empty() {
+        return describe(c, id).await;
+    }
+    activity::record(c, id, changes).await?;
     exec!(
         c,
-        "UPDATE documents SET current_revision_id=?,updated_at=?,folder_id=?,status=?,links=?,tags=? WHERE id=?",
+        "UPDATE documents SET current_revision_id=?,folder_id=?,status=?,links=?,tags=? WHERE id=?",
         rid,
-        now(),
         d["folder_id"].as_str(),
         d.s("status"),
         d["links"].to_string(),
@@ -236,14 +259,6 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -
         id,
     )
     .await?;
-    if clear && c.token.is_null() {
-        exec!(
-            c,
-            "DELETE FROM drafts WHERE created_by=? AND document_id=?",
-            c.me.s("id"),
-            id
-        );
-    }
     let result = describe(c, id).await?;
     let mut text = index_text(&result);
     for tag in d.list("tags") {
@@ -316,16 +331,28 @@ async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
         return Ok(V::Array(removed));
     }
     let rev = c.revision(id, d.s("current_revision_id")).await?;
-    exec!(
+    // 彻底删除目标文章时，同步解释其他文章上自动移除的关联。
+    for before in rows!(
         c,
-        "UPDATE documents SET links=(SELECT json_group_array(json(value))
-            FROM json_each(links)
-            WHERE json_extract(value,'$.document_id') IS NOT ?1)
-            WHERE project_id=?2
-            AND instr(links,?1)",
-        id,
-        pid
-    );
+        "SELECT id,links FROM documents WHERE project_id=? AND EXISTS
+        (SELECT 1 FROM json_each(links) WHERE json_extract(value,'$.document_id')=?)",
+        pid,
+        id
+    ) {
+        let mut after = before.clone();
+        if let Some(links) = after["links"].as_array_mut() {
+            links.retain(|l| l["document_id"] != id);
+        }
+        let changes = activity::diff(c, &before, &after, None).await?;
+        let key = before.s("id");
+        exec!(
+            c,
+            "UPDATE documents SET links=? WHERE id=?",
+            after["links"].to_string(),
+            key
+        );
+        activity::record(c, key, changes).await?;
+    }
     exec!(
         c,
         "UPDATE drafts SET body=json_set(body,'$.links',(SELECT json_group_array(json(value))
@@ -473,7 +500,12 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 ""
             };
             let sql = format!(
-                "SELECT {SUMMARY}{creator} {DOCUMENT_SOURCE}
+                "SELECT {SUMMARY}{creator}, a.summary AS last_action,
+                actor.username || CASE WHEN actor.deleted_at IS NULL THEN '' ELSE '（已删除）' END AS last_actor
+                {DOCUMENT_SOURCE}
+                LEFT JOIN document_activity a ON a.id=(SELECT id FROM document_activity
+                    WHERE document_id=d.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+                LEFT JOIN users actor ON actor.id=a.created_by
                 WHERE d.project_id=? AND (d.deleted_at IS NOT NULL)=? ORDER BY d.updated_at DESC"
             );
             Ok(V::Array(rows!(c, &sql, id, trash)))
@@ -547,6 +579,15 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 )
                 .into());
             }
+            if !deleting && d["deleted_at"].is_null() {
+                return describe(c, id).await;
+            }
+            let action = if deleting {
+                "移入回收站"
+            } else {
+                "从回收站恢复"
+            };
+            activity::record(c, id, vec![(action.into(), action.into())]).await?;
             exec!(
                 c,
                 "UPDATE documents SET deleted_at=? WHERE id=?",
@@ -588,6 +629,17 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 b.to_string()
             );
             Ok(json!({"updated_at": t}))
+        }
+        Op::Activity => {
+            c.doc(id, "viewer").await?;
+            Ok(V::Array(rows!(
+                c,
+                "SELECT a.id,a.created_at,a.source,a.changes,
+                u.username || CASE WHEN u.deleted_at IS NULL THEN '' ELSE '（已删除）' END AS actor
+                FROM document_activity a JOIN users u ON u.id=a.created_by
+                WHERE a.document_id=? ORDER BY a.created_at DESC,a.rowid DESC",
+                id
+            )))
         }
         Op::History => {
             c.doc(id, "viewer").await?;

@@ -236,3 +236,55 @@ fn audit_snapshots_and_search() {
         assert_eq!(decode(r), expected);
     }
 }
+
+/// 元数据与修订分开追踪，回收、还原及清理目标都保留可理解的记录。
+#[test]
+fn document_activity() {
+    let (server, c, _, p) = owner();
+    let target = c.doc(&p, json!({"title":"权限设计"}));
+    let doc = c.doc(&p, json!({"title":"使用说明"}));
+    let url = path(&doc);
+    let log = format!("{url}/activity");
+    let body = json!({"title":"使用说明","base_revision_id":revision(&doc),"tags":["规范"],
+        "links":[{"name":"权限设计","document_id":id(&target)},{"name":"工单","url":"https://example.org/?secret=private"}]});
+    let t = c.post(
+        "tokens",
+        json!({"name":"工具","scopes":["doc:update","read"],"project_ids":[p]}),
+    );
+    let api = c.bearer(&t);
+    let saved = api.patch(&url, body.clone());
+    assert_eq!(saved["revision_number"], 1);
+    assert_eq!(c.patch(&url, body)["updated_at"], saved["updated_at"]);
+    let entries = api.get(&log);
+    assert_eq!(list(&entries).len(), 2);
+    assert_eq!(entries[0]["created_at"], saved["updated_at"]);
+    assert_eq!(entries[0]["source"], "token");
+    assert_eq!(entries[1]["source"], "web");
+    assert_eq!(
+        entries[0]["changes"],
+        json!([
+            "新增知识关联《权限设计》",
+            "新增外部资源关联《工单》",
+            "添加标签「规范」"
+        ])
+    );
+    assert!(!entries.to_string().contains("private"));
+    let recent = c.get(format!("projects/{p}/documents"));
+    assert_eq!(recent[0]["last_actor"], entries[0]["actor"]);
+    assert_eq!(recent[0]["last_action"], "新增知识关联等 3 项变更");
+    c.user("outsider");
+    server.login("outsider").error("GET", &log, V::Null, 403);
+    c.delete(&url);
+    c.error("GET", &log, V::Null, 404);
+    c.post(format!("{url}/recover"), V::Null);
+    assert_eq!(c.get(&log)[0]["changes"][0], "从回收站恢复");
+    let other = path(&target);
+    c.delete(&other);
+    let trash = c.get(format!("projects/{p}/documents?trash=true"));
+    c.post(
+        format!("{other}/purge"),
+        json!({"deleted_at":trash[0]["deleted_at"]}),
+    );
+    assert_eq!(c.get(&log)[0]["changes"][0], "移除知识关联《权限设计》");
+    assert_eq!(list(&c.get(format!("{url}/revisions"))).len(), 1);
+}

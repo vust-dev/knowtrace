@@ -8,6 +8,7 @@
 
 ### Added
 
+- **文章操作记录**　在历史版本页切换到「操作记录」，可查看谁在何时修改了关联、标签、目录或状态。「最近更新」同步显示操作摘要和操作人。仅调整关联不会增加修订号。[#9](https://github.com/vust-dev/knowtrace/issues/9)
 - **转移项目**　同时拥有两个工作空间时，可将项目连同文章历史、附件和备忘转移到另一个空间。转移后按目标空间授权，原公开分享链接和令牌对该项目的指定授权失效，已关联的开发仓库需重新绑定。[#8](https://github.com/vust-dev/knowtrace/issues/8)
 - **访问令牌**　可编辑有效令牌的名称、操作权限和授权范围，无需重新登录。按工作空间授权后，智能体也能访问该空间未来新增的项目。动态授权默认关闭。[#7](https://github.com/vust-dev/knowtrace/issues/7)
 - **项目与空间清理**　空间所有者可预览已删除项目的数据量，输入项目名称后彻底删除。清空正常项目和已删除项目后，可输入空间名称彻底删除空空间。[#3](https://github.com/vust-dev/knowtrace/issues/3) [#4](https://github.com/vust-dev/knowtrace/issues/4)
@@ -18,6 +19,10 @@
 
 - **工作台加载**　刷新知识库时，启动页会一直显示到目录和文章列表就绪，避免短暂白屏、重复显示加载动画或误提示目录为空。[#6](https://github.com/vust-dev/knowtrace/issues/6)
 - **节日动画**　23 套主题按节日循环播放不同元素，编辑、全屏或切到后台时暂停。可选择跟随系统、始终开启或始终关闭。 [#5](https://github.com/vust-dev/knowtrace/issues/5)
+
+### Fixed
+
+- **外部资源关联**　添加时直接提示无效地址，保留输入供修改，避免错误链接进入关联列表并阻止文章保存。
 
 ## [0.1.0](https://github.com/vust-dev/knowtrace/releases/tag/v0.1.0) - 2026-12-16
 

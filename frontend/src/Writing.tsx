@@ -2,9 +2,10 @@ import { SearchReading, supportsHighlights } from "./SearchHighlight";
 import { editorKey } from "./editorKeys";
 import { DATE_MINUTE } from "./datetime";
 import { Author } from "./Contributions";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import {
   Input,
+  Typography,
   DatePicker,
   Dropdown,
   Button,
@@ -14,6 +15,8 @@ import {
   Modal,
   Alert,
   Segmented,
+  Tabs,
+  Timeline,
   Switch,
   Spin,
   message,
@@ -35,6 +38,7 @@ import {
   ApiError,
   report,
   useData,
+  useDataQuery,
   useAttachmentRules,
   type Doc,
   type FileInfo,
@@ -79,6 +83,17 @@ export function Editor(props: EditProps) {
   if (props.id && !d) return <Spin />;
   return <Writing {...props} d={d} />;
 }
+/** Chromium 会将主机名中的空格保留为 %20，服务端不接受这种主机名。 */
+function validResourceUrl(value: string) {
+  if (!/^https?:\/\/[^/\\\s]/i.test(value)) return false;
+  try {
+    const { hostname } = new URL(value);
+    return hostname.length > 0 && !hostname.includes("%");
+  } catch {
+    return false;
+  }
+}
+
 function Writing({
   space,
   d,
@@ -131,6 +146,8 @@ function Writing({
 
   const timer = useRef<number>(0);
   const pending = useRef(Promise.resolve());
+  const urlErrorId = useId();
+  const [urlError, setUrlError] = useState(false);
   const [link, setLink] = useState({
     name: "",
     url: "",
@@ -393,7 +410,7 @@ function Writing({
             </Button>
           </p>
         ))}
-        <div className="fields">
+        <div className="fields" style={{ alignItems: "flex-start" }}>
           <Select
             aria-label="关联类型"
             options={linkTypes}
@@ -407,13 +424,14 @@ function Writing({
               .filter((x) => x.id !== id)
               .map((x) => ({ value: x.id, label: x.title }))}
             value={link.document_id || undefined}
-            onChange={(x) =>
+            onChange={(x) => {
+              setUrlError(false);
               setLink({
                 ...link,
                 document_id: x || "",
                 name: docs.find((d) => d.id === x)?.title || "",
-              })
-            }
+              });
+            }}
           />
           {!link.document_id && (
             <>
@@ -422,22 +440,42 @@ function Writing({
                 value={link.name}
                 onChange={(e) => setLink({ ...link, name: e.target.value })}
               />
-              <Input
-                placeholder="https://"
-                value={link.url}
-                onChange={(e) => setLink({ ...link, url: e.target.value })}
-              />
+              <div data-ui="resource-url">
+                <Input
+                  placeholder="https://"
+                  value={link.url}
+                  status={urlError ? "error" : undefined}
+                  aria-invalid={urlError}
+                  aria-describedby={urlError ? urlErrorId : undefined}
+                  onChange={(e) => {
+                    setUrlError(false);
+                    setLink({ ...link, url: e.target.value });
+                  }}
+                />
+                {urlError && (
+                  <Typography.Text type="danger" role="alert" id={urlErrorId}>
+                    请输入有效的 HTTP(S) 地址
+                  </Typography.Text>
+                )}
+              </div>
             </>
           )}
           <Button
-            disabled={!link.name || (!link.url && !link.document_id)}
+            disabled={!link.name.trim() || (!link.url && !link.document_id)}
             onClick={() => {
+              // 仅在校验通过后更新文章，避免错误地址进入自动保存的草稿。
+              const url = link.url.trim();
+              if (!link.document_id && !validResourceUrl(url)) {
+                setUrlError(true);
+                return;
+              }
               update({
                 links: [
                   ...v.links,
                   {
                     ...link,
-                    url: link.document_id ? null : link.url,
+                    name: link.name.trim(),
+                    url: link.document_id ? null : url,
                     document_id: link.document_id || null,
                   },
                 ],
@@ -452,13 +490,78 @@ function Writing({
     </>
   );
 }
-export function History({
-  searchTerm,
-  id,
-  selected,
-  go,
-  canEdit,
-}: EditProps & { selected: string; searchTerm: string }) {
+type HistoryProps = EditProps & { selected: string; searchTerm: string };
+
+type Activity = {
+  id: string;
+  created_at: string;
+  actor: string;
+  source: "web" | "token";
+  changes: string[];
+};
+
+/** 按提交展示当时的关联名称，避免重新解析已删除的目标。 */
+function ActivityLog({ id }: { id: string }) {
+  const { data, isError } = useDataQuery<Activity[]>(
+    "documents/" + id + "/activity",
+  );
+  if (isError)
+    return <Alert type="error" title="操作记录加载失败，请刷新重试" />;
+  if (!data) return <Spin />;
+  if (!data.length) return <p>暂无操作记录，后续变更将在这里显示。</p>;
+  return (
+    <section
+      data-ui="activity-log"
+      style={{ overflowWrap: "anywhere", paddingBlock: 16 }}
+    >
+      <Timeline
+        items={data.map((row) => ({
+          key: row.id,
+          content: (
+            <div data-slot="activity">
+              <strong>{row.actor}</strong>{" "}
+              <small>
+                {date(row.created_at)} ·{" "}
+                {row.source === "web" ? "网页" : "访问令牌（含 Skill）"}
+              </small>
+              {row.changes.map((change, index) => (
+                <div key={index}>{change}</div>
+              ))}
+            </div>
+          ),
+        }))}
+      />
+    </section>
+  );
+}
+
+/** 版本对比与操作记录独立加载，切换页签保留对比选项。 */
+export function History(props: HistoryProps) {
+  return (
+    <section data-page="document-history">
+      <Button onClick={() => props.go("doc/" + props.id)}>返回文档</Button>
+      <h1>文章历史</h1>
+      <Tabs
+        key={props.id + props.selected}
+        items={[
+          {
+            key: "versions",
+            label: "版本历史",
+            children: <Versions {...props} />,
+          },
+          {
+            key: "activity",
+            label: "操作记录",
+            children: <ActivityLog id={props.id} />,
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
+/** 对比指定修订，保留原有的搜索定位与恢复入口。 */
+function Versions({ searchTerm, id, selected, go, canEdit }: HistoryProps) {
   const heading = useRef<HTMLSpanElement>(null);
   const url = "documents/" + id;
   const rows = useData<Revision[]>(url + "/revisions") || [];
@@ -474,8 +577,6 @@ export function History({
   }));
   return (
     <>
-      <Button onClick={() => go("doc/" + id)}>返回文档</Button>
-      <h1>历史版本</h1>
       <div className="actions revision-compare">
         <Select options={choices} value={a} onChange={setLeft} /> 对比{" "}
         <Select options={choices} value={b} onChange={setRight} />
