@@ -488,6 +488,54 @@
             }
           }
         }
+      },
+      "patch": {
+        "summary": "Edit access token",
+        "operationId": "update_api_v1_tokens__id__patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Grant version conflict or inactive token"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenUpdate"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tokens/current": {
@@ -3824,6 +3872,9 @@
                 "$ref": "#/components/schemas/ShareAuditContext"
               },
               {
+                "$ref": "#/components/schemas/TokenAuditContext"
+              },
+              {
                 "type": "null"
               }
             ]
@@ -4159,6 +4210,13 @@
               }
             ],
             "title": "Expires At"
+          },
+          "access_workspace_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Access Workspace Ids"
           }
         },
         "type": "object",
@@ -4888,6 +4946,92 @@
           "attachments",
           "attachment_bytes"
         ]
+      },
+      "TokenUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Project Ids"
+          },
+          "workspace_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Workspace Ids"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "workspace:create",
+                "project:create",
+                "doc:create",
+                "doc:update",
+                "doc:delete",
+                "folder:manage",
+                "memo:manage",
+                "attachment:upload"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "access_workspace_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Access Workspace Ids"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "project_ids",
+          "workspace_ids",
+          "scopes",
+          "access_workspace_ids",
+          "version"
+        ],
+        "title": "TokenUpdate",
+        "additionalProperties": false
+      },
+      "TokenAuditContext": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "removed"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

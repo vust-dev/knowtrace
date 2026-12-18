@@ -24,7 +24,7 @@ test("交接后删除成员，保留历史并隔离同名账号", async ({
     })
   ).json();
   await member.goto("/");
-  await expect(member.locator("main")).toContainText("当前空间还没有项目");
+  await expect(member.getByRole("main")).toContainText("当前空间还没有项目");
   const draft = "knowtrace:" + user.id + ":projects/test/";
   await member.evaluate((key) => sessionStorage.setItem(key, "private"), draft);
   await page.goto("/#/settings/users");

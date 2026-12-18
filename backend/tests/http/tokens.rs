@@ -284,3 +284,99 @@ fn token_retention_across_accounts_requires_cleanup() {
         );
     });
 }
+
+/// 编辑者可追加指定项目或授权整个空间，但不能获得建项目权限。
+#[test]
+fn edit_dynamic_grants() {
+    let (s, c, w, a) = owner();
+    c.user("editor");
+    c.assign(&w, "editor", "editor");
+    let editor = s.login("editor");
+    let (t, h) = grant(&editor, json!({"project_ids":[a]}));
+    let path = format!("tokens/{}", id(&t));
+    let b = c.project(&w);
+    let url = format!("projects/{b}/documents");
+    h.error("GET", &url, V::Null, 404);
+    let mut body = json!({"name":"编辑助手","version":1,"project_ids":[a,b],"workspace_ids":[],"access_workspace_ids":[],"scopes":["read"]});
+    h.error("PATCH", &path, body.clone(), 403);
+    c.error("PATCH", &path, body.clone(), 404);
+    let updated = editor.patch(&path, body.clone());
+    assert_eq!(updated["version"], 2);
+    assert_eq!(updated["expires_at"], t["expires_at"]);
+    assert!(updated.get("token").is_none() && updated.get("token_hash").is_none());
+    editor.error("PATCH", &path, body.clone(), 409);
+    h.get(&url);
+    let outside = c.workspace();
+    body["version"] = json!(2);
+    body["project_ids"] = json!([a]);
+    body["access_workspace_ids"] = json!([outside]);
+    editor.error("PATCH", &path, body.clone(), 403);
+    body["access_workspace_ids"] = json!([w]);
+    body["scopes"] = json!(["doc:create"]);
+    editor.patch(&path, body.clone());
+    let future = c.project(&w);
+    let other = c.project(&outside);
+    c.assign(&outside, "editor", "editor");
+    for pid in [&future, &other] {
+        c.doc(pid, json!({"title":"动态授权测试"}));
+    }
+    assert_eq!(list(&h.get("tokens/current")["projects"]).len(), 3);
+    assert_eq!(list(&h.get("search?q=动态授权测试")).len(), 1);
+    status(
+        h.request("GET", &url)
+            .header("X-KnowTrace-Project", &other)
+            .send()
+            .unwrap(),
+        404,
+    );
+    status(
+        h.request("GET", &url)
+            .header("X-KnowTrace-Project", &future)
+            .send()
+            .unwrap(),
+        404,
+    );
+    h.error(
+        "POST",
+        format!("workspaces/{w}/projects"),
+        json!({"name":"越权"}),
+        403,
+    );
+    h.post(&url, json!({"title":"编辑者"}));
+    c.assign(&w, "editor", "viewer");
+    h.error("POST", &url, json!({"title":"受限"}), 403);
+    body["version"] = json!(3);
+    body["access_workspace_ids"] = json!([]);
+    editor.patch(&path, body.clone());
+    h.error("GET", &url, V::Null, 404);
+    assert_eq!(list(&h.get("tokens/current")["projects"]).len(), 1);
+    let (_, dynamic) = grant(&editor, json!({"access_workspace_ids":[w]}));
+    dynamic.get(&url);
+    c.assign(&w, "editor", "remove");
+    assert_eq!(dynamic.get("tokens/current")["projects"], json!([]));
+    let audit = c.get("system/audit?action=token_updated");
+    assert_eq!(list(&audit).len(), 3);
+    assert!(audit.to_string().contains(&w));
+    assert!(!audit.to_string().contains(t["token"].as_str().unwrap()));
+    c.assign(&w, "editor", "editor");
+    editor.delete(&path);
+    editor.error("PATCH", &path, body, 404);
+}
+
+/// 自动授权会让旧表单过期，过期令牌不可通过编辑恢复。
+#[test]
+fn automatic_grant_version_and_expiry() {
+    let (s, c, w, p) = owner();
+    let (t, h) = grant(&c, json!({"workspace_ids":[w],"scopes":["project:create"]}));
+    let path = format!("tokens/{}", id(&t));
+    let b = json!({"name":"更新","version":1,"project_ids":[p],"workspace_ids":[],"access_workspace_ids":[],"scopes":["read"]});
+    h.project(&w);
+    c.error("PATCH", &path, b.clone(), 409);
+    database(&s.root(), async |db| {
+        sqlx::query("UPDATE access_tokens SET expires_at='2000'")
+            .execute(&mut *db)
+            .await
+            .unwrap();
+    });
+    c.error("PATCH", &path, b, 404);
+}

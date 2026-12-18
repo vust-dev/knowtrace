@@ -54,7 +54,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             if c.token.has("scopes", "project:create") {
                 exec!(
                     c,
-                    "UPDATE access_tokens SET workspace_ids=json_insert(workspace_ids,'$[#]',?) WHERE id=?",
+                    "UPDATE access_tokens SET version=version+1, workspace_ids=json_insert(workspace_ids,'$[#]',?) WHERE id=?",
                     w.s("id"),
                     c.token.s("id")
                 );
@@ -170,7 +170,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             if c.token.is_object() {
                 exec!(
                     c,
-                    "UPDATE access_tokens SET project_ids=json_insert(project_ids,'$[#]',?) WHERE id=?",
+                    "UPDATE access_tokens SET version=version+1, project_ids=json_insert(project_ids,'$[#]',?) WHERE id=?",
                     p.s("id"),
                     c.token.s("id")
                 );
@@ -369,7 +369,7 @@ async fn purge_project(c: &mut Ctx, i: &Input) -> Result<V> {
     exec!(c, "DELETE FROM documents WHERE project_id=?", id);
     exec!(c, "DELETE FROM knowledge_folders WHERE project_id=?", id);
     files::remove_project_attachments(c, id).await?;
-    exec!(c,"UPDATE access_tokens SET project_ids=(SELECT json_group_array(value) FROM json_each(project_ids) WHERE value<>?1)
+    exec!(c,"UPDATE access_tokens SET version=version+1, project_ids=(SELECT json_group_array(value) FROM json_each(project_ids) WHERE value<>?1)
              WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value=?1)",id);
     exec!(c, "DELETE FROM projects WHERE id=?", id);
     c.audit("project_purged", project.s("name"), id).await?;
@@ -396,8 +396,15 @@ async fn purge_workspace(c: &mut Ctx, id: &str, confirm_name: &str) -> Result<V>
     );
     exec!(c, "DELETE FROM role_grants WHERE workspace_id=?", id);
     exec!(c, "DELETE FROM members WHERE workspace_id=?", id);
-    exec!(c,"UPDATE access_tokens SET workspace_ids=(SELECT json_group_array(value) FROM json_each(workspace_ids) WHERE value<>?1)
-             WHERE EXISTS (SELECT 1 FROM json_each(workspace_ids) WHERE value=?1)",id);
+    exec!(
+        c,
+        "UPDATE access_tokens SET version=version+1,
+            access_workspace_ids=(SELECT json_group_array(value) FROM json_each(access_workspace_ids) WHERE value<>?1),
+            workspace_ids=(SELECT json_group_array(value) FROM json_each(workspace_ids) WHERE value<>?1)
+         WHERE EXISTS (SELECT 1 FROM json_each(workspace_ids) WHERE value=?1)
+            OR EXISTS (SELECT 1 FROM json_each(access_workspace_ids) WHERE value=?1)",
+        id
+    );
     exec!(c, "DELETE FROM workspaces WHERE id=?", id);
     c.audit("workspace_purged", space.s("name"), id).await?;
     Ok(ok())

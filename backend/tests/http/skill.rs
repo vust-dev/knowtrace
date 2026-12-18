@@ -248,6 +248,18 @@ fn skill_http() {
     let docs = run(&["doc", "list"]);
     assert_eq!(list(&docs).len(), 1);
     assert_eq!(docs[0]["id"], src["id"]);
+    // 网页修改授权后，Skill 复用同一密钥读取动态范围，仓库绑定保持不变。
+    let latest = c.get("tokens")["tokens"][0].clone();
+    c.patch(
+        format!("tokens/{}", id(&t)),
+        json!({
+            "name":"Skill","version":latest["version"],"scopes":["read"],
+            "workspace_ids":[],"access_workspace_ids":[w],"project_ids":[]
+        }),
+    );
+    let future = c.project(&w);
+    find(&run(&["project", "list"]), "id", &future);
+    assert_eq!(run(&["status"])["project"]["id"], p);
     assert!(human(&["logout"]).contains("已退出登录"));
     fail(&["status"]);
     run(&["logout"]);

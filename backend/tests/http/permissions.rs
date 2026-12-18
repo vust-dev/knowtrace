@@ -167,7 +167,7 @@ fn purge_project_and_empty_workspace() {
         json!({"name":"协作","grants":{(&w):"editor",(&other):"viewer"},"user_ids":[uid]}),
     );
     let editor = s.login("editor");
-    let token=c.post("tokens",json!({"name":"集成","workspace_ids":[w,other],"project_ids":[p,keep],"scopes":["project:create"]}));
+    let token=c.post("tokens",json!({"name":"集成","access_workspace_ids":[w],"workspace_ids":[w,other],"project_ids":[p,keep],"scopes":["project:create"]}));
     let api = c.bearer(&token);
     let project = format!("projects/{p}");
     let purge = format!("{project}/purge");
@@ -244,6 +244,9 @@ fn purge_project_and_empty_workspace() {
         c.get("tokens")["tokens"][0]["workspace_ids"],
         json!([other])
     );
+    let current = c.get("tokens")["tokens"][0].clone();
+    assert_eq!(current["access_workspace_ids"], json!([]));
+    assert_eq!(current["version"], 3);
     assert_eq!(api.get("tokens/current")["projects"][0]["id"], keep);
     for action in ["workspace_purged", "project_purged", "project_deleted"] {
         assert!(

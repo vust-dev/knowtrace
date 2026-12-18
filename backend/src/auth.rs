@@ -124,6 +124,19 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
             token.s("user_id")
         )
         .ok_or_else(|| error(401, "账号不可用"))?;
+        // 只在本次请求中展开授权，不能把动态范围写回指定项目清单。
+        let effective = one!(
+            c,
+            "SELECT json_group_array(p.id) AS project_ids
+            FROM projects p JOIN effective_members m ON m.workspace_id=p.workspace_id
+            WHERE m.user_id=? AND p.deleted_at IS NULL AND
+            (p.id IN (SELECT value FROM json_each(?)) OR
+             p.workspace_id IN (SELECT value FROM json_each(?)))",
+            token.s("user_id"),
+            token["project_ids"].to_string(),
+            token["access_workspace_ids"].to_string()
+        );
+        token["project_ids"] = effective["project_ids"].clone();
         if i.headers.contains_key("x-knowtrace-project") {
             let p = i.header("x-knowtrace-project");
             check(token.has("project_ids", p), 404, "项目不可用")?;
@@ -186,22 +199,88 @@ pub async fn revoke(c: &mut Ctx, user: &str, id: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// 只提取名称和授权差异，审计记录不包含凭证或密钥摘要。
+fn grant_difference(source: &V, other: &V) -> Vec<String> {
+    let mut changes = Vec::new();
+    if source["name"] != other["name"] {
+        changes.push(format!("名称 · {}", source.s("name")));
+    }
+    for (key, label) in [
+        ("project_ids", "项目"),
+        ("workspace_ids", "可建项目"),
+        ("access_workspace_ids", "动态空间"),
+        ("scopes", "操作"),
+    ] {
+        for value in source.list(key).iter().filter_map(V::as_str) {
+            if !other.has(key, value) {
+                changes.push(format!("{label} · {value}"));
+            }
+        }
+    }
+    changes
+}
+
+/// 编辑当前用户的有效令牌。用授权版本防止覆盖其他窗口或自动追加的授权。
+async fn update_token(c: &mut Ctx, i: &Input, scopes: &[V]) -> Result<V> {
+    let user = c.me.s("id").to_owned();
+    let b = &i.body;
+    let before = optional!(
+        c,
+        "SELECT name,project_ids,workspace_ids,access_workspace_ids,scopes FROM access_tokens
+         WHERE id=? AND user_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)",
+        &i.id,
+        &user,
+        now()
+    )
+    .ok_or_else(|| error(404, "令牌不存在或已失效"))?;
+    let after = optional!(
+        c,
+        "UPDATE access_tokens SET name=?,project_ids=?,workspace_ids=?,access_workspace_ids=?,
+             scopes=?,version=version+1
+         WHERE id=? AND user_id=? AND version=? AND revoked_at IS NULL
+             AND (expires_at IS NULL OR expires_at>?)
+         RETURNING id,name,version,project_ids,workspace_ids,access_workspace_ids,scopes,expires_at",
+        b.s("name"),
+        b["project_ids"].to_string(),
+        b["workspace_ids"].to_string(),
+        b["access_workspace_ids"].to_string(),
+        json!(scopes).to_string(),
+        &i.id,
+        &user,
+        b["version"].as_i64(),
+        now()
+    ).ok_or_else(|| error(409, "授权已变更或令牌已失效，请重新打开编辑窗口核对"))?;
+    let context = json!({
+        "added": grant_difference(&after, &before),
+        "removed": grant_difference(&before, &after)
+    });
+    c.audit_with_context(
+        "token_updated",
+        &format!("{} ({})", after.s("name"), i.id),
+        &i.id,
+        Some(context),
+    )
+    .await?;
+    Ok(after)
+}
+
 async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
     let user = c.me.s("id").to_owned();
     if i.op == Op::RevokeToken {
         revoke(c, &user, Some(&i.id)).await?;
         return Ok(ok());
     }
-    let mut spaces = rows!(
+    let access_spaces = rows!(
         c,
-        "SELECT w.id,w.name
-            FROM workspaces w
-            JOIN effective_members m ON m.workspace_id=w.id
-            WHERE m.user_id=?
-            AND m.role='owner'
-            ORDER BY w.name",
+        "SELECT w.id,w.name,m.role FROM workspaces w
+        JOIN effective_members m ON m.workspace_id=w.id WHERE m.user_id=? ORDER BY w.name",
         &user
     );
+    let mut spaces: Vec<_> = access_spaces
+        .iter()
+        .filter(|space| space["role"] == "owner")
+        .map(|space| json!({"id":space["id"],"name":space["name"]}))
+        .collect();
     let mut projects = rows!(
         c,
         "SELECT p.id,p.name,p.workspace_id,w.name workspace_name,m.role
@@ -227,15 +306,18 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
     if i.op == Op::ListTokens {
         let tokens = rows!(
             c,
-            "SELECT id,user_id,name,workspace_ids,project_ids,scopes,expires_at,created_at,last_used_at,revoked_at
+            "SELECT id,user_id,name,workspace_ids,access_workspace_ids,version,project_ids,scopes,expires_at,created_at,last_used_at,revoked_at
                 FROM access_tokens
                 WHERE user_id=?
                 ORDER BY created_at DESC",
             &user
         );
-        return Ok(json!({"workspaces": spaces,"projects": projects,"tokens": tokens}));
+        return Ok(
+            json!({"workspaces": spaces,"access_workspaces":access_spaces,"projects": projects,"tokens": tokens}),
+        );
     }
     let b = &i.body;
+    let dynamic = b.list("access_workspace_ids");
     let w = b.list("workspace_ids");
     let p = b.list("project_ids");
     let mut scopes = vec![json!("read")];
@@ -247,16 +329,22 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
     let create = b.has("scopes", "workspace:create");
     let project = b.has("scopes", "project:create");
     valid(
-        (!w.is_empty() || !p.is_empty() || create)
+        (!dynamic.is_empty() || !w.is_empty() || !p.is_empty() || create)
             && (w.is_empty() || project)
             && (!project || create || !w.is_empty()),
     )?;
     check(
-        w.iter().all(|k| spaces.iter().any(|s| s["id"] == *k))
+        dynamic
+            .iter()
+            .all(|k| access_spaces.iter().any(|s| s["id"] == *k))
+            && w.iter().all(|k| spaces.iter().any(|s| s["id"] == *k))
             && p.iter().all(|k| projects.iter().any(|s| s["id"] == *k)),
         403,
-        "不能授权未拥有的空间或不可访问的项目",
+        "所选授权范围超出当前账号权限",
     )?;
+    if i.op == Op::UpdateToken {
+        return update_token(c, i, &scopes).await;
+    }
     let expiry = match b.get("expires_at") {
         None => Some(stamp(Utc::now() + TimeDelta::days(90))),
         Some(V::Null) => None,
@@ -277,6 +365,8 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
                 "user_id": user,
                 "name": b["name"],
                 "workspace_ids": w,
+                "access_workspace_ids": dynamic,
+                "version": 1,
                 "project_ids": p,
                 "scopes": scopes,
                 "expires_at": expiry,

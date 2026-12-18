@@ -18,6 +18,7 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
                 | "scopes"
                 | "project_ids"
                 | "workspace_ids"
+                | "access_workspace_ids"
                 | "sources"
                 | "grants"
                 | "direct_grants"

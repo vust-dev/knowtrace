@@ -25,7 +25,7 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
       .locator(".signin input[type=password]")
       .fill(credentials.password);
     await page.locator("button[type=submit]").click();
-    await expect(page.locator("main")).toContainText("还没有可用的工作空间");
+    await expect(page.getByRole("main")).toContainText("还没有可用的工作空间");
     for (const name of ["工作空间", "项目"]) {
       const select = page.getByRole("combobox", { name, exact: true });
       await select.click();
@@ -180,8 +180,8 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
   });
   expect(r.ok()).toBeTruthy();
   await member.goto("/#/settings/profile");
-  await expect(member.locator("main")).toContainText("测试空间");
-  await expect(member.locator("main")).toContainText("研发资料");
+  await expect(member.getByRole("main")).toContainText("测试空间");
+  await expect(member.getByRole("main")).toContainText("研发资料");
   await expect(member.locator("nav")).not.toContainText("用户管理");
   await nav("角色权限").click();
 
@@ -192,7 +192,7 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
   await button("保存角色").click();
   await expect(page.locator("tbody")).toContainText("未授权空间");
   await member.reload();
-  await expect(member.locator("main")).toContainText("尚未加入工作空间");
+  await expect(member.getByRole("main")).toContainText("尚未加入工作空间");
   await member.close();
   const other = spaces.find((s: { name: string }) => s.name === "研发资料");
   const target = await (
@@ -203,11 +203,11 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
   ).json();
   const tab = await page.context().newPage();
   await tab.goto("/#/doc/" + doc.id);
-  await expect(tab.locator("main")).toContainText("跨空间链接");
+  await expect(tab.getByRole("main")).toContainText("跨空间链接");
   await tab.locator("aside nav button").filter({ hasText: "知识库" }).click();
   await expect(tab).toHaveURL(/#\/library$/);
   await tab.reload();
-  await expect(tab.locator("main")).toContainText("跨空间项目 / 知识库");
+  await expect(tab.getByRole("main")).toContainText("跨空间项目 / 知识库");
   await tab.getByRole("combobox", { name: "工作空间", exact: true }).click();
   await tab
     .locator(".ant-select-item-option")
@@ -215,7 +215,7 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
     .click();
   await expect(tab.locator("header")).toContainText("测试项目");
   await tab.goBack();
-  await expect(tab.locator("main")).toContainText("跨空间项目 / 知识库");
+  await expect(tab.getByRole("main")).toContainText("跨空间项目 / 知识库");
   await tab.close();
   expect(errors).toEqual([]);
 });

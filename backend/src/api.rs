@@ -486,6 +486,7 @@ async fn run(
         | Op::ChangePassword
         | Op::ListTokens
         | Op::CreateToken
+        | Op::UpdateToken
         | Op::RevokeToken
         | Op::TokenIdentity => Box::pin(auth::handle(&mut c, &i)).await,
         Op::Users
@@ -603,6 +604,7 @@ pub enum Op {
     DeletionPreview,
     ListTokens,
     CreateToken,
+    UpdateToken,
     RevokeToken,
     TokenIdentity,
     Roles,
@@ -699,6 +701,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("get", "/api/v1/users/{id}/deletion") => Op::DeletionPreview,
         ("get", "/api/v1/tokens") => Op::ListTokens,
         ("post", "/api/v1/tokens") => Op::CreateToken,
+        ("patch", "/api/v1/tokens/{id}") => Op::UpdateToken,
         ("delete", "/api/v1/tokens/{id}") => Op::RevokeToken,
         ("get", "/api/v1/tokens/current") => Op::TokenIdentity,
         ("get", "/api/v1/roles") => Op::Roles,
@@ -804,6 +807,45 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// 先按 v0.1.0 建库并写入令牌，再通过正常启动流程验证升级不会扩权。
+    #[tokio::test]
+    async fn migration_preserves_token_grants() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let cfg = Config {
+            data: temp.path().into(),
+            ..Config::default()
+        };
+        let baseline = temp.path().join("baseline");
+        std::fs::create_dir(&baseline)?;
+        std::fs::write(
+            baseline.join("0001_initial.sql"),
+            include_bytes!("../migrations/0001_initial.sql"),
+        )?;
+        let pool = SqlitePoolOptions::new()
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(cfg.data.join("knowtrace.db"))
+                    .create_if_missing(true),
+            )
+            .await?;
+        sqlx::migrate::Migrator::new(baseline.as_path())
+            .await?
+            .run(&pool)
+            .await?;
+        sqlx::raw_sql(r#"INSERT INTO users VALUES('alice','hash',0,1,'u','2026',NULL);
+            INSERT INTO access_tokens(id,user_id,name,token_hash,workspace_ids,project_ids,scopes,created_at)
+            VALUES('t','u','工具','digest','[]','["a"]','["read"]','2026');"#).execute(&pool).await?;
+        pool.close().await;
+        let pool = connect(&cfg).await?;
+        let row: (String, String, String, i64) = sqlx::query_as(
+            "SELECT token_hash,project_ids,access_workspace_ids,version FROM access_tokens",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(row, ("digest".into(), r#"["a"]"#.into(), "[]".into(), 1));
+        Ok(())
     }
 
     #[tokio::test]

@@ -1,13 +1,8 @@
-# SQLite migrations
+# SQLite 数据库迁移
 
-SQLx embeds numbered SQL files in the server. Add a new file such as
-`0002_add_index.sql` for each schema change. Keep applied files immutable
-because SQLx verifies their checksums at startup.
+SQLx 在构建时将编号迁移文件嵌入服务端，启动时校验已执行迁移的校验和，并按编号执行待应用的迁移。
 
-The v0.1.0 baseline creates all tables, indexes and views in an empty
-database. Earlier development databases have different migration checksums.
-Export the instance using the original server, then restore the export into
-a fresh data directory. Do not copy migration records between databases.
+- 保留所有已发布的迁移文件及其原始内容。修正已发布的结构时新增编号迁移。
+- 同一未发布版本内的迁移可在发布前整理。验证全新安装和旧版升级时使用独立的临时数据库。
 
-Use `cargo run --locked -- migrate` to apply pending migrations without
-starting the HTTP listener. Set `KNOWTRACE_DATA` to choose the directory.
+在 `backend/` 下运行 `cargo run --locked -- migrate` 可只执行待应用的迁移，不启动 HTTP 服务。用 `KNOWTRACE_DATA` 指定数据目录。

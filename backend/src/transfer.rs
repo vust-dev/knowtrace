@@ -273,7 +273,14 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
     valid(uuid::Uuid::parse_str(row.s("id")).is_ok_and(|id| id.to_string() == row["id"]))?;
     match table {
         "audit_logs" if !row["context"].is_null() => {
-            api::validate("ShareAuditContext", &row["context"])?;
+            api::validate(
+                if row["action"] == "token_updated" {
+                    "TokenAuditContext"
+                } else {
+                    "ShareAuditContext"
+                },
+                &row["context"],
+            )?;
         }
         "user_badges" => valid(contributions::valid_badge(row.s("badge")))?,
         "appearance_preferences" => api::validate("Appearance", &row["body"])?,

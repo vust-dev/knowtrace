@@ -209,7 +209,8 @@ export interface paths {
         delete: operations["revoke_api_v1_tokens__id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Edit access token */
+        patch: operations["update_api_v1_tokens__id__patch"];
         trace?: never;
     };
     "/api/v1/tokens/current": {
@@ -1250,7 +1251,7 @@ export interface components {
             target_id: string | null;
             client_ip: string | null;
             request_id: string | null;
-            context: components["schemas"]["ShareAuditContext"] | null;
+            context: components["schemas"]["ShareAuditContext"] | components["schemas"]["TokenAuditContext"] | null;
         };
         /** Active */
         Active: {
@@ -1366,6 +1367,8 @@ export interface components {
             scopes?: ("read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload")[];
             /** Expires At */
             expires_at?: string | null;
+            /** Access Workspace Ids */
+            access_workspace_ids?: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1608,6 +1611,24 @@ export interface components {
             memos: number;
             attachments: number;
             attachment_bytes: number;
+        };
+        /** TokenUpdate */
+        TokenUpdate: {
+            /** Name */
+            name: string;
+            /** Project Ids */
+            project_ids: string[];
+            /** Workspace Ids */
+            workspace_ids: string[];
+            /** Scopes */
+            scopes: ("read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload")[];
+            /** Access Workspace Ids */
+            access_workspace_ids: string[];
+            version: number;
+        };
+        TokenAuditContext: {
+            added: string[];
+            removed: string[];
         };
     };
     responses: never;
@@ -2058,6 +2079,48 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_tokens__id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Grant version conflict or inactive token */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

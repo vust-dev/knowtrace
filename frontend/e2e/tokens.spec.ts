@@ -1,10 +1,24 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { signIn } from "./session";
+
+/** 提示覆盖复选框及文字，不改变选项的可访问名称。 */
+async function checkProjectHint(page: Page) {
+  const checkbox = page.getByRole("checkbox", {
+    name: "创建项目",
+    exact: true,
+  });
+  await checkbox.hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "仅工作空间所有者可创建项目",
+  );
+  await page.mouse.move(0, 0);
+}
 
 test("个人令牌只显示一次，可撤销", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/settings/tokens");
   await page.getByRole("button", { name: "创建令牌" }).click();
+  await checkProjectHint(page);
   await page.getByLabel("令牌名称").fill("开发机");
   await page
     .getByRole("checkbox", { name: /测试项目/ })
@@ -36,6 +50,8 @@ test("仅显示有效令牌，宽屏和窄屏下每个时间各占一行", async
       created_at: "2025-12-16T09:05:00Z",
       last_used_at: "2026-12-18T09:05:00Z",
       workspace_ids: [],
+      version: 1,
+      access_workspace_ids: [],
       project_ids: [],
       scopes: ["read"],
     };
@@ -109,4 +125,55 @@ test("仅授权新空间和新项目，不授权已有项目", async ({ page }) 
   expect(info.workspaces).toEqual([]);
   expect(info.scopes).toEqual(["read", "workspace:create", "project:create"]);
   await page.getByText("已保存").click();
+});
+
+test("编辑访问令牌时确认动态授权，原密钥可访问后续项目", async ({ page }) => {
+  await signIn(page);
+  const api = page.request;
+  const post = async (path: string, data: object) => {
+    const response = await api.post("/api/v1/" + path, {
+      headers: { "X-KnowTrace": "1" },
+      data,
+    });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const w = await post("workspaces", { name: "动态测试空间" });
+  const projects = "workspaces/" + w.id + "/projects";
+  const a = await post(projects, { name: "指定甲" });
+  const token = await post("tokens", { name: "授权助手", project_ids: [a.id] });
+  await page.goto("/#/settings/tokens");
+  const row = page.getByRole("row").filter({ hasText: "授权助手" });
+  await row.locator('[data-ui="edit-token"]').click();
+  await checkProjectHint(page);
+  const access = page.getByRole("checkbox", {
+    name: /动态测试空间 · 全部项目/,
+  });
+  await expect(
+    page.getByRole("checkbox", { name: /动态测试空间 \/ 指定甲/ }),
+  ).toBeChecked();
+  await access.check();
+  const save = page.getByRole("button", { name: /^保\s*存$/ });
+  await save.click();
+  await page.getByText("返回修改").click();
+  await expect(access).toBeChecked();
+  await save.click();
+  await page.getByText("确认授权").click();
+  await expect(row).toContainText("当前及未来项目");
+  await expect(page.getByLabel("新令牌")).toHaveCount(0);
+  const b = await post(projects, { name: "新增乙" });
+  const visible = async () =>
+    (
+      await (
+        await api.get("/api/v1/tokens/current", {
+          headers: { Authorization: "Bearer " + token.token },
+        })
+      ).json()
+    ).projects.map((p: { id: string }) => p.id);
+  expect(await visible()).toContain(b.id);
+  await row.locator('[data-ui="edit-token"]').click();
+  await access.uncheck();
+  await save.click();
+  await expect(row).not.toContainText("当前及未来项目");
+  expect(await visible()).toEqual([a.id]);
 });

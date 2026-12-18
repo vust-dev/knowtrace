@@ -18,6 +18,7 @@ import {
 import { date, readPage } from "../api";
 
 const actions: Record<string, string> = {
+  token_updated: "编辑访问令牌",
   token_created: "创建访问令牌",
   token_revoked: "撤销访问令牌",
   document_created: "创建知识",
@@ -273,35 +274,48 @@ export function Audit() {
                 label: "操作对象与变更",
                 children: detail.target,
               },
-              ...(detail.context
+              ...(detail.context && "added" in detail.context
                 ? [
                     {
-                      key: "workspace",
-                      label: "所属空间",
-                      children: detail.context.workspace,
+                      key: "removed",
+                      label: "移除或修改前",
+                      children: detail.context.removed.join("、") || "无",
                     },
                     {
-                      key: "project",
-                      label: "所属项目",
-                      children: detail.context.project,
-                    },
-                    {
-                      key: "title",
-                      label: "文章标题",
-                      children: detail.context.title,
-                    },
-                    {
-                      key: "revision",
-                      label: "分享版本",
-                      children: "R" + detail.context.revision_number,
-                    },
-                    {
-                      key: "result",
-                      label: "操作结果",
-                      children: "分享密码验证失败",
+                      key: "added",
+                      label: "新增或修改后",
+                      children: detail.context.added.join("、") || "无",
                     },
                   ]
-                : []),
+                : detail.context
+                  ? [
+                      {
+                        key: "workspace",
+                        label: "所属空间",
+                        children: detail.context.workspace,
+                      },
+                      {
+                        key: "project",
+                        label: "所属项目",
+                        children: detail.context.project,
+                      },
+                      {
+                        key: "title",
+                        label: "文章标题",
+                        children: detail.context.title,
+                      },
+                      {
+                        key: "revision",
+                        label: "分享版本",
+                        children: "R" + detail.context.revision_number,
+                      },
+                      {
+                        key: "result",
+                        label: "操作结果",
+                        children: "分享密码验证失败",
+                      },
+                    ]
+                  : []),
               ...(detail.target_id
                 ? [
                     {

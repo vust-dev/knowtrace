@@ -11,17 +11,19 @@ import {
   Popconfirm,
   Select,
   Table,
+  Tooltip,
   message,
   type InputRef,
 } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { act, date, useData } from "../api";
+import { act, date, useData, request, query, report, ApiError } from "../api";
 import type { components } from "../api.generated";
 import { copyReference } from "../clipboard";
 import { levels, type Level } from "./shared";
 
 type Grant = components["schemas"]["Grant"];
 type Token = Required<Grant> & {
+  version: number;
   id: string;
   created_at: string;
   last_used_at: string | null;
@@ -53,25 +55,113 @@ function isActive(t: Token) {
 
 export function Tokens() {
   const data = useData<{
+    access_workspaces: { id: string; name: string; role: Level }[];
     projects: Project[];
     workspaces: { id: string; name: string }[];
     tokens: Token[];
   }>("tokens");
-  const [creating, create] = useState(false);
+  const [editing, edit] = useState<Token>();
+  const [modal, contextHolder] = Modal.useModal();
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [secret, show] = useState("");
   const field = useRef<InputRef>(null);
   const projects = data?.projects ?? [];
   const spaces = data?.workspaces ?? [];
+  const accessSpaces = data?.access_workspaces ?? [];
   const names = new Map(projects.map((p) => [p.id, projectName(p)]));
-  async function issue({
+  // 已失去访问权的条目无法再次授权，保存前明确提示会清除的范围。
+  const initialGrant = editing && {
+    ...editing,
+    project_ids: editing.project_ids.filter((id) => names.has(id)),
+    workspace_ids: editing.workspace_ids.filter((id) =>
+      spaces.some((w) => w.id === id),
+    ),
+    access_workspace_ids: editing.access_workspace_ids.filter((id) =>
+      accessSpaces.some((w) => w.id === id),
+    ),
+  };
+  const removed =
+    editing &&
+    initialGrant &&
+    (initialGrant.project_ids.length !== editing.project_ids.length ||
+      initialGrant.workspace_ids.length !== editing.workspace_ids.length ||
+      initialGrant.access_workspace_ids.length !==
+        editing.access_workspace_ids.length);
+  /** 编辑时仅发送授权配置，密钥和到期时间保持不变。 */
+  async function saveGrant({
     name,
-    project_ids,
-    workspace_ids,
-    scopes,
+    project_ids = [],
+    access_workspace_ids = [],
+    workspace_ids = [],
+    scopes: selected = ["read"],
     days,
     end,
   }: Grant & { days: number; end?: Dayjs }) {
+    const grant = {
+      name,
+      project_ids,
+      access_workspace_ids,
+      workspace_ids: selected.includes("project:create") ? workspace_ids : [],
+      scopes: selected,
+    };
+    if (editing) {
+      const additions = [
+        ...selected
+          .filter((v) => !editing.scopes.includes(v))
+          .map((v) => scopes[v]),
+        ...project_ids
+          .filter((id) => !editing.project_ids.includes(id))
+          .map((id) => "项目 · " + names.get(id)),
+        ...access_workspace_ids
+          .filter((id) => !editing.access_workspace_ids.includes(id))
+          .map(
+            (id) =>
+              "当前及未来项目 · " + accessSpaces.find((w) => w.id === id)?.name,
+          ),
+        ...grant.workspace_ids
+          .filter((id) => !editing.workspace_ids.includes(id))
+          .map((id) => "可建项目 · " + spaces.find((w) => w.id === id)?.name),
+      ];
+      if (
+        additions.length &&
+        !(await modal.confirm({
+          title: "确认扩大令牌权限？",
+          okText: "确认授权",
+          cancelText: "返回修改",
+          content: (
+            <>
+              <p>
+                所有持有原令牌的客户端都将获得新增权限。若密钥可能已泄露，请撤销令牌。
+              </p>
+              <ul>
+                {additions.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </>
+          ),
+        }))
+      )
+        return;
+      setPending(true);
+      try {
+        await request("tokens/" + editing.id, "PATCH", {
+          ...grant,
+          version: editing.version,
+        } satisfies components["schemas"]["TokenUpdate"]);
+        setOpen(false);
+        message.success("令牌已更新，原密钥继续有效");
+      } catch (error) {
+        if (error instanceof ApiError && [404, 409].includes(error.status))
+          setOpen(false);
+        report(error);
+      } finally {
+        await query.invalidateQueries({ queryKey: ["tokens"] });
+        setPending(false);
+      }
+      return;
+    }
     const expires_at =
       days === 0
         ? null
@@ -82,9 +172,9 @@ export function Tokens() {
     await act<{ token: string }>(
       "tokens",
       "POST",
-      { name, project_ids, workspace_ids, scopes, expires_at },
+      { ...grant, expires_at },
       ({ token }) => {
-        create(false);
+        setOpen(false);
         show(token);
       },
     );
@@ -92,15 +182,23 @@ export function Tokens() {
   }
   return (
     <>
-      <div className="center-tools">
+      {contextHolder}
+      <div className="center-tools" data-page="tokens">
         <p style={{ marginRight: "auto" }}>
           为 AI 智能体或其他工具创建访问令牌。令牌权限不会超过你在空间中的权限。
         </p>
-        <Button type="primary" disabled={!data} onClick={() => create(true)}>
+        <Button
+          type="primary"
+          disabled={!data}
+          onClick={() => {
+            edit(undefined);
+            setOpen(true);
+          }}
+        >
           创建令牌
         </Button>
       </div>
-      {data && !projects.length && (
+      {data && !projects.length && !accessSpaces.length && (
         <Alert
           type="info"
           title="暂无可选项目。要从零开始，请同时勾选「创建工作空间」和「创建项目」。"
@@ -128,11 +226,19 @@ export function Tokens() {
                     {spaces.find((w) => w.id === id)?.name ?? "空间不可用"}
                   </div>
                 ))}
+                {t.access_workspace_ids?.map((id) => (
+                  <div key={"access-" + id}>
+                    当前及未来项目 ·{" "}
+                    {accessSpaces.find((w) => w.id === id)?.name ??
+                      "空间不可用"}
+                  </div>
+                ))}
                 {t.project_ids.map((id) => (
                   <div key={id}>{names.get(id) ?? "项目不可用"}</div>
                 ))}
                 {!t.project_ids.length &&
                   !t.workspace_ids.length &&
+                  !t.access_workspace_ids?.length &&
                   "仅新建空间"}
               </>
             ),
@@ -158,36 +264,54 @@ export function Tokens() {
           },
           {
             title: "操作",
-            width: 84,
+            width: 144,
             render: (_, t) => (
-              <Popconfirm
-                title="撤销后使用此令牌的工具将立即失去访问权限"
-                okText="确认撤销"
-                onConfirm={() => act("tokens/" + t.id, "DELETE")}
-              >
-                <Button type="link" danger>
-                  撤销
+              <>
+                <Button
+                  type="link"
+                  data-ui="edit-token"
+                  onClick={() => {
+                    edit(t);
+                    setOpen(true);
+                  }}
+                >
+                  编辑
                 </Button>
-              </Popconfirm>
+                <Popconfirm
+                  title="撤销后使用此令牌的工具将立即失去访问权限"
+                  okText="确认撤销"
+                  onConfirm={() => act("tokens/" + t.id, "DELETE")}
+                >
+                  <Button type="link" danger>
+                    撤销
+                  </Button>
+                </Popconfirm>
+              </>
             ),
           },
         ]}
       />
       <Modal
-        title="创建访问令牌"
-        open={creating}
+        title={editing ? "编辑访问令牌" : "创建访问令牌"}
+        open={open}
         destroyOnHidden
-        onCancel={() => !pending && create(false)}
+        onCancel={() => !pending && setOpen(false)}
         okButtonProps={{ htmlType: "submit", form: "grant" }}
-        okText="创建"
+        okText={editing ? "保存" : "创建"}
         confirmLoading={pending}
       >
         <Form
           id="grant"
           layout="vertical"
-          initialValues={{ days: 90, scopes: ["read"] }}
-          onFinish={issue}
+          initialValues={initialGrant ?? { days: 90, scopes: ["read"] }}
+          onFinish={saveGrant}
         >
+          {removed && (
+            <Alert
+              type="warning"
+              title="保存后将移除当前账号已无权授权的项目或空间。"
+            />
+          )}
           <Form.Item
             name="name"
             label="令牌名称"
@@ -217,10 +341,30 @@ export function Tokens() {
               />
             </Form.Item>
           )}
+          {!!accessSpaces.length && (
+            <Form.Item
+              name="access_workspace_ids"
+              label="按工作空间动态授权"
+              extra="包含所选空间内所有当前及未来项目，不授予创建项目的权限。取消后仍保留单独勾选的项目。"
+            >
+              <Checkbox.Group
+                style={{
+                  display: "grid",
+                  gap: 8,
+                  maxHeight: 136,
+                  overflow: "auto",
+                }}
+                options={accessSpaces.map((w) => ({
+                  value: w.id,
+                  label: w.name + " · 全部项目 · " + levels[w.role],
+                }))}
+              />
+            </Form.Item>
+          )}
           <Form.Item
             name="scopes"
             label="操作范围"
-            dependencies={["project_ids"]}
+            dependencies={["project_ids", "access_workspace_ids"]}
             rules={[
               ({ getFieldValue }) => ({
                 async validator(_, selected: string[]) {
@@ -232,10 +376,13 @@ export function Tokens() {
                       );
                     return;
                   }
-                  if (!getFieldValue("project_ids")?.length)
+                  if (
+                    !getFieldValue("project_ids")?.length &&
+                    !getFieldValue("access_workspace_ids")?.length
+                  )
                     throw new Error(
-                      projects.length
-                        ? "请选择已有项目，或勾选「创建工作空间」「创建项目」中的至少一项。"
+                      projects.length || accessSpaces.length
+                        ? "请选择已有项目、动态授权空间，或勾选「创建工作空间」「创建项目」中的至少一项。"
                         : "请勾选「创建工作空间」或「创建项目」。",
                     );
                 },
@@ -248,12 +395,26 @@ export function Tokens() {
                 gridTemplateColumns: "1fr 1fr 1fr",
                 gap: 8,
               }}
-              options={Object.entries(scopes).map(([value, label]) => ({
-                value,
-                label,
-                disabled: value === "read",
-              }))}
-            />
+            >
+              {Object.entries(scopes).map(([value, label]) =>
+                value === "project:create" ? (
+                  <Tooltip
+                    key={value}
+                    title="仅工作空间所有者可创建项目。编辑者和查看者无法在该空间内创建项目。"
+                  >
+                    <Checkbox value={value}>{label}</Checkbox>
+                  </Tooltip>
+                ) : (
+                  <Checkbox
+                    key={value}
+                    value={value}
+                    disabled={value === "read"}
+                  >
+                    {label}
+                  </Checkbox>
+                ),
+              )}
+            </Checkbox.Group>
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(a, b) => a.scopes !== b.scopes}>
             {({ getFieldValue }) => {
@@ -318,39 +479,51 @@ export function Tokens() {
               );
             }}
           </Form.Item>
-          <Form.Item name="days" label="有效期">
-            <Select
-              options={[
-                ...[7, 30, 90, 180, 365].map((value) => ({
-                  value,
-                  label: value + " 天",
-                })),
-                { value: -1, label: "自定义日期" },
-                { value: 0, label: "永不过期" },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item noStyle shouldUpdate={(a, b) => a.days !== b.days}>
-            {({ getFieldValue }) =>
-              getFieldValue("days") === -1 ? (
-                <Form.Item
-                  name="end"
-                  label="有效至（含当天）"
-                  rules={[{ required: true, message: "请选择日期" }]}
-                >
-                  <DatePicker
-                    format={DATE}
-                    disabledDate={(d) => d.isBefore(dayjs(), "day")}
-                  />
-                </Form.Item>
-              ) : getFieldValue("days") === 0 ? (
-                <Alert
-                  type="warning"
-                  title="此令牌长期有效，请妥善保管并在停用时撤销。"
+          {editing ? (
+            <p>
+              有效期保持不变，
+              {editing.expires_at
+                ? date(editing.expires_at) + " 到期"
+                : "永不过期"}
+              。
+            </p>
+          ) : (
+            <>
+              <Form.Item name="days" label="有效期">
+                <Select
+                  options={[
+                    ...[7, 30, 90, 180, 365].map((value) => ({
+                      value,
+                      label: value + " 天",
+                    })),
+                    { value: -1, label: "自定义日期" },
+                    { value: 0, label: "永不过期" },
+                  ]}
                 />
-              ) : null
-            }
-          </Form.Item>
+              </Form.Item>
+              <Form.Item noStyle shouldUpdate={(a, b) => a.days !== b.days}>
+                {({ getFieldValue }) =>
+                  getFieldValue("days") === -1 ? (
+                    <Form.Item
+                      name="end"
+                      label="有效至（含当天）"
+                      rules={[{ required: true, message: "请选择日期" }]}
+                    >
+                      <DatePicker
+                        format={DATE}
+                        disabledDate={(d) => d.isBefore(dayjs(), "day")}
+                      />
+                    </Form.Item>
+                  ) : getFieldValue("days") === 0 ? (
+                    <Alert
+                      type="warning"
+                      title="此令牌长期有效，请妥善保管并在停用时撤销。"
+                    />
+                  ) : null
+                }
+              </Form.Item>
+            </>
+          )}
         </Form>
       </Modal>
       <Modal
