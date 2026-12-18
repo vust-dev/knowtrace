@@ -10,3 +10,6 @@ playwright-report/
 *.db*
 config.toml
 /backend/target/
+
+# KnowTrace project binding
+/.knowtrace.toml
