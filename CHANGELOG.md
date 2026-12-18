@@ -8,6 +8,7 @@
 
 ### Added
 
+- **转移项目**　同时拥有两个工作空间时，可将项目连同文章历史、附件和备忘转移到另一个空间。转移后按目标空间授权，原公开分享链接和令牌对该项目的指定授权失效，已关联的开发仓库需重新绑定。[#8](https://github.com/vust-dev/knowtrace/issues/8)
 - **访问令牌**　可编辑有效令牌的名称、操作权限和授权范围，无需重新登录。按工作空间授权后，智能体也能访问该空间未来新增的项目。动态授权默认关闭。[#7](https://github.com/vust-dev/knowtrace/issues/7)
 - **项目与空间清理**　空间所有者可预览已删除项目的数据量，输入项目名称后彻底删除。清空正常项目和已删除项目后，可输入空间名称彻底删除空空间。[#3](https://github.com/vust-dev/knowtrace/issues/3) [#4](https://github.com/vust-dev/knowtrace/issues/4)
 - **搜索高亮**　搜索结果高亮匹配的标题和摘要。从结果打开文章或历史版本时，自动定位首处正文匹配，可循环跳转，按 Esc 关闭。需浏览器支持 CSS Custom Highlight API。[#2](https://github.com/vust-dev/knowtrace/issues/2)

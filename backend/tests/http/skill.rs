@@ -260,6 +260,28 @@ fn skill_http() {
     let future = c.project(&w);
     find(&run(&["project", "list"]), "id", &future);
     assert_eq!(run(&["status"])["project"]["id"], p);
+    // 没有新空间授权时不暴露目标。重新获权后仍要用户显式确认绑定。
+    let target = id(&c.post("workspaces", json!({"name":"转入空间"})));
+    let old_binding = fs::read(&binding).unwrap();
+    c.post(
+        format!("projects/{p}/transfer"),
+        json!({"source_workspace_id":w,"target_workspace_id":target,"confirm_name":"演示/项目1"}),
+    );
+    assert!(!fail(&["status"]).to_string().contains("转入空间"));
+    let latest = c.get("tokens")["tokens"][0].clone();
+    c.patch(
+        format!("tokens/{}", id(&t)),
+        json!({
+            "name":"Skill","version":latest["version"],"scopes":["read"],
+            "workspace_ids":[],"access_workspace_ids":[w,target],"project_ids":[]
+        }),
+    );
+    assert_eq!(fail(&["doc", "list"])["code"], "PROJECT_MOVED");
+    assert!(human(&["status"]).contains("转入空间 / 项目1"));
+    assert_eq!(fs::read(&binding).unwrap(), old_binding);
+    run(&["project", "use", "--project", &p]);
+    assert_eq!(run(&["status"])["project"]["workspace_id"], target);
+    assert_eq!(run(&["doc", "list"])[0]["id"], src["id"]);
     assert!(human(&["logout"]).contains("已退出登录"));
     fail(&["status"]);
     run(&["logout"]);

@@ -3601,6 +3601,64 @@
         }
       }
     },
+    "/api/v1/projects/{id}/transfer": {
+      "post": {
+        "summary": "Transfer a project between owned workspaces",
+        "operationId": "transfer_project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTransferDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ownership of both workspaces required"
+          },
+          "404": {
+            "description": "Project unavailable"
+          },
+          "409": {
+            "description": "Source or confirmation changed"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/purge": {
       "get": {
         "summary": "Preview permanent deletion of a deleted project",
@@ -3870,6 +3928,9 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ShareAuditContext"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectTransferDetails"
               },
               {
                 "$ref": "#/components/schemas/TokenAuditContext"
@@ -4888,6 +4949,71 @@
         "required": [
           "confirm_name"
         ]
+      },
+      "TransferProject": {
+        "type": "object",
+        "properties": {
+          "source_workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm_name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "source_workspace_id",
+          "target_workspace_id",
+          "confirm_name"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectTransferDetails": {
+        "type": "object",
+        "properties": {
+          "source_workspace_id": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "target_workspace_id": {
+            "type": "string"
+          },
+          "target_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "revoked_shares": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updated_tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "source_workspace_id",
+          "source_name",
+          "target_workspace_id",
+          "target_name",
+          "project_id",
+          "project_name",
+          "revoked_shares",
+          "updated_tokens"
+        ],
+        "additionalProperties": false
       },
       "PurgeProject": {
         "type": "object",

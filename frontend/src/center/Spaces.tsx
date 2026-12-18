@@ -1,3 +1,8 @@
+import {
+  ProjectTransfer,
+  resourceLabel,
+  type TransferSelection,
+} from "./ProjectTransfer";
 import { Purge, type PurgeTarget } from "./Purge";
 import { Author } from "../Contributions";
 import { useState } from "react";
@@ -13,7 +18,7 @@ import {
   Tag,
   Empty,
 } from "antd";
-import { act, options, useData, type Item, type User } from "../api";
+import { act, useData, type Item, type User } from "../api";
 import { colors, levelOptions, levels, type Level } from "./shared";
 
 type Member = {
@@ -35,6 +40,9 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
   };
   const ws = space ? "workspaces/" + space.id : "";
   const owner = space?.role === "owner";
+  const [transfer, setTransfer] = useState<TransferSelection>();
+  const canTransfer =
+    owner && spaces.some((w) => w.role === "owner" && w.id !== space.id);
   const [purge, setPurge] = useState<PurgeTarget>();
   const active = useData<Item[]>(ws && ws + "/projects");
   const trash = useData<Item[]>(owner ? ws + "/projects?trash=true" : "");
@@ -59,7 +67,10 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           placeholder="选择空间"
           value={space?.id}
           onChange={selectSpace}
-          options={options(spaces)}
+          options={spaces.map((w) => ({
+            value: w.id,
+            label: resourceLabel(w, spaces),
+          }))}
         />
         {owner && (
           <Button
@@ -215,7 +226,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           {!projects.length && <Empty description="暂无项目" />}
           {projects.map((p) => (
             <div className="center-line" key={p.id}>
-              {p.name}
+              {resourceLabel(p, projects)}
               {owner && (
                 <div className="actions">
                   <Button
@@ -230,6 +241,15 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
                   >
                     重命名
                   </Button>
+                  {canTransfer && (
+                    <Button
+                      type="link"
+                      data-ui="transfer-project"
+                      onClick={() => setTransfer({ source: space, project: p })}
+                    >
+                      转移
+                    </Button>
+                  )}
                   <Popconfirm
                     title="将项目移入回收站？"
                     onConfirm={() => act("projects/" + p.id, "DELETE")}
@@ -278,6 +298,13 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
             </div>
           )}
         </>
+      )}
+      {transfer && (
+        <ProjectTransfer
+          selection={transfer}
+          spaces={spaces}
+          close={() => setTransfer(undefined)}
+        />
       )}
       {purge && (
         <Purge

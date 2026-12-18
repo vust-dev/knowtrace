@@ -239,7 +239,9 @@ export function Tokens() {
                 {!t.project_ids.length &&
                   !t.workspace_ids.length &&
                   !t.access_workspace_ids?.length &&
-                  "仅新建空间"}
+                  (t.scopes.includes("workspace:create")
+                    ? "仅新建空间"
+                    : "暂无项目授权")}
               </>
             ),
           },

@@ -1179,6 +1179,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer a project between owned workspaces */
+        post: operations["transfer_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/purge": {
         parameters: {
             query?: never;
@@ -1251,7 +1268,7 @@ export interface components {
             target_id: string | null;
             client_ip: string | null;
             request_id: string | null;
-            context: components["schemas"]["ShareAuditContext"] | components["schemas"]["TokenAuditContext"] | null;
+            context: components["schemas"]["ShareAuditContext"] | components["schemas"]["ProjectTransferDetails"] | components["schemas"]["TokenAuditContext"] | null;
         };
         /** Active */
         Active: {
@@ -1597,6 +1614,21 @@ export interface components {
         };
         PurgeWorkspace: {
             confirm_name: string;
+        };
+        TransferProject: {
+            source_workspace_id: string;
+            target_workspace_id: string;
+            confirm_name: string;
+        };
+        ProjectTransferDetails: {
+            source_workspace_id: string;
+            source_name: string;
+            target_workspace_id: string;
+            target_name: string;
+            project_id: string;
+            project_name: string;
+            revoked_shares: number;
+            updated_tokens: number;
         };
         PurgeProject: {
             confirm_name: string;
@@ -4364,6 +4396,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    transfer_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTransferDetails"];
+                };
+            };
+            /** @description Ownership of both workspaces required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Project unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Source or confirmation changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -142,6 +142,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             shares::invalidate(c).await?;
             Ok(ok())
         }
+        Op::TransferProject => transfer_project(c, i).await,
         Op::ProjectPurgePreview | Op::PurgeProject => purge_project(c, i).await,
         Op::PurgeWorkspace => purge_workspace(c, id, b.s("confirm_name")).await,
         Op::Projects => {
@@ -369,8 +370,7 @@ async fn purge_project(c: &mut Ctx, i: &Input) -> Result<V> {
     exec!(c, "DELETE FROM documents WHERE project_id=?", id);
     exec!(c, "DELETE FROM knowledge_folders WHERE project_id=?", id);
     files::remove_project_attachments(c, id).await?;
-    exec!(c,"UPDATE access_tokens SET version=version+1, project_ids=(SELECT json_group_array(value) FROM json_each(project_ids) WHERE value<>?1)
-             WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value=?1)",id);
+    remove_project_grants(c, id).await?;
     exec!(c, "DELETE FROM projects WHERE id=?", id);
     c.audit("project_purged", project.s("name"), id).await?;
     Ok(ok())
@@ -408,4 +408,75 @@ async fn purge_workspace(c: &mut Ctx, id: &str, confirm_name: &str) -> Result<V>
     exec!(c, "DELETE FROM workspaces WHERE id=?", id);
     c.audit("workspace_purged", space.s("name"), id).await?;
     Ok(ok())
+}
+
+/// 在请求写事务内转移项目，同时撤销旧分享和所有令牌的指定项目授权。
+async fn transfer_project(c: &mut Ctx, i: &Input) -> Result<V> {
+    let id = i.id.as_str();
+    let project = c.project(id, "owner", false).await?;
+    let source = project.s("workspace_id");
+    let target = i.body.s("target_workspace_id");
+    check(
+        source == i.body.s("source_workspace_id"),
+        409,
+        "项目所属空间已变更，请刷新后重试",
+    )?;
+    check(source != target, 422, "请选择其他工作空间")?;
+    c.access(target, "owner").await?;
+    let names = one!(
+        c,
+        "SELECT a.name AS source_name, b.name AS target_name
+        FROM workspaces a, workspaces b WHERE a.id=? AND b.id=?",
+        source,
+        target
+    );
+    let label = format!("{}/{}", names.s("source_name"), project.s("name"));
+    check(
+        i.body.s("confirm_name") == label,
+        409,
+        "空间名或项目名不匹配，请重新确认",
+    )?;
+    exec!(
+        c,
+        "UPDATE projects SET workspace_id=? WHERE id=?",
+        target,
+        id
+    );
+    let revoked = exec!(
+        c,
+        "UPDATE document_shares SET revoked_at=?1
+        WHERE revoked_at IS NULL AND expires_at>?1 AND revision_id IN (
+          SELECT r.id FROM document_revisions r JOIN documents d ON d.id=r.document_id
+          WHERE d.project_id=?2)",
+        now(),
+        id
+    )
+    .rows_affected();
+    let tokens = remove_project_grants(c, id).await?;
+    let details = json!({
+        "project_id":id,"project_name":project["name"],
+        "source_workspace_id":source,"source_name":names["source_name"],
+        "target_workspace_id":target,"target_name":names["target_name"],
+        "revoked_shares":revoked,"updated_tokens":tokens
+    });
+    c.audit_with_context(
+        "project_transferred",
+        &format!("{label} → {}", names.s("target_name")),
+        id,
+        Some(details.clone()),
+    )
+    .await?;
+    Ok(details)
+}
+
+/// 清除显式授权并更新版本，避免其他窗口重新提交旧授权。
+async fn remove_project_grants(c: &mut Ctx, id: &str) -> Result<u64> {
+    Ok(exec!(
+        c,
+        "UPDATE access_tokens SET version=version+1,
+        project_ids=(SELECT json_group_array(value) FROM json_each(project_ids) WHERE value<>?1)
+        WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value=?1)",
+        id
+    )
+    .rows_affected())
 }

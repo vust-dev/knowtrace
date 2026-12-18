@@ -45,23 +45,28 @@ export function Purge({
         confirm_name: name,
         deleted_at: data?.deleted_at,
       });
-      // Do not refetch members, roles or projects under a deleted workspace.
-      const prefix = kind + "/" + item.id + "/";
-      query.removeQueries({
-        predicate: (q) => String(q.queryKey[0]).startsWith(prefix),
-      });
+      // 先更新空间选择。过早删除仍有订阅的缓存会让旧组件重新请求已删除空间。
       if (!project)
         query.setQueryData<Item[]>(["workspaces"], (spaces) =>
           spaces?.filter((s) => s.id !== item.id),
         );
       removed();
       message.success(label + "已彻底删除");
+      const prefix = kind + "/" + item.id + "/";
+      await query.invalidateQueries({
+        predicate: (q) => !String(q.queryKey[0]).startsWith(prefix),
+      });
+      query.removeQueries({
+        predicate: (q) => String(q.queryKey[0]).startsWith(prefix),
+      });
     } catch (error) {
       report(error);
       setBusy(false);
       close();
+      await query.invalidateQueries({
+        predicate: (q) => q.queryKey[0] !== path,
+      });
     }
-    await query.invalidateQueries({ predicate: (q) => q.queryKey[0] !== path });
   }
   return (
     <Modal

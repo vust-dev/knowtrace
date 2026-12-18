@@ -59,6 +59,7 @@ const actions: Record<string, string> = {
   workspace_renamed: "重命名空间",
   project_created: "创建项目",
   project_deleted: "删除项目",
+  project_transferred: "转移项目",
   project_renamed: "重命名项目",
   project_purged: "彻底删除项目",
   workspace_purged: "彻底删除空间",
@@ -274,48 +275,77 @@ export function Audit() {
                 label: "操作对象与变更",
                 children: detail.target,
               },
-              ...(detail.context && "added" in detail.context
+              ...(detail.context && "source_workspace_id" in detail.context
                 ? [
                     {
-                      key: "removed",
-                      label: "移除或修改前",
-                      children: detail.context.removed.join("、") || "无",
+                      key: "source",
+                      label: "原工作空间",
+                      children:
+                        detail.context.source_name +
+                        " · " +
+                        detail.context.source_workspace_id,
                     },
                     {
-                      key: "added",
-                      label: "新增或修改后",
-                      children: detail.context.added.join("、") || "无",
+                      key: "destination",
+                      label: "目标工作空间",
+                      children:
+                        detail.context.target_name +
+                        " · " +
+                        detail.context.target_workspace_id,
+                    },
+                    {
+                      key: "shares",
+                      label: "撤销分享数",
+                      children: detail.context.revoked_shares,
+                    },
+                    {
+                      key: "tokens",
+                      label: "移除指定授权的令牌数",
+                      children: detail.context.updated_tokens,
                     },
                   ]
-                : detail.context
+                : detail.context && "added" in detail.context
                   ? [
                       {
-                        key: "workspace",
-                        label: "所属空间",
-                        children: detail.context.workspace,
+                        key: "removed",
+                        label: "移除或修改前",
+                        children: detail.context.removed.join("、") || "无",
                       },
                       {
-                        key: "project",
-                        label: "所属项目",
-                        children: detail.context.project,
-                      },
-                      {
-                        key: "title",
-                        label: "文章标题",
-                        children: detail.context.title,
-                      },
-                      {
-                        key: "revision",
-                        label: "分享版本",
-                        children: "R" + detail.context.revision_number,
-                      },
-                      {
-                        key: "result",
-                        label: "操作结果",
-                        children: "分享密码验证失败",
+                        key: "added",
+                        label: "新增或修改后",
+                        children: detail.context.added.join("、") || "无",
                       },
                     ]
-                  : []),
+                  : detail.context
+                    ? [
+                        {
+                          key: "workspace",
+                          label: "所属空间",
+                          children: detail.context.workspace,
+                        },
+                        {
+                          key: "project",
+                          label: "所属项目",
+                          children: detail.context.project,
+                        },
+                        {
+                          key: "title",
+                          label: "文章标题",
+                          children: detail.context.title,
+                        },
+                        {
+                          key: "revision",
+                          label: "分享版本",
+                          children: "R" + detail.context.revision_number,
+                        },
+                        {
+                          key: "result",
+                          label: "操作结果",
+                          children: "分享密码验证失败",
+                        },
+                      ]
+                    : []),
               ...(detail.target_id
                 ? [
                     {

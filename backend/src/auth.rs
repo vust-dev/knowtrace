@@ -140,6 +140,20 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
         if i.headers.contains_key("x-knowtrace-project") {
             let p = i.header("x-knowtrace-project");
             check(token.has("project_ids", p), 404, "项目不可用")?;
+            // 防止身份查询后、实际读写前项目被转移到另一授权空间。
+            if i.headers.contains_key("x-knowtrace-workspace") {
+                let workspace = i.header("x-knowtrace-workspace");
+                check(
+                    count!(
+                        c,
+                        "SELECT count(*) FROM projects WHERE id=? AND workspace_id=?",
+                        p,
+                        workspace
+                    ) == 1,
+                    409,
+                    "项目所属空间已变更，请重新确认仓库绑定",
+                )?;
+            }
             token["project_ids"] = json!([p]);
         }
         c.token = token;

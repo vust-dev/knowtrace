@@ -510,6 +510,7 @@ async fn run(
         | Op::Assign
         | Op::Projects
         | Op::CreateProject
+        | Op::TransferProject
         | Op::RenameProject
         | Op::RemoveProject
         | Op::ProjectPurgePreview
@@ -629,6 +630,7 @@ pub enum Op {
     Assign,
     Projects,
     CreateProject,
+    TransferProject,
     RenameProject,
     RemoveProject,
     RecoverProject,
@@ -726,6 +728,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("put", "/api/v1/workspaces/{id}/members") => Op::Assign,
         ("get", "/api/v1/workspaces/{id}/projects") => Op::Projects,
         ("post", "/api/v1/workspaces/{id}/projects") => Op::CreateProject,
+        ("post", "/api/v1/projects/{id}/transfer") => Op::TransferProject,
         ("patch", "/api/v1/projects/{id}") => Op::RenameProject,
         ("delete", "/api/v1/projects/{id}") => Op::RemoveProject,
         ("get", "/api/v1/projects/{id}/purge") => Op::ProjectPurgePreview,

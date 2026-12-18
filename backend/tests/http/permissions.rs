@@ -328,3 +328,165 @@ fn purge_rollback_preserves_project_files_and_records() {
         assert_eq!(badges, 1);
     });
 }
+
+/// 项目转移保留内容及历史，按新空间重新判定成员、令牌和分享权限。
+#[test]
+fn transfer_project_access_and_rollback() {
+    let (s, c, a, p) = owner();
+    let b = id(&c.post("workspaces", json!({"name":"目标"})));
+    let keep = c.project(&a);
+    let url = format!("projects/{p}/transfer");
+    let body =
+        json!({"source_workspace_id":a,"target_workspace_id":b,"confirm_name":"测试空间/测试项目"});
+    for (user, space) in [("source", &a), ("target", &b)] {
+        c.user(user);
+        c.assign(space, user, "viewer");
+    }
+    let source = s.login("source");
+    let target = s.login("target");
+    let folder = c.post(format!("projects/{p}/folders"), json!({"name":"转移目录"}));
+    let file = c.file(&p, "transfer.txt");
+    let memo = c.post(
+        format!("projects/{p}/memos"),
+        json!({"title":"转移备忘","content":"备忘内容"}),
+    );
+    let trash = c.doc(&p, json!({"title":"已删除"}));
+    c.delete(path(&trash));
+    let member_token = source.post("tokens", json!({"name":"成员助手","project_ids":[p]}));
+    let d = c.doc(&p, json!({"title":"原始文章","content":"原文"}));
+    let doc = path(&d);
+    source.get(&doc);
+    target.error("GET", &doc, V::Null, 403);
+    for w in [&a, &b] {
+        c.put(format!("workspaces/{w}/sharing"), json!({"enabled":true}));
+    }
+    let share = c.post(
+        format!("{doc}/shares"),
+        json!({"revision_id":revision(&d),"hours":1}),
+    );
+    let public = json!({"token":share["token"]});
+    c.patch(
+        &doc,
+        json!({"title":"最新文章","base_revision_id":revision(&d)}),
+    );
+    let grant = |projects: V, spaces: V| {
+        c.post(
+            "tokens",
+            json!({"name":"助手","project_ids":projects,"access_workspace_ids":spaces}),
+        )
+    };
+    let explicit = grant(json!([p, keep]), json!([]));
+    let mixed = grant(json!([p]), json!([b]));
+    let old = c.bearer(&grant(json!([]), json!([a])));
+    let new = c.bearer(&grant(json!([]), json!([b])));
+    old.get(&doc);
+    new.error("GET", &doc, V::Null, 404);
+    c.bearer(&explicit).error("POST", &url, body.clone(), 403);
+    database(&s.root(), async |db| {
+        sqlx::query("CREATE TRIGGER stop_transfer BEFORE INSERT ON audit_logs WHEN NEW.action='project_transferred' BEGIN SELECT RAISE(ABORT,'rollback'); END").execute(db).await.unwrap();
+    });
+    c.error("POST", &url, body.clone(), 500);
+    source.get(&doc);
+    s.client().post("public/read", public.clone());
+    c.bearer(&explicit).get(&doc);
+    database(&s.root(), async |db| {
+        sqlx::query("DROP TRIGGER stop_transfer")
+            .execute(db)
+            .await
+            .unwrap();
+    });
+    let result = c.post(&url, body.clone());
+    assert_eq!(result["revoked_shares"], 1);
+    assert_eq!(result["updated_tokens"], 3);
+    let member_grants = source.get("tokens");
+    assert_eq!(
+        find(&member_grants["tokens"], "id", &id(&member_token))["project_ids"],
+        json!([])
+    );
+    find(
+        &target.get(format!("projects/{p}/folders")),
+        "id",
+        &id(&folder),
+    );
+    find(
+        &c.get(format!("projects/{p}/documents?trash=true")),
+        "id",
+        &id(&trash),
+    );
+    assert_eq!(
+        find(&target.get(format!("projects/{p}/memos")), "id", &id(&memo))["content"],
+        "备忘内容"
+    );
+    let download = format!("attachments/{}/content", id(&file));
+    source.error("GET", &download, V::Null, 403);
+    assert_eq!(
+        target.send("GET", &download, V::Null).bytes().unwrap(),
+        "content"
+    );
+    assert_eq!(source.get("search?q=最新文章"), json!([]));
+    assert_eq!(target.get("search?q=最新文章")[0]["id"], d["id"]);
+    assert_eq!(result["target_workspace_id"], b);
+    assert_eq!(
+        c.get("system/audit?action=project_transferred")[0]["context"],
+        result
+    );
+    c.error("POST", &url, body, 409);
+    source.error("GET", &doc, V::Null, 403);
+    assert_eq!(target.get(&doc)["title"], "最新文章");
+    assert_eq!(
+        target.get(format!("{doc}/revisions/{}", revision(&d)))["content"],
+        "原文"
+    );
+    s.client().error("POST", "public/read", public, 404);
+    old.error("GET", &doc, V::Null, 404);
+    new.get(&doc);
+    status(
+        new.request("GET", &doc)
+            .header("X-KnowTrace-Project", &p)
+            .header("X-KnowTrace-Workspace", &a)
+            .send()
+            .unwrap(),
+        409,
+    );
+    c.bearer(&mixed).get(&doc);
+    c.bearer(&explicit).error("GET", &doc, V::Null, 404);
+    c.bearer(&explicit)
+        .get(format!("projects/{keep}/documents"));
+    let tokens = c.get("tokens");
+    for t in [&mixed, &explicit] {
+        let item = find(&tokens["tokens"], "id", &id(t));
+        assert_eq!(item["version"], 2);
+        assert!(!list(&item["project_ids"]).contains(&json!(p)));
+    }
+}
+
+/// 即使是管理员，转移时也需要两端所有者权限和准确的来源确认。
+#[test]
+fn transfer_project_constraints() {
+    let (s, c, a, p) = owner();
+    let b = c.workspace();
+    let url = format!("projects/{p}/transfer");
+    let body =
+        json!({"source_workspace_id":a,"target_workspace_id":b,"confirm_name":"测试空间/测试项目"});
+    let mut invalid = body.clone();
+    invalid["target_workspace_id"] = json!(a);
+    c.error("POST", &url, invalid, 422);
+    for (field, value) in [("confirm_name", "测试项目"), ("source_workspace_id", "old")] {
+        let mut invalid = body.clone();
+        invalid[field] = json!(value);
+        c.error("POST", &url, invalid, 409);
+    }
+    c.user("member");
+    let member = s.login("member");
+    for (left, right) in [("owner", "editor"), ("editor", "owner")] {
+        c.assign(&a, "member", left);
+        c.assign(&b, "member", right);
+        member.error("POST", &url, body.clone(), 403);
+    }
+    let outside = member.workspace();
+    let mut blocked = body.clone();
+    blocked["target_workspace_id"] = json!(outside);
+    c.error("POST", &url, blocked, 403);
+    c.delete(format!("projects/{p}"));
+    c.error("POST", &url, body, 404);
+}

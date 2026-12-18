@@ -274,10 +274,10 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
     match table {
         "audit_logs" if !row["context"].is_null() => {
             api::validate(
-                if row["action"] == "token_updated" {
-                    "TokenAuditContext"
-                } else {
-                    "ShareAuditContext"
+                match row.s("action") {
+                    "project_transferred" => "ProjectTransferDetails",
+                    "token_updated" => "TokenAuditContext",
+                    _ => "ShareAuditContext",
                 },
                 &row["context"],
             )?;

@@ -69,20 +69,24 @@ def multipart(path):
 
 
 class Client:
-    def __init__(self, url, key):
+    def __init__(self, url: str, key: str | None) -> None:
         if not key:
             raise Failure("请先登录或设置 KNOWTRACE_TOKEN")
         self.url = url
         self.headers = {"Authorization": "Bearer " + key, "X-KnowTrace": "1"}
 
-    def call(self, path, method="GET", data=None, **params):
+    def call(self, path: str, method: str = "GET", data=None, **params):
+        """发送 API 请求，不向重定向地址转发凭证。"""
         u = urlsplit(self.url)
+        host = u.hostname
+        if not host:
+            raise Failure("服务地址缺少主机名，请重新登录")
         conn_type = (
             http.client.HTTPSConnection
             if u.scheme == "https"
             else http.client.HTTPConnection
         )
-        conn = conn_type(u.hostname, u.port, timeout=30)
+        conn = conn_type(host, u.port, timeout=30)
         headers = self.headers.copy()
         payload = None
         if isinstance(data, Path):
@@ -224,7 +228,9 @@ def binding_summary(projects):
     if path.is_file():
         try:
             project = bound_project(path, projects)
-        except (Failure, KeyError, ValueError, TypeError, OSError):
+        except Failure as exc:
+            return [str(exc)]
+        except (KeyError, ValueError, TypeError, OSError):
             return ["当前绑定不可用，请核对授权或运行 project use 重新选择项目。"]
         return [f"仓库绑定    {project_label(project)}"]
     if not projects:
@@ -236,13 +242,13 @@ def binding_summary(projects):
     ]
 
 
-def account_output(info, url, login):
+def account_output(info, url: str, login: bool) -> str:
+    """格式化账号信息，未识别的权限保留服务端返回的原名。"""
+    scopes: list[str] = info["scopes"]
     lines = ["登录成功" if login else "当前登录信息", "", *account_summary(info, url)]
     projects = info["projects"]
     lines.extend(["", *project_list(projects)])
-    lines.extend(
-        ["", "令牌权限", "  " + "、".join(SCOPES.get(k, k) for k in info["scopes"])]
-    )
+    lines.extend(["", "令牌权限", "  " + "、".join(SCOPES.get(k, k) for k in scopes)])
     if login:
         lines.extend(
             [
@@ -332,39 +338,8 @@ def article(api, row):
     }
 
 
-def document(api, a, base):
-    op = a.action
-    if op == "list":
-        return api.call(base + "documents")
-    if op != "create":
-        path = "documents/" + a.id
-        if op == "history":
-            return api.call(path + "/revisions")
-        if op == "revision":
-            return api.call(path + "/revisions/" + a.revision)
-        if op == "backlinks":
-            return api.call(path + "/backlinks")
-        row = api.call(path)
-        if op == "get":
-            return article(api, row)
-        if op == "link":
-            title = row["title"]
-            link = "/#/doc/" + a.id
-            if a.revision:
-                revision = api.call(path + "/revisions/" + a.revision)
-                title = f"{revision['title']} · R{revision['revision_number']}"
-                link += "?revision=" + a.revision
-            return {"markdown": markdown(title, link), "url": api.url + link}
-        if op == "delete":
-            api.call(path, "DELETE", base_revision_id=a.base)
-            return {
-                "id": a.id,
-                "title": row["title"],
-                "revision_number": row["revision_number"],
-                "base_revision_id": a.base,
-                "backlinks": row["backlinks"],
-                "trashed": True,
-            }
+def document_fields(a: argparse.Namespace) -> dict[str, object]:
+    """只收集显式提供的文章字段，避免更新时覆盖未指定的内容。"""
     data = {}
     for name in (
         "title",
@@ -381,8 +356,46 @@ def document(api, a, base):
         data["folder_id"] = parent(a.folder)
     if a.file:
         data["content"] = body(a.file)
+    return data
+
+
+def document(api: Client, a: argparse.Namespace, base: str):
+    """创建文章时直接提交，操作已有文章时使用文章 ID 定位资源。"""
+    op = a.action
+    if op == "list":
+        return api.call(base + "documents")
     if op == "create":
-        return article(api, api.call(base + "documents", "POST", data))
+        return article(api, api.call(base + "documents", "POST", document_fields(a)))
+
+    path = "documents/" + a.id
+    if op == "history":
+        return api.call(path + "/revisions")
+    if op == "revision":
+        return api.call(path + "/revisions/" + a.revision)
+    if op == "backlinks":
+        return api.call(path + "/backlinks")
+    row = api.call(path)
+    if op == "get":
+        return article(api, row)
+    if op == "link":
+        title = row["title"]
+        link = "/#/doc/" + a.id
+        if a.revision:
+            revision = api.call(path + "/revisions/" + a.revision)
+            title = f"{revision['title']} · R{revision['revision_number']}"
+            link += "?revision=" + a.revision
+        return {"markdown": markdown(title, link), "url": api.url + link}
+    if op == "delete":
+        api.call(path, "DELETE", base_revision_id=a.base)
+        return {
+            "id": a.id,
+            "title": row["title"],
+            "revision_number": row["revision_number"],
+            "base_revision_id": a.base,
+            "backlinks": row["backlinks"],
+            "trashed": True,
+        }
+    data = document_fields(a)
     data.setdefault("title", row["title"])
     data["base_revision_id"] = a.base
     return article(api, api.call(path, "PATCH", data))
@@ -470,11 +483,15 @@ def attachment(api, a, base):
 def bound_project(path, projects):
     target = tomllib.loads(path.read_text(encoding="utf8"))["project"]
     for project in projects:
-        if (
-            project["workspace_id"] == target["workspace_id"]
-            and project["id"] == target["project_id"]
-        ):
-            return project
+        if project["id"] != target["project_id"]:
+            continue
+        if project["workspace_id"] != target["workspace_id"]:
+            raise Failure(
+                f"项目所属空间已变更，当前项目为「{project_label(project)}」。"
+                f"请确认后运行 project use --project {ident(project['id'])} 重新绑定。",
+                "PROJECT_MOVED",
+            )
+        return project
     raise Failure("当前绑定不可用，请核对项目授权或使用 project use 重新绑定")
 
 
@@ -541,6 +558,7 @@ def run(a):
         }
     pid = ident(p["id"])
     api.headers["X-KnowTrace-Project"] = pid
+    api.headers["X-KnowTrace-Workspace"] = ident(p["workspace_id"])
     base = "projects/" + pid + "/"
     if a.command == "search":
         return api.call(
