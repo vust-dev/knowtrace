@@ -500,12 +500,12 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 ""
             };
             let sql = format!(
-                "SELECT {SUMMARY}{creator}, a.summary AS last_action,
+                "SELECT {SUMMARY}{creator}, a.summary AS last_action, a.created_by AS last_actor_id, actor.avatar AS last_actor_avatar,
                 actor.username || CASE WHEN actor.deleted_at IS NULL THEN '' ELSE '（已删除）' END AS last_actor
                 {DOCUMENT_SOURCE}
                 LEFT JOIN document_activity a ON a.id=(SELECT id FROM document_activity
                     WHERE document_id=d.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
-                LEFT JOIN users actor ON actor.id=a.created_by
+                LEFT JOIN users_with_avatar actor ON actor.id=a.created_by
                 WHERE d.project_id=? AND (d.deleted_at IS NOT NULL)=? ORDER BY d.updated_at DESC"
             );
             Ok(V::Array(rows!(c, &sql, id, trash)))
@@ -634,9 +634,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             c.doc(id, "viewer").await?;
             Ok(V::Array(rows!(
                 c,
-                "SELECT a.id,a.created_at,a.source,a.changes,
+                "SELECT a.id,a.created_at,a.source,a.changes,a.created_by,u.avatar,
                 u.username || CASE WHEN u.deleted_at IS NULL THEN '' ELSE '（已删除）' END AS actor
-                FROM document_activity a JOIN users u ON u.id=a.created_by
+                FROM document_activity a JOIN users_with_avatar u ON u.id=a.created_by
                 WHERE a.document_id=? ORDER BY a.created_at DESC,a.rowid DESC",
                 id
             )))

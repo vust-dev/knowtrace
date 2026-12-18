@@ -201,3 +201,69 @@
 .ant-notification-list-content:has(.badge-notice) * {
   pointer-events: none !important;
 }
+
+.profile-card {
+  width: min(282px, calc(100vw - 56px));
+  padding: 4px;
+  color: #213938;
+}
+.profile-identity {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.profile-identity strong {
+  font-size: 17px;
+}
+.profile-identity small {
+  display: block;
+  color: #687c79;
+}
+.profile-medals {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  gap: 4px;
+}
+.profile-medals > span {
+  display: flex;
+  width: 31px;
+  height: 35px;
+}
+.profile-medals .medal {
+  flex: none;
+  transform: scale(0.64);
+  transform-origin: top left;
+  pointer-events: none;
+}
+.profile-card dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 12px 0;
+  margin: 14px 0 10px;
+  background: #f3f9f7;
+  border-radius: 8px;
+  text-align: center;
+}
+.profile-card dl div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.profile-card dl div + div {
+  border-left: 1px solid #dbeae5;
+}
+.profile-card dt {
+  font-size: 12px;
+  color: #526b66;
+}
+.profile-card dd {
+  font-weight: 650;
+  margin: 0;
+  font-size: 18px;
+}
+.profile-card > a {
+  display: block;
+  text-align: right;
+  color: #087963;
+}

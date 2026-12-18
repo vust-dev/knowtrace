@@ -178,7 +178,8 @@ async fn badges(c: &mut Ctx, user: &str, own: bool) -> Result<V> {
     )))
 }
 
-async fn profile(c: &mut Ctx, id: &str, config: &V) -> Result<V> {
+/// 主页与摘要共享用户可见性检查，摘要只计算卡片展示的指标。
+async fn profile(c: &mut Ctx, id: &str, config: &V, summary: bool) -> Result<V> {
     let viewer = c.me.s("id").to_owned();
     let own = id == viewer;
     check(
@@ -199,22 +200,26 @@ async fn profile(c: &mut Ctx, id: &str, config: &V) -> Result<V> {
         "SELECT id,username,avatar,created_at FROM users_with_avatar WHERE id=? AND deleted_at IS NULL",
         id
     );
+    if config["badges_enabled"] == true {
+        user["badges"] = badges(c, id, own && !summary).await?;
+    }
+    if summary {
+        user["stats"] = one!(c, include_str!("profile_summary.sql"), id, &viewer);
+        return Ok(user);
+    }
     let mut data = stats(c, id, &viewer).await?;
     data["today"] = json!((Utc::now() + TimeDelta::hours(8)).date_naive().to_string());
-    if config["badges_enabled"] == true {
-        user["badges"] = badges(c, id, own).await?;
-        if own {
-            let mut progress = json!({});
-            for (key, metric, goal) in BADGES {
-                let current = if metric == "years" {
-                    i64::from(user.list("badges").iter().any(|b| b["badge"] == key))
-                } else {
-                    data[metric].as_i64().unwrap_or_default()
-                };
-                progress[key] = json!({"current":current,"goal":goal});
-            }
-            user["progress"] = progress;
+    if config["badges_enabled"] == true && own {
+        let mut progress = json!({});
+        for (key, metric, goal) in BADGES {
+            let current = if metric == "years" {
+                i64::from(user.list("badges").iter().any(|b| b["badge"] == key))
+            } else {
+                data[metric].as_i64().unwrap_or_default()
+            };
+            progress[key] = json!({"current":current,"goal":goal});
         }
+        user["progress"] = progress;
     }
     // Keep feedback activity and badge progress private.
     for key in ["reviewed", "helpful", "referenced", "cited_by_others"] {
@@ -280,7 +285,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     let config = system::limits(c).await?;
     let user = c.me.s("id").to_owned();
     match i.op {
-        Op::ContributionProfile => return profile(c, &i.id, &config).await,
+        Op::ContributionProfile | Op::ProfileSummary => {
+            return profile(c, &i.id, &config, i.op == Op::ProfileSummary).await;
+        }
         Op::ReadFeedback | Op::Vote => {
             check(config["feedback_enabled"] == true, 404, "文章反馈未开启")?;
             return feedback(c, i).await;

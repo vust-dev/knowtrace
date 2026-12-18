@@ -5,9 +5,11 @@ fn profiles_require_shared_access_and_count_both_ends_of_citations() {
     let (s, c, w, p) = owner();
     let author = id(&c.get("auth/me"));
     let profile = format!("profiles/{author}");
+    let summary = format!("{profile}/summary");
     let reader = c.user("reader");
     let r = s.login("reader");
     r.error("GET", &profile, V::Null, 404);
+    r.error("GET", &summary, V::Null, 404);
     c.error("GET", format!("profiles/{reader}"), V::Null, 404);
     c.assign(&w, "reader", "viewer");
     let token = c.post(
@@ -17,6 +19,7 @@ fn profiles_require_shared_access_and_count_both_ends_of_citations() {
     let ai = c.bearer(&token);
     let d = ai.doc(&p, json!({"title":"共同文章","content":"初稿"}));
     ai.error("GET", &profile, V::Null, 403);
+    ai.error("GET", &summary, V::Null, 403);
     c.patch(
         path(&d),
         json!({"title":"共同文章","content":"新版","base_revision_id":revision(&d)}),
@@ -34,6 +37,15 @@ fn profiles_require_shared_access_and_count_both_ends_of_citations() {
     assert_eq!(own["progress"]["hub"]["current"], 0);
     assert!(own["stats"].get("cited_by_others").is_none());
     let visible = r.get(&profile);
+    for (client, full) in [(&c, &own), (&r, &visible)] {
+        let card = client.get(&summary);
+        assert_eq!(
+            card["stats"],
+            json!({"created":full["stats"]["created"],"revisions":full["stats"]["revisions"],"cited":full["stats"]["cited"]})
+        );
+        assert!(card.get("progress").is_none());
+        assert!(card["badges"].is_array());
+    }
     assert_eq!(visible["stats"]["created"], 2);
     assert_eq!(visible["stats"]["revisions"], 3);
     assert_eq!(visible["stats"]["cited"], 1);
@@ -49,7 +61,9 @@ fn profiles_require_shared_access_and_count_both_ends_of_citations() {
     );
     c.delete(path(&source));
     assert_eq!(r.get(&profile)["stats"]["cited"], 0);
+    assert_eq!(r.get(&summary)["stats"]["cited"], 0);
     c.assign(&w, "reader", "remove");
+    r.error("GET", &summary, V::Null, 404);
     r.error("GET", &profile, V::Null, 404);
 }
 
@@ -85,6 +99,7 @@ fn one_vote_per_reader_and_feature_switches() {
         config[key] = json!(false);
     }
     c.put("system/settings", config.clone());
+    c.error("GET", format!("{profile}/summary"), V::Null, 404);
     for endpoint in [profile.as_str(), "auth/me/badges", &url] {
         c.error("GET", endpoint, V::Null, 404);
     }
@@ -92,6 +107,7 @@ fn one_vote_per_reader_and_feature_switches() {
     config["profiles_enabled"] = json!(true);
     c.put("system/settings", config);
     assert!(c.get(&profile).get("badges").is_none());
+    assert!(c.get(format!("{profile}/summary")).get("badges").is_none());
     c.put("system/settings", old);
     assert_eq!(r.get(&url)["mine"], "improve");
     assert_eq!(

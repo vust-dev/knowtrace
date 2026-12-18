@@ -3,11 +3,13 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Button, notification } from "antd";
+import { dateOnly } from "./datetime";
+import { Button, notification, Popover, Tooltip } from "antd";
 import {
   BankOutlined,
   BookOutlined,
@@ -91,6 +93,164 @@ export type Badge = {
   featured: number | null;
   seen?: number;
 };
+/** 主页和悬浮卡片使用同一套勋章图形。 */
+export function Medal({ kind }: { kind: Key }) {
+  const [name, , Icon, color] = medals[kind];
+  return (
+    <span className="medal" style={{ color }} title={name} aria-hidden="true">
+      <svg viewBox="0 0 56 62" fill="currentColor">
+        <path
+          d="M14 34 7 61l11-5 7 6 4-23M42 34l7 27-11-5-7 6-4-23"
+          opacity=".74"
+        />
+        <path d="m28 1 8 3 8 2 5 8 4 10-3 10-6 9-9 4-7 2-10-3-8-5-5-9-2-9 4-10 7-7 7-2Z" />
+        <circle
+          cx="28"
+          cy="25"
+          r="19"
+          stroke="white"
+          strokeWidth="1.5"
+          opacity=".75"
+        />
+      </svg>
+      <Icon />
+    </span>
+  );
+}
+
+type ProfileSummary = {
+  username: string;
+  avatar?: string | null;
+  created_at: string;
+  badges?: Badge[];
+  stats: { created: number; revisions: number; cited: number };
+};
+
+/** 只展示可见贡献，详细记录留在个人主页。 */
+function ProfileCard({ profile, id }: { profile: ProfileSummary; id: string }) {
+  const flags = useContext(FeaturesContext);
+  const { stats, badges } = profile;
+  return (
+    <section
+      data-ui="profile-card"
+      className="profile-card"
+      aria-label={profile.username + " 的用户信息"}
+    >
+      <div className="profile-identity">
+        <UserAvatar name={profile.username} avatar={profile.avatar} size={48} />
+        <div>
+          <strong>{profile.username}</strong>
+          <small>{dateOnly(profile.created_at)} 加入</small>
+        </div>
+      </div>
+      {flags?.badges_enabled && !!badges?.length && (
+        <div className="profile-medals">
+          {badges.map(({ badge }) => {
+            const [name, rule] = medals[badge];
+            return (
+              <Tooltip
+                key={badge}
+                title={name + " · " + rule}
+                trigger={["hover", "focus"]}
+              >
+                <span tabIndex={0} aria-label={name + " · " + rule}>
+                  <Medal kind={badge} />
+                </span>
+              </Tooltip>
+            );
+          })}
+        </div>
+      )}
+      <dl data-slot="metrics">
+        {(
+          [
+            ["创建文章", stats.created],
+            ["提交修订", stats.revisions],
+            ["被引用", stats.cited],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Link to={"/user/" + id}>
+        查看个人主页 <span aria-hidden="true">→</span>
+      </Link>
+    </section>
+  );
+}
+
+/** 延迟请求并为鼠标跨过浮层间隙留出时间。触屏沿用直接导航。 */
+function ProfileLink({ id, children }: { id: string; children: ReactNode }) {
+  const [active, setActive] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const viewer = query.getQueryData<{ id: string }>(["me"])?.id;
+  const path = "profiles/" + id + "/summary";
+  const { data, isError, isFetching } = useQuery({
+    queryKey: [path, viewer],
+    queryFn: ({ signal }) =>
+      request<ProfileSummary>(path, "GET", undefined, signal),
+    enabled: active,
+    staleTime: 30_000,
+    gcTime: 60_000,
+  });
+  function schedule(open: boolean, delay: number) {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setActive(open), delay);
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!active) return;
+    function close(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        window.clearTimeout(timer.current);
+        setActive(false);
+      }
+    }
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [active]);
+  const visible = active && !!data && !isError && !isFetching;
+  return (
+    <Popover
+      trigger={[]}
+      placement="bottomLeft"
+      open={visible}
+      destroyOnHidden
+      content={
+        visible && (
+          <div
+            onPointerEnter={() => window.clearTimeout(timer.current)}
+            onPointerLeave={() => schedule(false, 200)}
+            onFocus={() => window.clearTimeout(timer.current)}
+            onBlur={() => schedule(false, 200)}
+          >
+            <ProfileCard id={id} profile={data} />
+          </div>
+        )
+      }
+    >
+      <Link
+        className="author-link"
+        to={"/user/" + id}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") schedule(true, 400);
+        }}
+        onPointerLeave={() => schedule(false, 200)}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) schedule(true, 0);
+        }}
+        onBlur={() => schedule(false, 200)}
+      >
+        {children}
+      </Link>
+    </Popover>
+  );
+}
+
+/** 仅为开启主页且未删除的用户提供预览和导航。 */
 export function Author({
   id,
   name,
@@ -109,9 +269,9 @@ export function Author({
     </>
   );
   return features?.profiles_enabled && id && !name.endsWith("（已删除）") ? (
-    <Link className="author-link" to={"/user/" + id}>
+    <ProfileLink key={id} id={id}>
       {label}
-    </Link>
+    </ProfileLink>
   ) : (
     label
   );

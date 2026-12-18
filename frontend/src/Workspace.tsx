@@ -447,7 +447,14 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                           <span data-ui="last-activity">
                             {d.last_action ? (
                               <>
-                                {d.last_action} · {d.last_actor}
+                                {d.last_action} ·{" "}
+                                {d.last_actor && (
+                                  <Author
+                                    id={d.last_actor_id ?? undefined}
+                                    name={d.last_actor}
+                                    avatar={d.last_actor_avatar}
+                                  />
+                                )}
                               </>
                             ) : (
                               "暂无操作记录"

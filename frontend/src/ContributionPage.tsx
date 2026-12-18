@@ -6,7 +6,13 @@ import { ArrowLeftOutlined } from "@ant-design/icons";
 import { act, date, request, type User } from "./api";
 import { dateOnly } from "./datetime";
 import { UserAvatar } from "./UserAvatar";
-import { FeaturesContext, medals, type Key, type Badge } from "./Contributions";
+import {
+  FeaturesContext,
+  Medal,
+  medals,
+  type Key,
+  type Badge,
+} from "./Contributions";
 
 type Profile = User & {
   created_at: string;
@@ -28,30 +34,6 @@ type Profile = User & {
     }[];
   };
 };
-function Medal({ kind }: { kind: Key }) {
-  const [name, , Icon, color] = medals[kind];
-  return (
-    <span className="medal" style={{ color }} title={name} aria-hidden="true">
-      <svg viewBox="0 0 56 62" fill="currentColor">
-        <path
-          d="M14 34 7 61l11-5 7 6 4-23M42 34l7 27-11-5-7 6-4-23"
-          opacity=".74"
-        />
-        <path d="m28 1 8 3 8 2 5 8 4 10-3 10-6 9-9 4-7 2-10-3-8-5-5-9-2-9 4-10 7-7 7-2Z" />
-        <circle
-          cx="28"
-          cy="25"
-          r="19"
-          stroke="white"
-          strokeWidth="1.5"
-          opacity=".75"
-        />
-      </svg>
-      <Icon />
-    </span>
-  );
-}
-
 function BadgeShelf({ profile }: { profile: Profile }) {
   const badges = profile.badges ?? [];
   const selected = badges.filter((b) => b.featured).map((b) => b.badge);

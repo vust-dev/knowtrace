@@ -465,6 +465,7 @@ async fn run(
     let result = match op {
         Op::Health => unreachable!("handled without a transaction"),
         Op::ContributionProfile
+        | Op::ProfileSummary
         | Op::MyBadges
         | Op::FeatureBadges
         | Op::SeeBadges
@@ -591,6 +592,7 @@ pub enum Op {
     SetAppearance,
     ChangePassword,
     ContributionProfile,
+    ProfileSummary,
     MyBadges,
     FeatureBadges,
     SeeBadges,
@@ -686,6 +688,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/auth/setup") => Op::Setup,
         ("post", "/api/v1/auth/login") => Op::Login,
         ("post", "/api/v1/auth/logout") => Op::Logout,
+        ("get", "/api/v1/profiles/{id}/summary") => Op::ProfileSummary,
         ("get", "/api/v1/profiles/{id}") => Op::ContributionProfile,
         ("get", "/api/v1/auth/me/badges") => Op::MyBadges,
         ("put", "/api/v1/auth/me/badges") => Op::FeatureBadges,

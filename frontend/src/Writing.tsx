@@ -496,6 +496,8 @@ type Activity = {
   id: string;
   created_at: string;
   actor: string;
+  created_by: string;
+  avatar?: string | null;
   source: "web" | "token";
   changes: string[];
 };
@@ -519,7 +521,13 @@ function ActivityLog({ id }: { id: string }) {
           key: row.id,
           content: (
             <div data-slot="activity">
-              <strong>{row.actor}</strong>{" "}
+              <strong>
+                <Author
+                  name={row.actor}
+                  id={row.created_by}
+                  avatar={row.avatar}
+                />
+              </strong>{" "}
               <small>
                 {date(row.created_at)} ·{" "}
                 {row.source === "web" ? "网页" : "访问令牌（含 Skill）"}

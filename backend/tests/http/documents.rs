@@ -288,3 +288,22 @@ fn document_activity() {
     assert_eq!(c.get(&log)[0]["changes"][0], "移除知识关联《权限设计》");
     assert_eq!(list(&c.get(format!("{url}/revisions"))).len(), 1);
 }
+
+/// 元数据由另一位成员修改时，文章作者和操作人的主页应分别指向各自账号。
+#[test]
+fn activity_actor_differs_from_revision_author() {
+    let (server, c, w, p) = owner();
+    let doc = c.doc(&p, json!({"title":"操作人"}));
+    let editor = c.user("editor");
+    c.assign(&w, "editor", "editor");
+    let url = path(&doc);
+    server.login("editor").patch(
+        &url,
+        json!({"title":"操作人","tags":["检查"],"base_revision_id":revision(&doc)}),
+    );
+    let row = &c.get(format!("projects/{p}/documents"))[0];
+    assert_eq!(row["created_by"], doc["created_by"]);
+    assert_ne!(row["created_by"], editor);
+    assert_eq!(row["last_actor_id"], editor);
+    assert_eq!(c.get(format!("{url}/activity"))[0]["created_by"], editor);
+}

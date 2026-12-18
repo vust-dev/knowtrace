@@ -108,14 +108,19 @@ test("最近更新和操作记录解释关联变更，版本保持 R1", async ({
   expect(result.ok()).toBeTruthy();
   await page.goto("/#/recent");
   const row = page.locator(".entryRow").filter({ hasText: title });
-  await expect(row.locator('[data-ui="last-activity"]')).toContainText(
-    "新增外部资源关联 · admin",
-  );
+  const last = row.locator('[data-ui="last-activity"]');
+  await expect(last).toContainText("新增外部资源关联");
+  const actor = last.getByRole("link", { name: "admin" });
+  await expect(actor).toHaveAttribute("href", "#/user/" + doc.created_by);
+  await expect(actor.locator(".ant-avatar")).toBeVisible();
   await row.getByText(title).click();
   await page.getByText("历史版本", { exact: true }).click();
   await page.getByRole("tab", { name: "操作记录" }).click();
   const entries = page.locator('[data-slot="activity"]');
   await expect(entries).toHaveCount(2);
+  await expect(
+    entries.first().getByRole("link", { name: "admin" }),
+  ).toHaveAttribute("href", "#/user/" + doc.created_by);
   await expect(entries.first()).toContainText("新增外部资源关联《示例资源》");
   await page.getByRole("tab", { name: "版本历史" }).click();
   await expect(page.locator(".revision-list .entryRow")).toHaveCount(1);
