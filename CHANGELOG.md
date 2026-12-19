@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/vust-dev/knowtrace/compare/v0.1.0...v0.2.0) - 2026-12-20
+
 ### Added
 
 - **AI 接入**　在系统设置中查看 Skill 接入指南、项目记忆和跨端协作示例，并在「AI 接入 → 访问令牌」管理授权。
