@@ -820,7 +820,7 @@ mod tests {
 
     /// 先按 v0.1.0 建库并写入令牌，再通过正常启动流程验证升级不会扩权。
     #[tokio::test]
-    async fn migration_preserves_token_grants() -> Result<()> {
+    async fn migration_preserves_grants_and_retires_old_links() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let cfg = Config {
             data: temp.path().into(),
@@ -845,7 +845,15 @@ mod tests {
             .await?;
         sqlx::raw_sql(r#"INSERT INTO users VALUES('alice','hash',0,1,'u','2026',NULL);
             INSERT INTO access_tokens(id,user_id,name,token_hash,workspace_ids,project_ids,scopes,created_at)
-            VALUES('t','u','工具','digest','[]','["a"]','["read"]','2026');"#).execute(&pool).await?;
+            VALUES('t','u','工具','digest','[]','["a"]','["read"]','2026');
+            INSERT INTO workspaces VALUES('空间','w','2026',1);
+            INSERT INTO projects VALUES('w','项目',NULL,'p','2026');
+            INSERT INTO documents VALUES(NULL,'r','active','[]','[]','2026',NULL,'p','d','2026');
+            INSERT INTO document_revisions VALUES('d',1,'文章','','','','',NULL,NULL,'u','r','2026');
+            INSERT INTO document_shares VALUES
+              ('r','a',NULL,0,'2999-01-01',NULL,3,'u','active','2026'),
+              ('r','b',NULL,0,'2000-01-01',NULL,2,'u','expired','1999'),
+              ('r','c',NULL,0,'2999-01-01','2026-01-01',1,'u','revoked','2025');"#).execute(&pool).await?;
         pool.close().await;
         let pool = connect(&cfg).await?;
         let row: (String, String, String, i64) = sqlx::query_as(
@@ -853,6 +861,16 @@ mod tests {
         )
         .fetch_one(&pool)
         .await?;
+        let links: Vec<(String, Option<String>, i64)> = sqlx::query_as(
+            "SELECT id,revoked_at,views FROM document_shares WHERE token_seed IS NULL ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(links.len(), 3);
+        assert!(links[0].1.is_some());
+        assert_eq!(links[0].2, 3);
+        assert!(links[1].1.is_none());
+        assert_eq!(links[2].1.as_deref(), Some("2026-01-01"));
         // 从已发布的初始结构升级时，令牌授权和文章操作记录应同时就绪。
         assert_eq!(
             sqlx::query_scalar::<_, i64>("SELECT count(*) FROM document_activity")

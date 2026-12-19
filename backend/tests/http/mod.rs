@@ -54,7 +54,11 @@ impl Server {
     }
 
     fn with_output(proxies: &str) -> (Self, BufReader<std::process::ChildStdout>) {
-        let dir = tempfile::tempdir().unwrap();
+        Self::start_in(tempfile::tempdir().unwrap(), proxies)
+    }
+
+    /// 在指定目录启动，便于验证重启后的数据和密钥。
+    fn start_in(dir: TempDir, proxies: &str) -> (Self, BufReader<std::process::ChildStdout>) {
         let process = Command::new(BIN)
             .current_dir(dir.path())
             .env_clear()

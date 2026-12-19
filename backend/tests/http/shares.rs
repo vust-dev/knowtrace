@@ -135,9 +135,14 @@ fn public_snapshot() {
     c.error("POST", link(&expired), V::Null, 409);
     status(read(&expired, ""), 404);
     let token = locked["token"].as_str().unwrap();
+    assert_eq!(token.len(), 16);
+    assert!(token.bytes().all(|b| b.is_ascii_alphanumeric()));
+    assert_ne!(locked["token"], open["token"]);
     for forged in [
         format!("{token}x"),
-        format!("{}.{}", id(&open), token.split_once('.').unwrap().1),
+        format!("{}.{}", id(&open), "0".repeat(64)),
+        format!("{}-", &token[..15]),
+        "old-link".to_owned(),
     ] {
         status(read(&json!({"token":forged}), ""), 404);
     }
@@ -149,6 +154,7 @@ fn public_snapshot() {
     let proof = result["proof"].as_str().unwrap();
     status(file(&locked, "bad", &image), 403);
     success(file(&locked, proof, &image));
+    let original_proof = proof.to_owned();
     status(file(&locked, proof, &a), 404);
     let result = decode(read(&open, ""));
     let proof = result["proof"].as_str().unwrap();
@@ -157,7 +163,7 @@ fn public_snapshot() {
         status(file(&open, proof, item), 404);
     }
     let rows = c.get(format!("workspaces/{w}/shares"));
-    for secret in ["password_hash", "token_hash", token] {
+    for secret in ["password_hash", "token_seed", "token_hash", token] {
         assert!(!rows.to_string().contains(secret));
     }
     assert_eq!(find(&rows, "id", &id(&locked))["views"], 1);
@@ -170,7 +176,13 @@ fn public_snapshot() {
     let rotated = c.post(format!("shares/{}/rotate", id(&locked)), V::Null);
     assert_eq!(copy()["token"], rotated["token"]);
     status(read(&locked, ""), 404);
-    success(read(&rotated, "abcde"));
+    status(file(&locked, &original_proof, &image), 404);
+    status(file(&rotated, &original_proof, &image), 403);
+    assert_eq!(rotated["expires_at"], locked["expires_at"]);
+    assert_eq!(decode(read(&rotated, "")), json!({"locked":true}));
+    let reopened = decode(read(&rotated, "abcde"));
+    assert_eq!(reopened["content"], body);
+    success(file(&rotated, reopened["proof"].as_str().unwrap(), &image));
     c.delete(format!("shares/{}", id(&locked)));
     c.error("POST", link(&locked), V::Null, 409);
     status(read(&rotated, ""), 404);
@@ -192,7 +204,14 @@ fn public_snapshot() {
             "workspace":"测试空间","project":"测试项目","title":"发布说明","revision_number":1
         })
     );
-    for secret in ["abcde", "wrong", token, "password_hash", "token_hash"] {
+    for secret in [
+        "abcde",
+        "wrong",
+        token,
+        "password_hash",
+        "token_seed",
+        "token_hash",
+    ] {
         assert!(!row.to_string().contains(secret));
     }
     assert_eq!(c.get("system/audit?action=share_failed&q=发布说明"), audit);
@@ -307,39 +326,41 @@ fn share_retention() {
     });
 }
 
+/// 重启服务后，短码仍能复制和阅读，数据库只存种子与摘要。
 #[test]
-fn old_link_and_copy_share_one_lifecycle() {
-    let (s, c, w, p) = owner();
+fn short_link_survives_restart() {
+    let (mut s, c, w, p) = owner();
     toggle(&c, &w, true);
-    let d = c.doc(&p, json!({"title":"旧分享","content":"旧分享"}));
+    let d = c.doc(&p, json!({"title":"重启验证","content":"分享正文"}));
     let share = c.post(endpoint(&d), json!({"revision_id":revision(&d),"hours":2}));
+    let token = share["token"].as_str().unwrap();
     database(&s.root(), async |db| {
-        assert_eq!(
-            sqlx::query("UPDATE document_shares SET token_hash=? WHERE id=?")
-                .bind(digest("old-link"))
+        let (hash, seed): (String, String) =
+            sqlx::query_as("SELECT token_hash,token_seed FROM document_shares WHERE id=?")
                 .bind(id(&share))
-                .execute(db)
+                .fetch_one(db)
                 .await
-                .unwrap()
-                .rows_affected(),
-            1
-        );
+                .unwrap();
+        assert_eq!(hash, digest(token));
+        assert!(!seed.contains(token));
     });
-    let copied = c.post(link(&share), V::Null);
-    let keys = ["old-link", copied["token"].as_str().unwrap()];
-    for k in keys {
-        assert_eq!(
-            c.post("public/read", json!({"token":k}))["content"],
-            "旧分享"
-        );
-    }
-    assert_eq!(c.get(format!("workspaces/{w}/shares"))[0]["views"], 2);
     assert_eq!(
         fs::read(s.backup().join("share.key")).unwrap(),
         fs::read(s.root().join("share.key")).unwrap()
     );
-    c.post(format!("shares/{}/rotate", id(&share)), V::Null);
-    for k in keys {
-        c.error("POST", "public/read", json!({"token":k}), 404);
-    }
+    s.process.kill().unwrap();
+    s.process.wait().unwrap();
+    let dir = std::mem::replace(&mut s.dir, tempfile::tempdir().unwrap());
+    let (restarted, mut stdout) = Server::start_in(dir, "");
+    std::thread::spawn(move || std::io::copy(&mut stdout, &mut std::io::sink()));
+    assert_eq!(
+        restarted.login("admin").post(link(&share), V::Null)["token"],
+        token
+    );
+    assert_eq!(
+        restarted
+            .client()
+            .post("public/read", json!({"token":token}))["content"],
+        "分享正文"
+    );
 }

@@ -92,6 +92,7 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
   await dialog.getByText("创建分享链接").click();
   const url = await dialog.getByLabel("分享链接").inputValue();
   expect(url).toContain(new URL(page.url()).origin + "/#/s/");
+  expect(new URL(url).hash).toMatch(/^#\/s\/[a-zA-Z0-9]{16}$/);
   await dialog.getByRole("button", { name: /完\s*成/ }).click();
   await page.getByRole("button", { name: /分\s*享/ }).click();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

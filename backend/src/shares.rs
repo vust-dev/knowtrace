@@ -18,7 +18,8 @@ pub async fn invalidate(c: &mut Ctx) -> Result<()> {
     Ok(())
 }
 
-fn signed(cfg: &Config, s: &V, issue: bool) -> Result<String> {
+/// 复用实例的分享密钥，只有签发新码时允许初始化。
+fn share_key(cfg: &Config, issue: bool) -> Result<Vec<u8>> {
     let path = cfg.data.join("share.key");
     if !path.exists() {
         check(issue, 404, "分享链接无效")?;
@@ -32,12 +33,68 @@ fn signed(cfg: &Config, s: &V, issue: bool) -> Result<String> {
     }
     let key = std::fs::read(path)?;
     check(key.len() == 32, 500, "分享签名密钥无效")?;
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
-    let id = s.s("id");
-    mac.update(format!("{id}:{}", s.s("token_hash")).as_bytes());
-    Ok(format!("{id}.{:x}", mac.finalize().into_bytes()))
+    Ok(key)
 }
 
+const CODE_LEN: usize = 16;
+const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/// 丢弃不能均分到 62 个字符的尾部区间。材料不足时由签发方更换种子。
+fn short_code(key: &[u8], seed: &str) -> Option<String> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC 接受任意长度的密钥");
+    mac.update(b"knowtrace:share:v1:");
+    mac.update(seed.as_bytes());
+    let code: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .copied()
+        .filter(|&b| b < 248)
+        .take(CODE_LEN)
+        .map(|b| ALPHABET[usize::from(b) % ALPHABET.len()] as char)
+        .collect();
+    (code.len() == CODE_LEN).then_some(code)
+}
+
+/// 明文短码仅在签发响应中使用，数据库按摘要唯一索引查找。
+struct IssuedCode {
+    seed: String,
+    hash: String,
+    token: String,
+}
+
+/// 写事务以 BEGIN IMMEDIATE 串行签发，轮换时原码也参与冲突检查。
+async fn issue_code(
+    db: &mut sqlx::SqliteConnection,
+    key: &[u8],
+    mut next_seed: impl FnMut() -> String,
+) -> Result<IssuedCode> {
+    for _ in 0..8 {
+        let seed = next_seed();
+        let Some(token) = short_code(key, &seed) else {
+            continue;
+        };
+        let hash = digest(&token);
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM document_shares WHERE token_hash=?)")
+                .bind(&hash)
+                .fetch_one(&mut *db)
+                .await?;
+        if !exists {
+            return Ok(IssuedCode { seed, hash, token });
+        }
+    }
+    Err(error(500, "分享链接生成失败，请重试"))
+}
+
+/// 复制时核对摘要，密钥丢失或更换后不返回无法访问的链接。
+fn reproduce(key: &[u8], share: &V) -> Result<String> {
+    short_code(key, share.s("token_seed"))
+        .filter(|token| digest(token) == share.s("token_hash"))
+        .ok_or_else(|| error(409, "分享密钥已变更，请重新生成链接"))
+}
+
+/// 公开阅读和附件下载共享同一套短码和访问资格校验。
 async fn public(c: &mut Ctx, i: &Input) -> Result<V> {
     let visit = i.op == Op::ReadShare;
     let token = if visit {
@@ -45,8 +102,12 @@ async fn public(c: &mut Ctx, i: &Input) -> Result<V> {
     } else {
         i.header("x-share-token")
     };
-    let pair = token.split_once('.');
     let msg = "分享链接无效、已过期或已撤销";
+    check(
+        token.len() == CODE_LEN && token.bytes().all(|b| b.is_ascii_alphanumeric()),
+        404,
+        msg,
+    )?;
     let s = optional!(
         c,
         &format!(
@@ -54,24 +115,13 @@ async fn public(c: &mut Ctx, i: &Input) -> Result<V> {
         FROM document_shares
         WHERE revoked_at IS NULL
         AND expires_at>?
-        AND (id=? OR token_hash=?)
+        AND token_hash=? AND token_seed IS NOT NULL
         AND id IN ({VALID})"
         ),
         now(),
-        pair.map(|p| p.0),
-        pair.is_none().then(|| digest(token))
+        digest(token)
     )
     .ok_or_else(|| error(404, msg))?;
-    if pair.is_some() {
-        check(
-            signed(&c.cfg, &s, false)?
-                .as_bytes()
-                .ct_eq(token.as_bytes())
-                .into(),
-            404,
-            msg,
-        )?;
-    }
     let r = one!(
         c,
         "SELECT r.*,d.project_id FROM document_revisions r JOIN documents d ON d.id=r.document_id WHERE r.id=?",
@@ -208,13 +258,15 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             } else {
                 None
             };
+            let code = issue_code(&mut c.tx, &share_key(&c.cfg, true)?, secret).await?;
             let s = c
                 .insert(
                     "document_shares",
                     json!({
                         "revision_id": r["id"],
                         "created_by": c.me["id"],
-                        "token_hash": digest(secret()),
+                        "token_hash": code.hash,
+                        "token_seed": code.seed,
                         "password_hash": password,
                         "expires_at": stamp(Utc::now()+TimeDelta::hours(hours)),
                         "downloads": b["downloads"]==true,
@@ -228,9 +280,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 s.s("id"),
             )
             .await?;
-            Ok(
-                json!({"id": s["id"],"token": signed(&c.cfg,&s,true)?,"expires_at": s["expires_at"]}),
-            )
+            Ok(json!({"id": s["id"],"token": code.token,"expires_at": s["expires_at"]}))
         }
         Op::ListShares => {
             let owner = c.access(id, "editor").await? == "owner";
@@ -256,7 +306,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             )))
         }
         _ => {
-            let mut s = one!(
+            let s = one!(
                 c,
                 "SELECT s.*,r.title,r.revision_number,p.workspace_id
                     FROM document_shares s
@@ -294,17 +344,23 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 409,
                 "分享已失效",
             )?;
-            if i.op == Op::RotateShare {
-                s["token_hash"] = json!(digest(secret()));
+            let rotate = i.op == Op::RotateShare;
+            let key = share_key(&c.cfg, rotate)?;
+            let token = if rotate {
+                let code = issue_code(&mut c.tx, &key, secret).await?;
                 exec!(
                     c,
-                    "UPDATE document_shares SET token_hash=? WHERE id=?",
-                    s.s("token_hash"),
+                    "UPDATE document_shares SET token_hash=?,token_seed=? WHERE id=?",
+                    &code.hash,
+                    &code.seed,
                     id
                 );
                 c.audit("share_rotated", &label, id).await?;
-            }
-            Ok(json!({"token": signed(&c.cfg,&s,true)?,"expires_at": s["expires_at"]}))
+                code.token
+            } else {
+                reproduce(&key, &s)?
+            };
+            Ok(json!({"token":token,"expires_at":s["expires_at"]}))
         }
     }
 }
@@ -312,19 +368,37 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn share_signature_persists_until_rotation() -> Result<()> {
+    /// 重新读取持久化密钥可复现短码，碰撞时必须换种子。
+    #[tokio::test]
+    async fn short_codes_survive_restart_and_retry_collisions() -> Result<()> {
+        use sqlx::Connection;
         let dir = tempfile::tempdir()?;
         let cfg = Config {
             data: dir.path().into(),
             ..Config::default()
         };
-        let mut share = json!({"id": uid(),"token_hash": digest(secret())});
-        assert!(signed(&cfg, &share, false).is_err());
-        let token = signed(&cfg, &share, true)?;
-        assert_eq!(token, signed(&cfg, &share, false)?);
-        share["token_hash"] = json!(digest(secret()));
-        assert_ne!(token, signed(&cfg, &share, false)?);
+        assert!(share_key(&cfg, false).is_err());
+        let key = share_key(&cfg, true)?;
+        let mut db = sqlx::SqliteConnection::connect("sqlite::memory:").await?;
+        sqlx::query("CREATE TABLE document_shares(token_hash TEXT UNIQUE)")
+            .execute(&mut db)
+            .await?;
+        let first = issue_code(&mut db, &key, secret).await?;
+        sqlx::query("INSERT INTO document_shares VALUES(?)")
+            .bind(&first.hash)
+            .execute(&mut db)
+            .await?;
+        let row = json!({"token_seed":first.seed,"token_hash":first.hash});
+        assert_eq!(reproduce(&share_key(&cfg, false)?, &row)?, first.token);
+        assert!(reproduce(&[0; 32], &row).is_err());
+        let mut seeds = [first.seed.clone(), secret()].into_iter();
+        let next = issue_code(&mut db, &key, || seeds.next().unwrap()).await?;
+        assert_ne!(first.token, next.token);
+        assert!(
+            issue_code(&mut db, &key, || first.seed.clone())
+                .await
+                .is_err()
+        );
         Ok(())
     }
 }
