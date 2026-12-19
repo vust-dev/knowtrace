@@ -8,6 +8,7 @@
 
 ### Added
 
+- **个人批注**　阅读时可为整篇文章或选中文字记录仅自己可见的想法，在「我的批注」中跨项目查找、回看原文和标记已处理。[#13](https://github.com/vust-dev/knowtrace/issues/13)
 - **WebDAV 备份**　系统管理员可手动或定时备份到 WebDAV，按需加密备份并设置定时备份保留份数。每份备份均可独立离线恢复。[#12](https://github.com/vust-dev/knowtrace/issues/12)
 - **用户信息卡片**　将鼠标悬停在作者、操作人或空间成员的头像和姓名上，可查看加入日期、勋章及可见的贡献统计。点击可进入个人主页。[#10](https://github.com/vust-dev/knowtrace/issues/10)
 - **文章操作记录**　在历史版本页切换到「操作记录」，可查看谁在何时修改了关联、标签、目录或状态。「最近更新」同步显示操作摘要和操作人。仅调整关联不会增加修订号。[#9](https://github.com/vust-dev/knowtrace/issues/9)

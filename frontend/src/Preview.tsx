@@ -141,7 +141,7 @@ export function Preview({
               <ArticleImage src={src} alt={alt} />
             )
           ) : (
-            <span>[外部图片：{alt}]</span>
+            <span data-anchor-ignore>[外部图片：{alt}]</span>
           ),
         a: ({ href, children }) =>
           share ? (

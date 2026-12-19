@@ -18,6 +18,7 @@ use tempfile::TempDir;
 use zip::ZipArchive;
 
 mod accounts;
+mod annotations;
 mod attachments;
 mod backup;
 mod benchmark;

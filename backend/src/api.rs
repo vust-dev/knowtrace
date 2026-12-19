@@ -511,6 +511,12 @@ async fn run(
         | Op::AssignRoles
         | Op::SpaceRoles
         | Op::RevokeSpaceRole => Box::pin(admin::handle(&mut c, &i)).await,
+        Op::Annotations
+        | Op::DocumentAnnotations
+        | Op::CreateAnnotation
+        | Op::Annotation
+        | Op::EditAnnotation
+        | Op::DeleteAnnotation => Box::pin(annotations::handle(&mut c, &i)).await,
         Op::ExportInstance | Op::RestoreInstance => Box::pin(transfer::handle(&mut c, &i)).await,
         Op::Spaces
         | Op::CreateSpace
@@ -672,6 +678,12 @@ pub enum Op {
     History,
     Snapshot,
     RestoreRevision,
+    Annotations,
+    DocumentAnnotations,
+    CreateAnnotation,
+    Annotation,
+    EditAnnotation,
+    DeleteAnnotation,
     Notes,
     NewNote,
     EditNote,
@@ -777,6 +789,12 @@ fn operation(method: &str, path: &str) -> Op {
         ("get", "/api/v1/documents/{id}/revisions") => Op::History,
         ("get", "/api/v1/documents/{id}/revisions/{revision_id}") => Op::Snapshot,
         ("post", "/api/v1/documents/{id}/restore") => Op::RestoreRevision,
+        ("get", "/api/v1/annotations") => Op::Annotations,
+        ("get", "/api/v1/documents/{id}/annotations") => Op::DocumentAnnotations,
+        ("post", "/api/v1/documents/{id}/annotations") => Op::CreateAnnotation,
+        ("get", "/api/v1/annotations/{id}") => Op::Annotation,
+        ("patch", "/api/v1/annotations/{id}") => Op::EditAnnotation,
+        ("delete", "/api/v1/annotations/{id}") => Op::DeleteAnnotation,
         ("get", "/api/v1/projects/{id}/memos") => Op::Notes,
         ("post", "/api/v1/projects/{id}/memos") => Op::NewNote,
         ("patch", "/api/v1/memos/{id}") => Op::EditNote,

@@ -1,3 +1,4 @@
+import { AnnotatedReading } from "./AnnotatedReading";
 import { Author, ArticleFeedback } from "./Contributions";
 import { ReferenceTarget } from "./referenceTarget";
 import { SearchReading } from "./SearchHighlight";
@@ -38,7 +39,9 @@ export function FixedReader({
           <small>
             R{r.revision_number} · {date(r.created_at)} {r.product_version}
           </small>
-          <Preview text={r.content} />
+          <AnnotatedReading key={rid} id={id} revision={rid}>
+            <Preview text={r.content} />
+          </AnnotatedReading>
         </>
       ) : (
         <Empty description="正在读取版本或版本不可用" />
@@ -112,13 +115,19 @@ export function Reader({
           {d.effective_at && " · 生效于 " + date(d.effective_at)}
         </small>
       </div>
-      <SearchReading
-        key={d.revision_number + ":" + searchTerm}
-        term={searchTerm}
-        title={heading}
+      <AnnotatedReading
+        key={d.current_revision_id}
+        id={id}
+        revision={d.current_revision_id}
       >
-        <Preview text={d.content} />
-      </SearchReading>
+        <SearchReading
+          key={d.revision_number + ":" + searchTerm}
+          term={searchTerm}
+          title={heading}
+        >
+          <Preview text={d.content} />
+        </SearchReading>
+      </AnnotatedReading>
       {d.links.map((l, i) => (
         <p key={i}>
           {linkLabel(l.type)} ·{" "}

@@ -3,6 +3,11 @@ use std::io::Write;
 #[test]
 fn backup() {
     let (s, c, _, p) = owner();
+    let doc = c.doc(&p, json!({"title":"备份文章","content":"原文"}));
+    c.post(
+        format!("{}/annotations", path(&doc)),
+        json!({"revision_id":revision(&doc),"content":"恢复想法"}),
+    );
     let key = id(&c.file(&p, "报告.md"));
     let archive = s.backup();
     let dst = s.dir.path().join("restored");
@@ -13,6 +18,7 @@ fn backup() {
     );
     database(&dst, async |db| {
         for sql in [
+            "SELECT count(*)=1 FROM annotations WHERE content='恢复想法'",
             "SELECT count(*)=0 FROM sessions",
             "SELECT count(*)>0 FROM users",
             "SELECT count(*)=1 FROM audit_logs WHERE action='restore'",
@@ -63,6 +69,11 @@ fn portable_instance() {
     c.put(
         format!("{}/draft", path(&d)),
         json!({"title":"个人草稿","content":"未完成"}),
+    );
+    let notes = format!("{}/annotations", path(&d));
+    s.login("migration-user").post(
+        &notes,
+        json!({"revision_id":revision(&d),"content":"仅本人可见"}),
     );
     let feedback = format!("{}/feedback", path(&d));
     s.login("migration-user").put(
@@ -148,6 +159,8 @@ fn portable_instance() {
     );
     assert_eq!(user.get("search?q=迁移标签")[0]["id"], d["id"]);
     let admin = dst.login("admin");
+    assert_eq!(user.get(&notes)[0]["content"], "仅本人可见");
+    assert_eq!(admin.get(&notes), json!([]));
     assert_eq!(admin.get("system/audit?action=share_failed"), audit);
     assert_eq!(admin.get("system/cleanup")["policy"], cleanup);
     assert_eq!(admin.get("auth/me")["avatar"], "panda");

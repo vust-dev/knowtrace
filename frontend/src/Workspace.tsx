@@ -1,3 +1,4 @@
+import { AnnotationInbox, PendingCount } from "./Annotations";
 import { FestivalButton } from "./festivals/Controls";
 import { Decoration } from "./festivals/Festivals";
 import { UserAvatar } from "./UserAvatar";
@@ -36,6 +37,7 @@ import {
   TagsOutlined,
   DeleteOutlined,
   InboxOutlined,
+  FormOutlined,
   PaperClipOutlined,
   SearchOutlined,
   MenuOutlined,
@@ -77,6 +79,7 @@ const History = lazy(() =>
 const tabs = [
   { id: "library", name: "知识库", icon: <BookOutlined /> },
   { id: "memos", name: "工作备忘", icon: <InboxOutlined /> },
+  { id: "annotations", name: "我的批注", icon: <FormOutlined /> },
   { id: "recent", name: "最近更新", icon: <HistoryOutlined /> },
   { id: "tags", name: "标签", icon: <TagsOutlined /> },
   { id: "files", name: "附件", icon: <PaperClipOutlined /> },
@@ -295,6 +298,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                 >
                   {t.icon}
                   {t.name}
+                  {t.id === "annotations" && <PendingCount />}
                 </button>
               ))}
           </nav>
@@ -318,6 +322,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             </Empty>
           ) : pending ? (
             <Spin />
+          ) : view === "annotations" ? (
+            <AnnotationInbox />
           ) : !space || !project ? (
             <Empty
               description={

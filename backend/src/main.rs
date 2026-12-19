@@ -23,6 +23,7 @@ use std::{
 mod db;
 mod access_log;
 mod admin;
+mod annotations;
 mod api;
 use api::Op;
 mod auth;

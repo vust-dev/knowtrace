@@ -96,7 +96,7 @@ export function useResultHighlights(term: string, hits: readonly unknown[]) {
   return ref;
 }
 
-function center(range: Range) {
+export function center(range: Range) {
   const parent = range.startContainer.parentElement!;
   const viewport = parent.closest("main");
   if (!viewport) return;

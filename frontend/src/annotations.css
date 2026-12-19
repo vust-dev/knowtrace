@@ -1,0 +1,174 @@
+/* 配色 v1。色号顺序与移动端契约一致，深色偏好仅作用于批注。 */
+:root {
+  --annotation-0: #fff0b8;
+  --annotation-1: #d3f2df;
+  --annotation-2: #dcebff;
+  --annotation-3: #e9defa;
+  --annotation-4: #fce0e5;
+  --annotation-5: #ffe4cc;
+  --annotation-ink: #203731;
+  --annotation-neutral: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --annotation-0: #58471d;
+    --annotation-1: #194d3c;
+    --annotation-2: #244669;
+    --annotation-3: #49375f;
+    --annotation-4: #633649;
+    --annotation-5: #633e26;
+    --annotation-ink: #f5f8f7;
+    --annotation-neutral: #202825;
+  }
+}
+/* 引用块独立设置颜色，不依赖浏览器支持自定义高亮选择器。 */
+[data-ui="annotation-quote"] {
+  color: var(--annotation-ink);
+  background-color: var(--quote-color);
+}
+[data-ui="annotation-quote"][data-resolved="true"] {
+  background-color: color-mix(
+    in srgb,
+    var(--quote-color),
+    var(--annotation-neutral)
+  );
+}
+::highlight(knowtrace-annotation-pending-0) {
+  background-color: var(--annotation-0);
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-resolved-0) {
+  background-color: color-mix(
+    in srgb,
+    var(--annotation-0),
+    var(--annotation-neutral)
+  );
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-pending-1) {
+  background-color: var(--annotation-1);
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-resolved-1) {
+  background-color: color-mix(
+    in srgb,
+    var(--annotation-1),
+    var(--annotation-neutral)
+  );
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-pending-2) {
+  background-color: var(--annotation-2);
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-resolved-2) {
+  background-color: color-mix(
+    in srgb,
+    var(--annotation-2),
+    var(--annotation-neutral)
+  );
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-pending-3) {
+  background-color: var(--annotation-3);
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-resolved-3) {
+  background-color: color-mix(
+    in srgb,
+    var(--annotation-3),
+    var(--annotation-neutral)
+  );
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-pending-4) {
+  background-color: var(--annotation-4);
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-resolved-4) {
+  background-color: color-mix(
+    in srgb,
+    var(--annotation-4),
+    var(--annotation-neutral)
+  );
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-pending-5) {
+  background-color: var(--annotation-5);
+  color: var(--annotation-ink);
+}
+::highlight(knowtrace-annotation-resolved-5) {
+  background-color: color-mix(
+    in srgb,
+    var(--annotation-5),
+    var(--annotation-neutral)
+  );
+  color: var(--annotation-ink);
+}
+.annotation-count {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: #d4eae1;
+  color: #086f59;
+  font-size: 12px;
+}
+.annotation-tools,
+.annotation-buttons {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.annotation-tools label {
+  font-size: 13px;
+  color: #526b63;
+}
+.annotation-filters,
+.annotation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.annotation-filters .ant-select,
+.annotation-filters .ant-input-search {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.annotation-card {
+  padding: 18px 0;
+  border-top: 1px solid #e3ebe7;
+  overflow-wrap: anywhere;
+}
+.annotation-card.marked {
+  background: #f2f7f5;
+  padding-inline: 12px;
+}
+.annotation-card p,
+.annotation-card blockquote,
+[data-ui="annotation-drawer"] blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.annotation-card blockquote,
+[data-ui="annotation-drawer"] blockquote {
+  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
+  padding: 5px 12px;
+  max-height: 10em;
+  overflow: auto;
+}
+.annotation-actions {
+  margin: 10px 0 0;
+}
+.annotation-actions button,
+.annotation-card .actions a {
+  color: #087661;
+  font-size: 13px;
+}
+.annotation-actions button:last-child {
+  color: #b43838;
+}
+.annotation-actions button:hover {
+  text-decoration: underline;
+}

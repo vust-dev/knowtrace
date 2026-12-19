@@ -18,6 +18,7 @@ const TABLES: &[&str] = &[
     "documents",
     "document_revisions",
     "document_activity",
+    "annotations",
     "document_feedback",
     "attachments",
     "memos",
@@ -359,6 +360,7 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         "user_avatars",
         "user_badges",
         "document_activity",
+        "annotations",
         "document_feedback",
         "cleanup_policies",
     ] {
