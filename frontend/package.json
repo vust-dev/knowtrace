@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "node node_modules/typescript7/bin/tsc --noEmit && vite build && node scripts/precompress.mjs",
     "test": "vitest run src",
+    "typecheck:e2e": "node node_modules/typescript7/bin/tsc -p e2e/tsconfig.json",
     "lint": "eslint src",
     "format": "prettier --write src"
   },
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

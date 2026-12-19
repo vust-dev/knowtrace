@@ -121,7 +121,7 @@ test("新建草稿可保留或放弃，附件卡片预览并复制引用", async
   await expect(manual).toBeFocused();
   await expect
     .poll(() =>
-      manual.evaluate((el) =>
+      manual.evaluate((el: HTMLTextAreaElement) =>
         el.value.slice(el.selectionStart, el.selectionEnd),
       ),
     )

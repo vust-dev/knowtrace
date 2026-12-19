@@ -24,9 +24,10 @@ jobs:
         run: |
           pnpm exec openapi-typescript ../backend/openapi.json -o src/api.generated.ts
           git diff --exit-code -- src/api.generated.ts
-      - name: Lint and check formatting
+      - name: Check lint, E2E types and formatting
         run: |
           pnpm lint
+          pnpm typecheck:e2e
           pnpm exec prettier --check src
       - name: Unit tests
         run: pnpm test
