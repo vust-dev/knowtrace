@@ -264,6 +264,7 @@ mod tests {
             ..Config::default()
         });
         let app = App {
+            backup: Default::default(),
             pool: connect(&cfg).await?,
             cfg,
         };

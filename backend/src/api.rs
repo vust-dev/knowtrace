@@ -472,6 +472,14 @@ async fn run(
         | Op::ReadFeedback
         | Op::Vote => Box::pin(contributions::handle(&mut c, &i)).await,
         Op::SetAvatar | Op::ReadAvatar => avatars::handle(&mut c, &i).await,
+        Op::BackupStatus | Op::SaveBackup | Op::TestBackup | Op::RunBackup | Op::BackupHistory => {
+            c.admin()?;
+            check(!c.token.is_object(), 403, "请使用管理员会话")?;
+            c.tx.commit().await?;
+            return Ok(
+                Json(Box::pin(backup::handle(&app, &i, c.me, c.source)).await?).into_response(),
+            );
+        }
         Op::CleanupStatus | Op::ConfigureCleanup | Op::RunCleanup => {
             Box::pin(cleanup::handle(&mut c, &i)).await
         }
@@ -621,6 +629,11 @@ pub enum Op {
     AuditLogs,
     SystemInfo,
     ConfigureSystem,
+    BackupStatus,
+    SaveBackup,
+    TestBackup,
+    RunBackup,
+    BackupHistory,
     CleanupStatus,
     ConfigureCleanup,
     RunCleanup,
@@ -719,6 +732,11 @@ fn operation(method: &str, path: &str) -> Op {
         ("get", "/api/v1/workspaces/{id}/roles") => Op::SpaceRoles,
         ("delete", "/api/v1/workspaces/{id}/roles/{role_id}") => Op::RevokeSpaceRole,
         ("get", "/api/v1/system/audit") => Op::AuditLogs,
+        ("get", "/api/v1/system/backup") => Op::BackupStatus,
+        ("put", "/api/v1/system/backup") => Op::SaveBackup,
+        ("post", "/api/v1/system/backup/test") => Op::TestBackup,
+        ("post", "/api/v1/system/backup/run") => Op::RunBackup,
+        ("get", "/api/v1/system/backup/history") => Op::BackupHistory,
         ("get", "/api/v1/system/cleanup") => Op::CleanupStatus,
         ("put", "/api/v1/system/cleanup") => Op::ConfigureCleanup,
         ("post", "/api/v1/system/cleanup/run") => Op::RunCleanup,

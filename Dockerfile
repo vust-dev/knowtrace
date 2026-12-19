@@ -12,7 +12,7 @@ ARG KNOWTRACE_BUILD_COMMIT
 WORKDIR /build
 COPY backend/build.rs backend/Cargo.toml backend/Cargo.lock backend/openapi.json ./
 COPY backend/migrations/*.sql migrations/
-COPY backend/src/*.rs backend/src/*.sql src/
+COPY backend/src/ src/
 COPY --from=web /build/dist /frontend/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=knowtrace-${TARGETARCH},target=/build/target \
@@ -20,6 +20,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM debian:trixie-slim
 WORKDIR /app
+COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ENV KNOWTRACE_DATA=/data KNOWTRACE_BIND=0.0.0.0:8000
 RUN useradd -m -u 10001 knowtrace && install -d -m 750 -o knowtrace -g knowtrace /data && command -v setpriv
 COPY --from=server /knowtrace /usr/local/bin/

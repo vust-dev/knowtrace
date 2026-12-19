@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 shadow!(build);
 
-const COMMIT: &str = match option_env!("KNOWTRACE_BUILD_COMMIT") {
+pub const COMMIT: &str = match option_env!("KNOWTRACE_BUILD_COMMIT") {
     Some(hash) if !hash.is_empty() => hash,
     _ if !build::SHORT_COMMIT.is_empty() => build::SHORT_COMMIT,
     _ => "unknown",

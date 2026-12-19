@@ -69,6 +69,15 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     msg: string,
+    public certificate?: {
+      origin: string;
+      subject: string;
+      issuer: string;
+      from: number;
+      until: number;
+      fingerprint: string;
+      pin: string;
+    },
   ) {
     super(msg);
   }
@@ -97,7 +106,7 @@ async function send(
     const data = await r.json();
     if (r.status === 401 && !endingSession && !path.startsWith("auth/"))
       location.reload();
-    throw new ApiError(r.status, data.message || "请求失败");
+    throw new ApiError(r.status, data.message || "请求失败", data.certificate);
   }
   return r;
 }

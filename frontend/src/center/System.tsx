@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { FestivalPreview } from "../festivals/Controls";
 import { UnsavedSettings } from "./UnsavedSettings";
+import { Backup } from "./Backup";
 import { Cleanup } from "./Cleanup";
 import { ExportInstance } from "../Transfer";
 import {
+  Tabs,
+  Modal,
   Button,
   Form,
   Input,
@@ -33,11 +36,43 @@ type Info = {
 };
 type Section = "basic" | "security" | "attachments" | "incentives";
 
+/** 切换数据管理页签前确认未保存的修改，每次仅挂载一个路由拦截器。 */
 export function DataManagement() {
+  const [tab, setTab] = useState("migration");
+  const [dirty, setDirty] = useState(false);
+  function switchTab(key: string) {
+    const change = () => {
+      setDirty(false);
+      setTab(key);
+    };
+    if (dirty)
+      Modal.confirm({
+        title: "有未保存的设置",
+        content: "切换后会丢失本次修改，确定继续吗？",
+        okText: "放弃修改",
+        cancelText: "继续编辑",
+        onOk: change,
+      });
+    else change();
+  }
   return (
-    <div className="narrow">
-      <Cleanup />
-      <ExportInstance />
+    <div className="narrow" data-page="data-management">
+      <Tabs
+        activeKey={tab}
+        onChange={switchTab}
+        items={[
+          { key: "migration", label: "全站迁移" },
+          { key: "backup", label: "数据备份" },
+        ]}
+      />
+      {tab === "backup" ? (
+        <Backup onDirty={setDirty} />
+      ) : (
+        <>
+          <Cleanup onDirty={setDirty} />
+          <ExportInstance />
+        </>
+      )}
     </div>
   );
 }

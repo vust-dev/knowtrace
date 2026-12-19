@@ -120,3 +120,5 @@ jobs:
           docker compose exec -T knowtrace grep -Eq '^Uid:[[:space:]]+10001[[:space:]]+10001' /proc/1/status
           curl --fail http://127.0.0.1:8000/api/v1/health
           curl --fail http://127.0.0.1:8000/
+      - name: Verify restored volume permissions
+        run: sh backend/tests/docker-restore.sh knowtrace:latest

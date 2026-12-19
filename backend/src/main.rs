@@ -27,6 +27,7 @@ mod api;
 use api::Op;
 mod auth;
 mod avatars;
+mod backup;
 mod cleanup;
 mod cli;
 mod contributions;
@@ -187,6 +188,7 @@ impl Config {
 
 #[derive(Clone)]
 struct App {
+    backup: Arc<tokio::sync::OnceCell<backup::Manager>>,
     pool: SqlitePool,
     cfg: Arc<Config>,
 }
@@ -284,8 +286,12 @@ async fn main() -> Result<()> {
         .or_else(std::io::stdout);
     let _guard;
     let writer = if cli.command.is_none() {
-        let file = access_log::AccessLog::open(cfg.data.join("logs"))
-            .context("Could not open access log")?;
+        let file = access_log::AccessLog::open(cfg.data.join("logs")).with_context(|| {
+            format!(
+                "无法打开访问日志目录 {}，请检查服务用户的读写权限及挂载状态",
+                cfg.data.join("logs").display()
+            )
+        })?;
         let (access, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default()
             .lossy(false)
             .finish(file);
@@ -325,6 +331,7 @@ async fn main() -> Result<()> {
     }
     let pool = connect(&cfg).await?;
     let state = App {
+        backup: Default::default(),
         pool,
         cfg: Arc::new(cfg),
     };
@@ -334,6 +341,7 @@ async fn main() -> Result<()> {
         address = %listener.local_addr()?,
         "KnowTrace listening"
     );
+    let backups = tokio::spawn(backup::schedule(state.clone()));
     let cleanup = tokio::spawn(cleanup::schedule(state.clone()));
     let anniversaries = tokio::spawn(contributions::check_anniversaries(state.clone()));
     axum::serve(
@@ -342,6 +350,7 @@ async fn main() -> Result<()> {
     )
     .with_graceful_shutdown(shutdown())
     .await?;
+    backups.abort();
     cleanup.abort();
     anniversaries.abort();
     tracing::info!("Server stopped");

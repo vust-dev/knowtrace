@@ -56,6 +56,16 @@ fn checked_copy(mut reader: impl Read, mut out: impl Write, a: &V) -> Result<Vec
 }
 
 pub async fn snapshot(cfg: &Config, path: &Path, restore: bool) -> Result<()> {
+    snapshot_inner(cfg, path, restore, false).await
+}
+
+/// 在线异地备份沿用附件校验，但保留令牌与授权关系。
+pub async fn webdav_snapshot(cfg: &Config, path: &Path) -> Result<()> {
+    snapshot_inner(cfg, path, false, true).await
+}
+
+/// 在同一写锁内生成数据库与附件的一致副本。
+async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) -> Result<()> {
     let (src, dest) = if restore {
         (path, cfg.data.as_path())
     } else {
@@ -70,7 +80,7 @@ pub async fn snapshot(cfg: &Config, path: &Path, restore: bool) -> Result<()> {
     );
     fs::create_dir_all(parent)?;
     anyhow::ensure!(
-        !fs::canonicalize(parent)?.starts_with(&src),
+        webdav || !fs::canonicalize(parent)?.starts_with(&src),
         "备份目录必须独立"
     );
     let temp = tempfile::tempdir_in(parent)?;
@@ -119,20 +129,29 @@ pub async fn snapshot(cfg: &Config, path: &Path, restore: bool) -> Result<()> {
     if src.join("share.key").is_file() {
         fs::copy(src.join("share.key"), stage.join("share.key"))?;
     }
-    sqlx::query("DELETE FROM sessions").execute(&copy).await?;
-    sqlx::query("DELETE FROM access_tokens")
-        .execute(&copy)
+    let mut conn = copy.acquire().await?;
+    sqlx::query("PRAGMA secure_delete=ON")
+        .execute(&mut *conn)
         .await?;
-    let log = sqlx::query(
+    sqlx::query("DELETE FROM sessions")
+        .execute(&mut *conn)
+        .await?;
+    drop(conn);
+    if !webdav {
+        sqlx::query("DELETE FROM access_tokens")
+            .execute(&copy)
+            .await?;
+        let log = sqlx::query(
         "INSERT INTO audit_logs(id,created_at,actor,action,target) VALUES(?,?,'CLI',?,'instance')",
     )
     .bind(uid())
     .bind(now())
     .bind(if restore { "restore" } else { "backup" });
-    if restore {
-        log.execute(&copy).await?;
-    } else {
-        log.execute(&mut *lock).await?;
+        if restore {
+            log.execute(&copy).await?;
+        } else {
+            log.execute(&mut *lock).await?;
+        }
     }
     copy.close().await;
     lock.commit().await?;

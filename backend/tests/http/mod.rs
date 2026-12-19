@@ -19,6 +19,7 @@ use zip::ZipArchive;
 
 mod accounts;
 mod attachments;
+mod backup;
 mod benchmark;
 mod cleanup;
 mod contributions;

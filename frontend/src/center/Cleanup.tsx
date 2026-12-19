@@ -1,5 +1,5 @@
 import { beijingTime } from "../datetime";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Button,
@@ -34,7 +34,7 @@ const path = "system/cleanup";
 const summary = ({ tokens, shares }: Counts) =>
   `访问令牌 ${tokens} 条，分享链接 ${shares} 条`;
 
-export function Cleanup() {
+export function Cleanup({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const { data, isError, refetch } = useQuery({
     queryKey: [path],
     queryFn: () => read<Status>(path),
@@ -48,13 +48,19 @@ export function Cleanup() {
       ) : !data ? (
         <Spin />
       ) : (
-        <CleanupForm status={data} />
+        <CleanupForm onDirty={onDirty} status={data} />
       )}
     </>
   );
 }
 
-function CleanupForm({ status }: { status: Status }) {
+function CleanupForm({
+  status,
+  onDirty,
+}: {
+  status: Status;
+  onDirty: (dirty: boolean) => void;
+}) {
   const [form] = Form.useForm<Policy>();
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Status>();
@@ -64,6 +70,7 @@ function CleanupForm({ status }: { status: Status }) {
     Object.entries(values).some(
       ([key, value]) => value !== status.policy[key as keyof Policy],
     );
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const { last, next_run_at } = status;
   async function save(policy: Policy) {
     setBusy(true);
