@@ -291,7 +291,15 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
     // Ignore extra properties sent by the UI, including fields from other operations.
     let fields = &CONTRACT["components"]["schemas"][name]["properties"];
     if let Some(obj) = body.as_object_mut() {
-        obj.retain(|k, _| fields.get(k).is_some());
+        // Dart 生成客户端会显式传递可选字段的空值。批注没有用 null 清空内容的语义。
+        let annotation = matches!(
+            name,
+            "CreateAnnotation" | "EditAnnotation" | "DeleteAnnotation"
+        );
+        obj.retain(|k, v| fields.get(k).is_some() && !(annotation && v.is_null()));
+        if matches!(name, "Note" | "Save") && obj.get("status").is_some_and(V::is_null) {
+            obj.remove("status");
+        }
     }
     for k in ["title", "name", "username", "type"] {
         if let Some(V::String(s)) = body.get_mut(k) {
@@ -355,6 +363,15 @@ async fn run(
     };
     let spec = &CONTRACT["paths"][path][&method];
     let op = operation(&method, path);
+    if op == Op::Capabilities {
+        // 能力探测只说明服务实现范围，账号权限由实际请求单独校验。
+        return Ok(Json(json!({
+            "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
+            "annotations":true, "annotation_tokens":true, "annotation_sync":true,
+            "voice_annotations":false, "anchor_format":1
+        }))
+        .into_response());
+    }
     if op == Op::Health {
         return Ok(Json(json!({"status": "ok"})).into_response());
     }
@@ -463,7 +480,7 @@ async fn run(
     c.source = Some(source);
     auth::authenticate(&mut c, &i, true).await?;
     let result = match op {
-        Op::Health => unreachable!("handled without a transaction"),
+        Op::Health | Op::Capabilities => unreachable!("handled without a transaction"),
         Op::ContributionProfile
         | Op::ProfileSummary
         | Op::MyBadges
@@ -511,6 +528,7 @@ async fn run(
         | Op::AssignRoles
         | Op::SpaceRoles
         | Op::RevokeSpaceRole => Box::pin(admin::handle(&mut c, &i)).await,
+        Op::AnnotationChanges => Box::pin(annotations::changes(&mut c, &i.params)).await,
         Op::Annotations
         | Op::DocumentAnnotations
         | Op::CreateAnnotation
@@ -598,6 +616,8 @@ async fn run(
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub enum Op {
     Health,
+    Capabilities,
+    AnnotationChanges,
     AuthStatus,
     Setup,
     Login,
@@ -708,6 +728,8 @@ pub enum Op {
 
 fn operation(method: &str, path: &str) -> Op {
     match (method, path) {
+        ("get", "/api/v1/capabilities") => Op::Capabilities,
+        ("get", "/api/v1/annotations/changes") => Op::AnnotationChanges,
         ("get", "/api/v1/health") => Op::Health,
         ("get", "/api/v1/auth/status") => Op::AuthStatus,
         ("post", "/api/v1/auth/setup") => Op::Setup,

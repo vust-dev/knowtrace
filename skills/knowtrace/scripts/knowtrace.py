@@ -128,6 +128,8 @@ SCOPES = {
     "doc:delete": "删除文章",
     "folder:manage": "管理目录",
     "memo:manage": "管理备忘",
+    "annotation:read": "读取个人批注",
+    "annotation:manage": "管理个人批注",
     "attachment:upload": "上传附件",
 }
 
@@ -432,6 +434,77 @@ def find(rows, key):
     raise Failure("当前项目中找不到目标", "NOT_FOUND")
 
 
+def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
+    """默认限定绑定项目。显式跨项目仅允许列表读取，写入始终检查版本。"""
+    try:
+        capabilities = api.call("capabilities")
+    except Failure as exc:
+        if exc.code == "NOT_FOUND" or "HTTP 404" in str(exc):
+            raise Failure(
+                "当前服务未提供批注能力查询，请核对服务版本", "UNSUPPORTED"
+            ) from exc
+        raise
+    if not capabilities.get("annotation_tokens"):
+        raise Failure("当前服务不支持令牌访问批注", "UNSUPPORTED")
+    if "annotation:read" not in scopes:
+        raise Failure("请在令牌设置中授权读取个人批注", "MISSING_SCOPE")
+    if a.action not in ("get", "list") and "annotation:manage" not in scopes:
+        raise Failure("请在令牌设置中授权管理个人批注", "MISSING_SCOPE")
+
+    def links(row):
+        """阅读链接指向当前文章及创建批注时的固定修订。"""
+        url = (
+            api.url
+            + "/#/doc/"
+            + ident(row["document_id"])
+            + "?annotation="
+            + ident(row["id"])
+        )
+        return {
+            **row,
+            "url": url,
+            "revision_url": url + "&revision=" + ident(row["revision_id"]),
+        }
+
+    if a.action == "list":
+        if a.all_projects:
+            if a.project:
+                raise Failure("--all-projects 和 --project 不能同时使用")
+            api.headers.pop("X-KnowTrace-Project", None)
+            api.headers.pop("X-KnowTrace-Workspace", None)
+        data = api.call(
+            "annotations",
+            q=a.query,
+            status=a.status,
+            document_id=a.document,
+            page=a.page,
+            sort=a.sort,
+        )
+        data["items"] = [links(row) for row in data["items"]]
+        return data
+    if a.action == "get":
+        return links(api.call("annotations/" + a.id))
+    data = {}
+    if a.operation_id:
+        data["operation_id"] = a.operation_id
+    if a.action == "create":
+        data.update(content=body(a.file), revision_id=a.revision)
+        if (a.quote is None) != (a.start is None):
+            raise Failure("划词批注需同时提供 --quote 和 --start")
+        if a.quote is not None:
+            data.update(quote=a.quote, start_offset=a.start, anchor_format=1)
+        return links(api.call(f"documents/{a.document}/annotations", "POST", data))
+    path = "annotations/" + a.id
+    data["version"] = a.version
+    if a.action == "delete":
+        return api.call(path, "DELETE", data)
+    if a.action == "update":
+        data["content"] = body(a.file)
+    else:
+        data["status"] = "resolved" if a.action == "resolve" else "pending"
+    return links(api.call(path, "PATCH", data))
+
+
 def memo(api, a, base):
     path = base + "memos"
     if a.action == "create":
@@ -560,6 +633,8 @@ def run(a):
     api.headers["X-KnowTrace-Project"] = pid
     api.headers["X-KnowTrace-Workspace"] = ident(p["workspace_id"])
     base = "projects/" + pid + "/"
+    if a.command == "annotation":
+        return annotation(api, a, info["scopes"])
     if a.command == "search":
         return api.call(
             "search",
@@ -614,6 +689,7 @@ def parse():
     search.add_argument("--tag")
     search.add_argument("--status")
     labels = {
+        "annotation": "个人批注",
         "workspace": "工作空间",
         "project": "项目",
         "doc": "文章",
@@ -627,6 +703,7 @@ def parse():
         "doc": "list get create update delete history revision backlinks link",
         "folder": "list tree create rename move delete",
         "memo": "list get create update archive unarchive convert",
+        "annotation": "list get create update resolve reopen delete",
         "attachment": "list upload link",
     }.items():
         sub = commands.add_parser(group, help="管理" + labels[group]).add_subparsers(
@@ -636,6 +713,27 @@ def parse():
             parser = sub.add_parser(action)
             if action not in ("list", "use", "tree", "create", "upload"):
                 parser.add_argument("id", type=ident)
+            if group == "annotation":
+                if action == "list":
+                    parser.add_argument("--status", choices=["pending", "resolved"])
+                    parser.add_argument("--document", type=ident)
+                    parser.add_argument("--query")
+                    parser.add_argument(
+                        "--sort", choices=["created", "updated"], default="updated"
+                    )
+                    parser.add_argument("--page", type=int, default=1)
+                    parser.add_argument("--all-projects", action="store_true")
+                elif action == "create":
+                    parser.add_argument("--document", type=ident, required=True)
+                    parser.add_argument("--revision", type=ident, required=True)
+                    parser.add_argument("--quote")
+                    parser.add_argument("--start", type=int)
+                elif action != "get":
+                    parser.add_argument("--version", type=int, required=True)
+                if action in ("create", "update"):
+                    parser.add_argument("--file", required=True)
+                if action not in ("list", "get"):
+                    parser.add_argument("--operation-id", type=ident)
             if group in ("workspace", "project") and action == "create":
                 parser.add_argument("--name", required=True)
                 if group == "project":

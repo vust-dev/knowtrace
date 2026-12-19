@@ -11,10 +11,22 @@
         "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -27,11 +39,21 @@
         "operationId": "status_api_v1_auth_status_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StartupStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -55,24 +77,39 @@
         },
         "responses": {
           "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/v1/auth/login": {
@@ -91,24 +128,39 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/v1/auth/logout": {
@@ -117,14 +169,44 @@
         "operationId": "logout_api_v1_auth_logout_post",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/v1/auth/me": {
@@ -133,14 +215,31 @@
         "operationId": "profile_api_v1_auth_me_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       },
       "patch": {
         "summary": "Password",
@@ -157,24 +256,44 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/v1/users": {
@@ -215,11 +334,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -262,11 +381,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -307,11 +426,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -354,11 +473,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -393,11 +512,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -443,11 +562,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -480,11 +599,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -515,11 +634,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -599,11 +718,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -646,11 +765,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -690,11 +809,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -737,11 +856,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -774,11 +893,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -829,11 +948,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -913,11 +1032,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1031,11 +1150,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1083,11 +1202,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1101,14 +1220,34 @@
         "operationId": "spaces_api_v1_workspaces_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       },
       "post": {
         "summary": "Create Space",
@@ -1128,16 +1267,18 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWorkspace"
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1185,11 +1326,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1222,11 +1363,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1267,11 +1408,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1306,24 +1447,34 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       },
       "post": {
         "summary": "Create Project",
@@ -1359,16 +1510,18 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectEntry"
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1411,11 +1564,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1446,11 +1599,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1483,11 +1636,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1500,6 +1653,9 @@
         "summary": "Folders",
         "operationId": "folders_api_v1_projects__id__folders_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -1517,19 +1673,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FolderEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1575,11 +1736,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1627,11 +1788,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1667,11 +1828,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1710,24 +1871,31 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ResourceLocation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/api/v1/projects/{id}/documents": {
@@ -1735,6 +1903,9 @@
         "summary": "Documents",
         "operationId": "documents_api_v1_projects__id__documents_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -1762,19 +1933,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1785,6 +1961,9 @@
         "summary": "Create",
         "operationId": "create_api_v1_projects__id__documents_post",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -1815,6 +1994,17 @@
               ],
               "title": "Draft Id"
             }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "requestBody": {
@@ -1829,19 +2019,21 @@
         },
         "responses": {
           "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ArticleDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1855,6 +2047,9 @@
         "operationId": "tags_api_v1_projects__id__tags_get",
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "HTTPBearer": []
           }
         ],
@@ -1871,19 +2066,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1897,6 +2097,9 @@
         "operationId": "detail_api_v1_documents__id__get",
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "HTTPBearer": []
           }
         ],
@@ -1913,19 +2116,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ArticleDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1936,6 +2141,9 @@
         "summary": "Update",
         "operationId": "update_api_v1_documents__id__patch",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -1948,6 +2156,17 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -1963,19 +2182,21 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ArticleDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2022,16 +2243,18 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2059,16 +2282,18 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleDetail"
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2101,11 +2326,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2146,11 +2371,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2193,11 +2418,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2235,11 +2460,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2252,6 +2477,9 @@
         "summary": "History",
         "operationId": "history_api_v1_documents__id__revisions_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -2269,19 +2497,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisionEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2294,6 +2527,9 @@
         "summary": "Snapshot",
         "operationId": "snapshot_api_v1_documents__id__revisions__revision_id__get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -2320,19 +2556,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RevisionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2353,6 +2591,17 @@
               "type": "string",
               "title": "Id"
             }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "requestBody": {
@@ -2367,24 +2616,31 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ArticleDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/api/v1/projects/{id}/memos": {
@@ -2392,6 +2648,9 @@
         "summary": "Notes",
         "operationId": "notes_api_v1_projects__id__memos_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -2409,19 +2668,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemoEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2432,6 +2696,9 @@
         "summary": "New Note",
         "operationId": "new_note_api_v1_projects__id__memos_post",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -2444,6 +2711,17 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -2459,19 +2737,21 @@
         },
         "responses": {
           "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MemoEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2485,6 +2765,9 @@
         "operationId": "edit_note_api_v1_memos__id__patch",
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "HTTPBearer": []
           }
         ],
@@ -2496,6 +2779,17 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -2511,19 +2805,21 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MemoEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2537,6 +2833,9 @@
         "operationId": "convert_api_v1_memos__id__convert_post",
         "security": [
           {
+            "SessionCookie": []
+          },
+          {
             "HTTPBearer": []
           }
         ],
@@ -2548,6 +2847,17 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -2570,19 +2880,21 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ArticleDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2595,6 +2907,9 @@
         "summary": "Incoming",
         "operationId": "incoming_api_v1_documents__id__backlinks_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -2612,19 +2927,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentReference"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2637,6 +2957,9 @@
         "summary": "Search",
         "operationId": "search_api_v1_search_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -2753,19 +3076,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2808,11 +3136,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2855,11 +3183,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2918,11 +3246,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2955,11 +3283,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2991,11 +3319,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3046,11 +3374,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3083,11 +3411,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3120,11 +3448,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3137,6 +3465,9 @@
         "summary": "Files",
         "operationId": "files_api_v1_projects__id__attachments_get",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -3164,19 +3495,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3187,6 +3523,9 @@
         "summary": "Upload",
         "operationId": "upload_api_v1_projects__id__attachments_post",
         "security": [
+          {
+            "SessionCookie": []
+          },
           {
             "HTTPBearer": []
           }
@@ -3217,6 +3556,17 @@
               ],
               "title": "Draft Id"
             }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "requestBody": {
@@ -3231,19 +3581,21 @@
         },
         "responses": {
           "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
+            "description": "成功",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/AttachmentEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3268,24 +3620,32 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/api/v1/projects/{id}/draft-attachments/{draft_id}": {
@@ -3323,11 +3683,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3360,11 +3720,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3407,11 +3767,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3710,11 +4070,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3758,11 +4118,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3803,11 +4163,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3850,11 +4210,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "输入无效",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3978,10 +4338,22 @@
         "operationId": "annotations",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4049,8 +4421,28 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "created"
+              ]
+            }
           }
-        ]
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "description": "summary=true 返回待处理计数，否则返回每页 20 条的列表。sort=created 按创建时间倒序，默认按修改时间倒序。令牌需 annotation:read，来源仅限当前获授权的可见项目。"
       }
     },
     "/api/v1/documents/{id}/annotations": {
@@ -4059,10 +4451,25 @@
         "operationId": "documentAnnotations",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonalAnnotation"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4075,6 +4482,14 @@
             "schema": {
               "type": "string"
             }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
           }
         ]
       },
@@ -4083,10 +4498,22 @@
         "operationId": "createAnnotation",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnnotation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4098,6 +4525,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -4110,7 +4548,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/annotations/{id}": {
@@ -4119,10 +4565,22 @@
         "operationId": "annotation",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnnotation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4135,6 +4593,14 @@
             "schema": {
               "type": "string"
             }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
           }
         ]
       },
@@ -4143,10 +4609,22 @@
         "operationId": "editAnnotation",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAnnotation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4158,6 +4636,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
             }
           }
         ],
@@ -4170,17 +4659,37 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ]
       },
       "delete": {
         "summary": "删除个人批注",
         "operationId": "deleteAnnotation",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4193,6 +4702,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "requestBody": {
@@ -4204,7 +4724,98 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/capabilities": {
+      "get": {
+        "operationId": "getCapabilities",
+        "summary": "服务实现能力，不代表账号已获授权",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerCapabilities"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": []
+      }
+    },
+    "/api/v1/annotations/changes": {
+      "get": {
+        "operationId": "annotationChanges",
+        "summary": "本人会话增量同步",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationChanges"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "description": "首次不带 cursor，全量重建本人数据。按返回顺序覆盖或删除，处理后持久化 next_cursor。has_more 为真时继续拉取。来源权限按实时状态返回。HTTP 410 SYNC_RESET 表示丢弃旧游标并重建缓存，保留待同步草稿。仅支持会话。"
       }
     }
   },
@@ -4247,12 +4858,13 @@
             "type": "boolean"
           },
           "motion": {
-            "description": "true follows the device preference, false disables animation, always explicitly enables it.",
-            "enum": [
-              true,
-              false,
-              "always"
-            ]
+            "description": "true 跟随设备，false 禁用，always 始终启用",
+            "if": {
+              "type": "boolean"
+            },
+            "else": {
+              "const": "always"
+            }
           },
           "dismissed": {
             "type": [
@@ -4665,18 +5277,7 @@
           },
           "scopes": {
             "items": {
-              "type": "string",
-              "enum": [
-                "read",
-                "workspace:create",
-                "project:create",
-                "doc:create",
-                "doc:update",
-                "doc:delete",
-                "folder:manage",
-                "memo:manage",
-                "attachment:upload"
-              ]
+              "$ref": "#/components/schemas/TokenScope"
             },
             "type": "array",
             "title": "Scopes"
@@ -4706,19 +5307,6 @@
           "name"
         ],
         "title": "Grant"
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "title": "HTTPValidationError"
       },
       "Handover": {
         "properties": {
@@ -4994,8 +5582,7 @@
               "inbox",
               "archived"
             ],
-            "title": "Status",
-            "default": "inbox"
+            "title": "Status"
           }
         },
         "type": "object",
@@ -5084,11 +5671,7 @@
           "grants": {
             "additionalProperties": {
               "type": "string",
-              "enum": [
-                "viewer",
-                "editor",
-                "owner"
-              ]
+              "pattern": "^(owner|editor|viewer)$"
             },
             "type": "object",
             "title": "Grants"
@@ -5176,8 +5759,7 @@
               "deprecated",
               "archived"
             ],
-            "title": "Status",
-            "default": "active"
+            "title": "Status"
           },
           "tags": {
             "items": {
@@ -5217,46 +5799,6 @@
         ],
         "title": "Sharing"
       },
-      "ValidationError": {
-        "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError"
-      },
       "Visit": {
         "properties": {
           "token": {
@@ -5284,29 +5826,12 @@
         ],
         "properties": {
           "avatar": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "fox",
-                  "panda",
-                  "cat",
-                  "koala",
-                  "owl",
-                  "penguin",
-                  "tiger",
-                  "rabbit"
-                ]
-              },
-              {
-                "type": "string",
-                "pattern": "^data:image/jpeg;base64,",
-                "maxLength": 90000
-              }
-            ]
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 90000,
+            "pattern": "^(?:(?:fox|panda|cat|koala|owl|penguin|tiger|rabbit)$|data:image/jpeg;base64,)"
           }
         }
       },
@@ -5520,18 +6045,7 @@
           },
           "scopes": {
             "items": {
-              "type": "string",
-              "enum": [
-                "read",
-                "workspace:create",
-                "project:create",
-                "doc:create",
-                "doc:update",
-                "doc:delete",
-                "folder:manage",
-                "memo:manage",
-                "attachment:upload"
-              ]
+              "$ref": "#/components/schemas/TokenScope"
             },
             "type": "array",
             "title": "Scopes"
@@ -5670,6 +6184,11 @@
           "anchor_format": {
             "type": "integer",
             "const": 1
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "同一账号同一操作的重试使用同一 UUID，保留 90 天。"
           }
         }
       },
@@ -5694,6 +6213,11 @@
               "pending",
               "resolved"
             ]
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "同一账号同一操作的重试使用同一 UUID，保留 90 天。"
           }
         }
       },
@@ -5706,14 +6230,1121 @@
           "version": {
             "type": "integer",
             "minimum": 1
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "同一账号同一操作的重试使用同一 UUID，保留 90 天。"
           }
         }
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "HealthResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "ServerCapabilities": {
+        "type": "object",
+        "properties": {
+          "server_version": {
+            "type": "string"
+          },
+          "api_version": {
+            "type": "string"
+          },
+          "annotations": {
+            "type": "boolean"
+          },
+          "annotation_tokens": {
+            "type": "boolean"
+          },
+          "annotation_sync": {
+            "type": "boolean"
+          },
+          "voice_annotations": {
+            "type": "boolean"
+          },
+          "anchor_format": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "server_version",
+          "api_version",
+          "annotations",
+          "annotation_tokens",
+          "annotation_sync",
+          "voice_annotations",
+          "anchor_format"
+        ]
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "appearance": {
+            "$ref": "#/components/schemas/Appearance"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "created_at",
+          "deleted_at",
+          "is_active",
+          "is_admin"
+        ]
+      },
+      "Success": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "WorkspaceEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sharing_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "role",
+          "sharing_enabled"
+        ]
+      },
+      "ProjectEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "created_at",
+          "deleted_at"
+        ]
+      },
+      "FolderEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sort_order": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "created_at",
+          "parent_id",
+          "sort_order"
+        ]
+      },
+      "ResourceLocation": {
+        "type": "object",
+        "properties": {
+          "wid": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "wid",
+          "pid"
+        ]
+      },
+      "DocumentReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "DocumentEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "current_revision_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "product_version": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision_number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            }
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creator_id": {
+            "type": "string"
+          },
+          "last_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_actor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_actor_avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "updated_at",
+          "project_id",
+          "status",
+          "current_revision_id",
+          "title",
+          "created_by",
+          "author",
+          "product_version",
+          "folder_id",
+          "deleted_at",
+          "revision_number",
+          "tags",
+          "links",
+          "avatar",
+          "last_action",
+          "last_actor",
+          "last_actor_avatar",
+          "last_actor_id"
+        ]
+      },
+      "ArticleDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "current_revision_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "product_version": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "change_summary": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision_number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            }
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effective_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backlinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentReference"
+            }
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Save"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "updated_at",
+          "project_id",
+          "status",
+          "current_revision_id",
+          "title",
+          "created_by",
+          "author",
+          "product_version",
+          "content",
+          "change_summary",
+          "folder_id",
+          "deleted_at",
+          "revision_number",
+          "tags",
+          "links",
+          "avatar",
+          "effective_at"
+        ]
+      },
+      "RevisionEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "product_version": {
+            "type": "string"
+          },
+          "change_summary": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "revision_number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "effective_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restored_from_revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "created_by",
+          "document_id",
+          "title",
+          "product_version",
+          "change_summary",
+          "author",
+          "revision_number",
+          "effective_at",
+          "restored_from_revision_id",
+          "avatar"
+        ]
+      },
+      "RevisionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "product_version": {
+            "type": "string"
+          },
+          "change_summary": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "revision_number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "effective_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restored_from_revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "created_by",
+          "document_id",
+          "title",
+          "product_version",
+          "change_summary",
+          "content",
+          "revision_number",
+          "effective_at",
+          "restored_from_revision_id"
+        ]
+      },
+      "MemoEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "converted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "created_by",
+          "title",
+          "content",
+          "status",
+          "created_at",
+          "updated_at",
+          "resolved_at",
+          "converted_by",
+          "document_id"
+        ]
+      },
+      "SearchHit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "project_id",
+          "project",
+          "workspace_id",
+          "title",
+          "excerpt",
+          "document_id",
+          "revision_number"
+        ]
+      },
+      "AttachmentEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "original_filename": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string"
+          },
+          "draft_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "original_filename",
+          "content_type",
+          "sha256",
+          "created_by",
+          "created_at",
+          "size"
+        ]
+      },
+      "PersonalAnnotation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "resolved"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "visible",
+              "hidden",
+              "deleted"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspace_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspace_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suffix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "end_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "anchor_format": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "revision_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "owner_id",
+          "content",
+          "created_at",
+          "updated_at",
+          "status",
+          "source",
+          "version",
+          "workspace_id",
+          "workspace_name",
+          "project_id",
+          "project_name",
+          "document_id",
+          "title",
+          "quote",
+          "prefix",
+          "suffix",
+          "revision_id",
+          "resolved_at",
+          "start_offset",
+          "end_offset",
+          "anchor_format",
+          "revision_number"
+        ]
+      },
+      "AnnotationSource": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "project_id",
+          "project_name",
+          "document_id",
+          "title"
+        ]
+      },
+      "AnnotationChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "upsert",
+              "delete"
+            ]
+          },
+          "annotation": {
+            "$ref": "#/components/schemas/PersonalAnnotation"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "upsert"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "annotation"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "annotation"
+            ]
+          }
+        }
+      },
+      "AnnotationChanges": {
+        "type": "object",
+        "properties": {
+          "next_cursor": {
+            "type": "string"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnotationChange"
+            }
+          }
+        },
+        "required": [
+          "next_cursor",
+          "has_more",
+          "events"
+        ]
+      },
+      "TokenScope": {
+        "type": "string",
+        "enum": [
+          "read",
+          "workspace:create",
+          "project:create",
+          "doc:create",
+          "doc:update",
+          "doc:delete",
+          "folder:manage",
+          "memo:manage",
+          "attachment:upload",
+          "annotation:read",
+          "annotation:manage"
+        ]
+      },
+      "AnnotationResult": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonalAnnotation"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnotationSource"
+            }
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "summary=true 仅返回 pending。其余请求返回 items、sources、page 和 total。",
+        "if": {
+          "required": [
+            "pending"
+          ]
+        },
+        "then": {
+          "not": {
+            "required": [
+              "items"
+            ]
+          }
+        },
+        "else": {
+          "required": [
+            "items",
+            "sources",
+            "page",
+            "total"
+          ]
+        }
+      },
+      "CreatedWorkspace": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "sharing_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "sharing_enabled"
+        ]
       }
     },
     "securitySchemes": {
       "HTTPBearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "SessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
       }
     }
   }

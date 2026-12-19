@@ -12,7 +12,7 @@ fn skill_http() {
             "name": "Skill",
             "scopes": [
                 "workspace:create", "project:create", "doc:create", "doc:update",
-                "doc:delete", "memo:manage", "folder:manage", "attachment:upload"
+                "doc:delete", "memo:manage","annotation:read","annotation:manage", "folder:manage", "attachment:upload"
             ]
         }),
     );
@@ -200,6 +200,71 @@ fn skill_http() {
     );
     let doc = id(&row);
     let base = row["base_revision_id"].as_str().unwrap();
+    let note = invoke(
+        &[
+            "annotation",
+            "create",
+            "--document",
+            &doc,
+            "--revision",
+            base,
+            "--file",
+            "-",
+        ],
+        "第一个想法",
+        false,
+    );
+    let key = id(&note);
+    c.post(
+        format!("documents/{doc}/annotations"),
+        json!({"revision_id":base,"content":"第二个想法"}),
+    );
+    let found = run(&[
+        "annotation",
+        "list",
+        "--status",
+        "pending",
+        "--sort",
+        "created",
+    ]);
+    assert_eq!(found["total"], 2);
+    assert_eq!(found["items"][0]["content"], "第二个想法");
+    assert!(
+        run(&["annotation", "get", &key])["revision_url"]
+            .as_str()
+            .unwrap()
+            .ends_with(base)
+    );
+    fail(&["annotation", "get", &key, "--project", &other]);
+    let edit = invoke(
+        &[
+            "annotation",
+            "update",
+            &key,
+            "--version",
+            "1",
+            "--file",
+            "-",
+        ],
+        "补充想法",
+        false,
+    );
+    assert_eq!(edit["version"], 2);
+    run(&["annotation", "resolve", &key, "--version", "2"]);
+    assert_eq!(
+        run(&[
+            "annotation",
+            "list",
+            "--status",
+            "resolved",
+            "--all-projects"
+        ])["total"],
+        1
+    );
+    run(&["annotation", "reopen", &key, "--version", "3"]);
+    run(&["annotation", "delete", &key, "--version", "4"]);
+    assert_eq!(run(&["annotation", "list", "--document", &doc])["total"], 1);
+
     assert_eq!(run(&["doc", "get", &doc])["content"], file["markdown"]);
     assert_eq!(run(&["search", "文章"])[0]["id"], doc);
     fail(&["doc", "get", &doc, "--project", &other]);

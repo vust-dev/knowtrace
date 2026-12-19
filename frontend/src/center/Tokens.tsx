@@ -44,6 +44,8 @@ const scopes: Record<Token["scopes"][number], string> = {
   "doc:delete": "删除文章",
   "folder:manage": "管理目录",
   "memo:manage": "管理备忘",
+  "annotation:read": "读取个人批注",
+  "annotation:manage": "管理个人批注",
   "attachment:upload": "上传附件",
 };
 const projectName = (p: Project) => p.workspace_name + " / " + p.name;
@@ -366,6 +368,17 @@ export function Tokens() {
           <Form.Item
             name="scopes"
             label="操作范围"
+            normalize={(values: string[], previous: string[] = []) => {
+              // 勾选管理时带上读取，主动取消读取时一并取消管理。
+              if (
+                !values.includes("annotation:manage") ||
+                values.includes("annotation:read")
+              )
+                return values;
+              return previous.includes("annotation:read")
+                ? values.filter((value) => value !== "annotation:manage")
+                : [...values, "annotation:read"];
+            }}
             dependencies={["project_ids", "access_workspace_ids"]}
             rules={[
               ({ getFieldValue }) => ({
@@ -471,6 +484,11 @@ export function Tokens() {
                   {project && <p>此令牌创建的项目会自动加入授权范围。</p>}
                   {selected.includes("doc:delete") && (
                     <p>删除文章只会移入回收站。</p>
+                  )}
+                  {selected.includes("annotation:read") && (
+                    <p>
+                      工具可读取授权项目内你本人的批注和原文摘录。管理权限还允许新增、编辑、处理和删除批注。
+                    </p>
                   )}
                   {selected.includes("memo:manage") && (
                     <p>

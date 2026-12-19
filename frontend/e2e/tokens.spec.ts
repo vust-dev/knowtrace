@@ -19,6 +19,13 @@ test("个人令牌只显示一次，可撤销", async ({ page }) => {
   await page.goto("/#/settings/tokens");
   await page.getByRole("button", { name: "创建令牌" }).click();
   await checkProjectHint(page);
+  const readNotes = page.getByRole("checkbox", { name: "读取个人批注" });
+  const manageNotes = page.getByRole("checkbox", { name: "管理个人批注" });
+  await expect(readNotes).not.toBeChecked();
+  await manageNotes.check();
+  await expect(readNotes).toBeChecked();
+  await readNotes.uncheck();
+  await expect(manageNotes).not.toBeChecked();
   await page.getByLabel("令牌名称").fill("开发机");
   await page
     .getByRole("checkbox", { name: /测试项目/ })

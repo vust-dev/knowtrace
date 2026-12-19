@@ -20,6 +20,7 @@ export type Item = {
   username: string;
 };
 export type Doc = Save & {
+  status: NonNullable<Save["status"]>;
   last_action?: string | null;
   last_actor?: string | null;
   last_actor_id?: string | null;

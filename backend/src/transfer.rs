@@ -137,6 +137,18 @@ async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) 
     sqlx::query("DELETE FROM sessions")
         .execute(&mut *conn)
         .await?;
+    // 快照成为独立实例后，原设备必须丢弃旧游标并重新获取本人数据。
+    if sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='annotation_streams'",
+    )
+    .fetch_one(&mut *conn)
+    .await?
+        > 0
+    {
+        sqlx::query("UPDATE annotation_streams SET epoch=lower(hex(randomblob(32)))")
+            .execute(&mut *conn)
+            .await?;
+    }
     drop(conn);
     if !webdav {
         sqlx::query("DELETE FROM access_tokens")

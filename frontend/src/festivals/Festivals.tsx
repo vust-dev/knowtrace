@@ -80,7 +80,7 @@ export function Festivals({
   const appearance = me ? (me.appearance ?? defaults) : guest;
   const allowed = status.festivals_enabled;
   const automatic =
-    appearance.motion === "always" || (appearance.motion && !reduced);
+    appearance.motion === "always" || (appearance.motion === true && !reduced);
   const previewing = Boolean(me?.is_admin && preview);
   const playing = previewing ? (previewMotion ?? automatic) : automatic;
   const occasion = festivalAt(status.server_time);

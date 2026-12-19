@@ -1340,7 +1340,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 我的批注 */
+        /**
+         * 我的批注
+         * @description summary=true 返回待处理计数，否则返回每页 20 条的列表。sort=created 按创建时间倒序，默认按修改时间倒序。令牌需 annotation:read，来源仅限当前获授权的可见项目。
+         */
         get: operations["annotations"];
         put?: never;
         post?: never;
@@ -1387,6 +1390,43 @@ export interface paths {
         patch: operations["editAnnotation"];
         trace?: never;
     };
+    "/api/v1/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务实现能力，不代表账号已获授权 */
+        get: operations["getCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotations/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 本人会话增量同步
+         * @description 首次不带 cursor，全量重建本人数据。按返回顺序覆盖或删除，处理后持久化 next_cursor。has_more 为真时继续拉取。来源权限按实时状态返回。HTTP 410 SYNC_RESET 表示丢弃旧游标并重建缓存，保留待同步草稿。仅支持会话。
+         */
+        get: operations["annotationChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1399,11 +1439,8 @@ export interface components {
         };
         Appearance: {
             enabled: boolean;
-            /**
-             * @description true follows the device preference, false disables animation, always explicitly enables it.
-             * @enum {unknown}
-             */
-            motion: true | false | "always";
+            /** @description true 跟随设备，false 禁用，always 始终启用 */
+            motion: unknown;
             dismissed: string | null;
         };
         StartupStatus: {
@@ -1537,16 +1574,11 @@ export interface components {
             /** Workspace Ids */
             workspace_ids?: string[];
             /** Scopes */
-            scopes?: ("read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload")[];
+            scopes?: components["schemas"]["TokenScope"][];
             /** Expires At */
             expires_at?: string | null;
             /** Access Workspace Ids */
             access_workspace_ids?: string[];
-        };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
         };
         /** Handover */
         Handover: {
@@ -1642,10 +1674,9 @@ export interface components {
             content: string;
             /**
              * Status
-             * @default inbox
              * @enum {string}
              */
-            status: "inbox" | "archived";
+            status?: "inbox" | "archived";
         };
         /** Password */
         Password: {
@@ -1679,7 +1710,7 @@ export interface components {
             user_ids?: string[];
             /** Grants */
             grants?: {
-                [key: string]: "viewer" | "editor" | "owner";
+                [key: string]: string;
             };
             /** Version */
             version?: number | null;
@@ -1711,10 +1742,9 @@ export interface components {
             folder_id?: string | null;
             /**
              * Status
-             * @default active
              * @enum {string}
              */
-            status: "draft" | "active" | "deprecated" | "archived";
+            status?: "draft" | "active" | "deprecated" | "archived";
             /**
              * Tags
              * @default []
@@ -1731,19 +1761,6 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
         /** Visit */
         Visit: {
             /** Token */
@@ -1755,7 +1772,7 @@ export interface components {
             password: string;
         };
         Avatar: {
-            avatar: null | ("fox" | "panda" | "cat" | "koala" | "owl" | "penguin" | "tiger" | "rabbit") | string;
+            avatar: string | null;
         };
         BadgeSelection: {
             badges: string[];
@@ -1809,7 +1826,7 @@ export interface components {
             /** Workspace Ids */
             workspace_ids: string[];
             /** Scopes */
-            scopes: ("read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload")[];
+            scopes: components["schemas"]["TokenScope"][];
             /** Access Workspace Ids */
             access_workspace_ids: string[];
             version: number;
@@ -1839,15 +1856,276 @@ export interface components {
             start_offset?: number;
             /** @constant */
             anchor_format?: 1;
+            /**
+             * Format: uuid
+             * @description 同一账号同一操作的重试使用同一 UUID，保留 90 天。
+             */
+            operation_id?: string;
         };
         EditAnnotation: {
             version: number;
             content?: string;
             /** @enum {string} */
             status?: "pending" | "resolved";
+            /**
+             * Format: uuid
+             * @description 同一账号同一操作的重试使用同一 UUID，保留 90 天。
+             */
+            operation_id?: string;
         };
         DeleteAnnotation: {
             version: number;
+            /**
+             * Format: uuid
+             * @description 同一账号同一操作的重试使用同一 UUID，保留 90 天。
+             */
+            operation_id?: string;
+        };
+        ApiError: {
+            code: string;
+            message: string;
+        };
+        HealthResult: {
+            status: string;
+        };
+        ServerCapabilities: {
+            server_version: string;
+            api_version: string;
+            annotations: boolean;
+            annotation_tokens: boolean;
+            annotation_sync: boolean;
+            voice_annotations: boolean;
+            /** Format: int64 */
+            anchor_format: number;
+        };
+        Account: {
+            id: string;
+            username: string;
+            created_at: string;
+            avatar?: string | null;
+            deleted_at: string | null;
+            is_active: boolean;
+            is_admin: boolean;
+            appearance?: components["schemas"]["Appearance"];
+        };
+        Success: {
+            ok: boolean;
+        };
+        WorkspaceEntry: {
+            id: string;
+            name: string;
+            created_at: string;
+            role: string;
+            sharing_enabled: boolean;
+        };
+        ProjectEntry: {
+            id: string;
+            workspace_id: string;
+            name: string;
+            created_at: string;
+            deleted_at: string | null;
+        };
+        FolderEntry: {
+            id: string;
+            project_id: string;
+            name: string;
+            created_at: string;
+            parent_id: string | null;
+            /** Format: int64 */
+            sort_order: number;
+        };
+        ResourceLocation: {
+            wid: string;
+            pid: string;
+        };
+        DocumentReference: {
+            id: string;
+            title: string;
+        };
+        DocumentEntry: {
+            id: string;
+            created_at: string;
+            updated_at: string;
+            project_id: string;
+            status: string;
+            current_revision_id: string;
+            title: string;
+            created_by: string;
+            author: string;
+            product_version: string;
+            folder_id: string | null;
+            deleted_at: string | null;
+            /** Format: int64 */
+            revision_number: number;
+            tags: string[];
+            links: components["schemas"]["Link"][];
+            avatar: string | null;
+            creator_id?: string;
+            last_action: string | null;
+            last_actor: string | null;
+            last_actor_avatar: string | null;
+            last_actor_id: string | null;
+        };
+        ArticleDetail: {
+            id: string;
+            created_at: string;
+            updated_at: string;
+            project_id: string;
+            status: string;
+            current_revision_id: string;
+            title: string;
+            created_by: string;
+            author: string;
+            product_version: string;
+            content: string;
+            change_summary: string;
+            folder_id: string | null;
+            deleted_at: string | null;
+            /** Format: int64 */
+            revision_number: number;
+            tags: string[];
+            links: components["schemas"]["Link"][];
+            avatar: string | null;
+            effective_at: string | null;
+            backlinks?: components["schemas"]["DocumentReference"][];
+            draft?: components["schemas"]["Save"] | null;
+        };
+        RevisionEntry: {
+            id: string;
+            created_at: string;
+            created_by: string;
+            document_id: string;
+            title: string;
+            product_version: string;
+            change_summary: string;
+            author: string;
+            /** Format: int64 */
+            revision_number: number;
+            effective_at: string | null;
+            restored_from_revision_id: string | null;
+            avatar: string | null;
+        };
+        RevisionDetail: {
+            id: string;
+            created_at: string;
+            created_by: string;
+            document_id: string;
+            title: string;
+            product_version: string;
+            change_summary: string;
+            content: string;
+            /** Format: int64 */
+            revision_number: number;
+            effective_at: string | null;
+            restored_from_revision_id: string | null;
+        };
+        MemoEntry: {
+            id: string;
+            project_id: string;
+            created_by: string;
+            title: string;
+            content: string;
+            status: string;
+            created_at: string;
+            updated_at: string;
+            resolved_at: string | null;
+            converted_by: string | null;
+            document_id: string | null;
+        };
+        SearchHit: {
+            id: string;
+            kind: string;
+            project_id: string;
+            project: string;
+            workspace_id: string;
+            title: string;
+            excerpt: string;
+            document_id: string | null;
+            /** Format: int64 */
+            revision_number: number | null;
+        };
+        AttachmentEntry: {
+            id: string;
+            project_id: string;
+            original_filename: string;
+            content_type: string;
+            sha256: string;
+            created_by: string;
+            created_at: string;
+            /** Format: int64 */
+            size: number;
+            url?: string;
+            draft_id?: string | null;
+        };
+        PersonalAnnotation: {
+            id: string;
+            owner_id: string;
+            content: string;
+            created_at: string;
+            updated_at: string;
+            /** @enum {string} */
+            status: "pending" | "resolved";
+            /** @enum {string} */
+            source: "visible" | "hidden" | "deleted";
+            /** Format: int64 */
+            version: number;
+            workspace_id: string | null;
+            workspace_name: string | null;
+            project_id: string | null;
+            project_name: string | null;
+            document_id: string | null;
+            title: string | null;
+            quote: string | null;
+            prefix: string | null;
+            suffix: string | null;
+            revision_id: string | null;
+            resolved_at: string | null;
+            /** Format: int64 */
+            start_offset: number | null;
+            /** Format: int64 */
+            end_offset: number | null;
+            /** Format: int64 */
+            anchor_format: number | null;
+            /** Format: int64 */
+            revision_number: number | null;
+        };
+        AnnotationSource: {
+            workspace_id: string;
+            workspace_name: string;
+            project_id: string;
+            project_name: string;
+            document_id: string;
+            title: string;
+        };
+        AnnotationChange: {
+            id: string;
+            /** @enum {string} */
+            kind: "upsert" | "delete";
+            annotation?: components["schemas"]["PersonalAnnotation"];
+        };
+        AnnotationChanges: {
+            next_cursor: string;
+            has_more: boolean;
+            events: components["schemas"]["AnnotationChange"][];
+        };
+        /** @enum {string} */
+        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload" | "annotation:read" | "annotation:manage";
+        /** @description summary=true 仅返回 pending。其余请求返回 items、sources、page 和 total。 */
+        AnnotationResult: {
+            items?: components["schemas"]["PersonalAnnotation"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int64 */
+            page?: number;
+            sources?: components["schemas"]["AnnotationSource"][];
+            /** Format: int64 */
+            pending?: number;
+        };
+        CreatedWorkspace: {
+            id: string;
+            name: string;
+            created_at: string;
+            sharing_enabled: boolean;
         };
     };
     responses: never;
@@ -1867,13 +2145,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthResult"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -1887,7 +2174,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1896,12 +2183,23 @@ export interface operations {
                     "application/json": components["schemas"]["StartupStatus"];
                 };
             };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     setup_api_v1_auth_setup_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path?: never;
             cookie?: never;
         };
@@ -1911,22 +2209,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Account"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -1934,7 +2232,9 @@ export interface operations {
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path?: never;
             cookie?: never;
         };
@@ -1944,22 +2244,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Account"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -1967,19 +2267,30 @@ export interface operations {
     logout_api_v1_auth_logout_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -1993,13 +2304,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2007,7 +2327,9 @@ export interface operations {
     password_api_v1_auth_me_patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path?: never;
             cookie?: never;
         };
@@ -2017,22 +2339,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Success"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2079,13 +2401,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2114,13 +2436,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2149,13 +2471,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2184,13 +2506,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2215,13 +2537,13 @@ export interface operations {
                     "application/json": components["schemas"]["DeletionPreview"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2268,13 +2590,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2299,13 +2621,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2341,13 +2663,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2414,13 +2736,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2449,13 +2771,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2482,13 +2804,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2517,13 +2839,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2548,13 +2870,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2582,13 +2904,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2618,13 +2940,13 @@ export interface operations {
                     "application/json": components["schemas"]["AuditRecord"][];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2739,13 +3061,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2792,13 +3114,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2812,13 +3134,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["WorkspaceEntry"][];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2842,16 +3173,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CreatedWorkspace"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2880,13 +3211,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2911,13 +3242,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2946,13 +3277,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -2970,22 +3301,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3011,16 +3342,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectEntry"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3045,13 +3376,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3080,13 +3411,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3111,13 +3442,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3133,22 +3464,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FolderEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3177,13 +3508,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3208,13 +3539,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3243,13 +3574,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3266,22 +3597,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ResourceLocation"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3299,22 +3630,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DocumentEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3324,7 +3655,9 @@ export interface operations {
             query?: {
                 draft_id?: string | null;
             };
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3336,22 +3669,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArticleDetail"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3367,22 +3700,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": string[];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3398,22 +3731,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArticleDetail"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3437,16 +3770,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Success"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3454,7 +3787,9 @@ export interface operations {
     update_api_v1_documents__id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3466,22 +3801,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArticleDetail"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3503,16 +3838,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArticleDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3537,13 +3872,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3572,13 +3907,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3607,13 +3942,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3638,13 +3973,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3660,22 +3995,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RevisionEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3692,22 +4027,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RevisionDetail"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3715,7 +4050,9 @@ export interface operations {
     restore_api_v1_documents__id__restore_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3727,22 +4064,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArticleDetail"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3758,22 +4095,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MemoEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3781,7 +4118,9 @@ export interface operations {
     new_note_api_v1_projects__id__memos_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3793,22 +4132,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MemoEntry"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3816,7 +4155,9 @@ export interface operations {
     edit_note_api_v1_memos__id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3828,22 +4169,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["MemoEntry"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3851,7 +4192,9 @@ export interface operations {
     convert_api_v1_memos__id__convert_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3863,22 +4206,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArticleDetail"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3894,22 +4237,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DocumentReference"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3931,22 +4274,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SearchHit"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -3975,13 +4318,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4010,13 +4353,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4044,13 +4387,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4075,13 +4418,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4108,13 +4451,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4142,13 +4485,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4173,13 +4516,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4204,13 +4547,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4228,22 +4571,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AttachmentEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4253,7 +4596,9 @@ export interface operations {
             query?: {
                 draft_id?: string | null;
             };
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -4265,22 +4610,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AttachmentEntry"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4296,22 +4641,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/octet-stream": string;
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4337,13 +4682,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4368,13 +4713,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4401,13 +4746,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4685,13 +5030,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4716,13 +5061,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectPurgePreview"];
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4751,13 +5096,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4786,13 +5131,13 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
+            /** @description 输入无效 */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4917,6 +5262,7 @@ export interface operations {
                 document_id?: string;
                 page?: number;
                 summary?: boolean;
+                sort?: "updated" | "created";
             };
             header?: never;
             path?: never;
@@ -4924,13 +5270,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AnnotationResult"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4946,13 +5301,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PersonalAnnotation"][];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4960,7 +5324,9 @@ export interface operations {
     createAnnotation: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -4972,13 +5338,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PersonalAnnotation"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -4994,13 +5369,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PersonalAnnotation"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -5008,7 +5392,9 @@ export interface operations {
     deleteAnnotation: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -5020,13 +5406,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -5034,7 +5429,9 @@ export interface operations {
     editAnnotation: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -5046,13 +5443,83 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PersonalAnnotation"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerCapabilities"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    annotationChanges: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationChanges"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

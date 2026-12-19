@@ -158,3 +158,203 @@ fn annotation_inbox_and_exports() {
         assert!(!String::from_utf8_lossy(&data).contains("隐私文字"));
     }
 }
+
+/// 令牌投影、筛选项、计数、详情与写入必须同时受范围和权限限制。
+#[test]
+fn annotation_token_boundaries() {
+    let (_s, c, w, p) = owner();
+    let other = id(&c.post(
+        format!("workspaces/{w}/projects"),
+        json!({"name":"其他项目"}),
+    ));
+    let add = |project: &str, title: &str| {
+        let d = c.doc(project, json!({"title":title,"content":"内容"}));
+        let n = c.post(
+            format!("{}/annotations", path(&d)),
+            json!({"revision_id":revision(&d),"content":title}),
+        );
+        (d, format!("annotations/{}", id(&n)))
+    };
+    let (doc, first) = add(&p, "甲");
+    let (_, second) = add(&other, "乙");
+    c.error(
+        "POST",
+        "tokens",
+        json!({"name":"缺少读取","project_ids":[p],"scopes":["annotation:manage"]}),
+        422,
+    );
+    let token = c.post("tokens", json!({"name":"测试批注","project_ids":[p]}));
+    let a = c.bearer(&token);
+    a.error("GET", "annotations", V::Null, 403);
+    let grant = |v: i32, scopes: V| {
+        c.patch(format!("tokens/{}",id(&token)),json!({"name":"测试批注","version":v,"project_ids":[p],"workspace_ids":[],"access_workspace_ids":[],"scopes":scopes}));
+    };
+    grant(1, json!(["annotation:read"]));
+    assert_eq!(a.get(&first)["content"], "甲");
+    let page = a.get("annotations");
+    assert_eq!(page["total"], 1);
+    assert_eq!(list(&page["sources"]).len(), 1);
+    assert_eq!(a.get("annotations?summary=true")["pending"], 1);
+    assert_eq!(a.get("annotations?q=乙")["total"], 0);
+    a.error("GET", &second, V::Null, 404);
+    a.error("PATCH", &first, json!({"version":1,"content":"越权"}), 403);
+    grant(2, json!(["annotation:read", "annotation:manage"]));
+    a.error("GET", "annotations/changes", V::Null, 403);
+    a.error("DELETE", &second, json!({"version":1}), 404);
+    let edit =
+        json!({"version":1,"content":"新想法","operation_id":uuid::Uuid::new_v4().to_string()});
+    a.patch(&first, edit.clone());
+    c.delete(path(&doc));
+    assert_eq!(a.get("annotations")["total"], 0);
+    assert_eq!(a.get("annotations?summary=true")["pending"], 0);
+    a.error("PATCH", &first, edit, 404);
+    a.error("GET", &first, V::Null, 404);
+    c.post(format!("{}/recover", path(&doc)), V::Null);
+    grant(3, json!(["read"]));
+    a.error("GET", &first, V::Null, 403);
+}
+
+/// 按游标分批拉取，验证并发写入、操作去重、来源屏蔽、删除和跨账号重建。
+#[test]
+fn annotation_sync() {
+    let (s, c, w, p) = owner();
+    let d = c.doc(&p, json!({"title":"同步","content":"不要泄露"}));
+    let notes = format!("{}/annotations", path(&d));
+    let pull = |last: &V| {
+        format!(
+            "annotations/changes?limit=1&cursor={}",
+            last["next_cursor"].as_str().unwrap()
+        )
+    };
+    let op = || uuid::Uuid::new_v4().to_string();
+    let create = json!({"revision_id":revision(&d),"content":"第一条","operation_id":op(),"quote":"不要泄露","start_offset":0,"anchor_format":1});
+    let first = c.post(&notes, create.clone());
+    assert_eq!(c.post(&notes, create.clone()), first);
+    let mut changed = create.clone();
+    changed["content"] = json!("重用操作");
+    c.error("POST", &notes, changed, 409);
+    let item = format!("annotations/{}", id(&first));
+    let second = c.post(
+        &notes,
+        json!({"revision_id":revision(&d),"content":"第二条"}),
+    );
+    let page = c.get("annotations/changes?limit=1");
+    assert_eq!(page["has_more"], true);
+    assert_eq!(page["events"][0]["annotation"], first);
+    let edit = json!({"version":1,"operation_id":op(),"content":"新版本"});
+    assert_eq!(c.patch(&item, edit.clone())["version"], 2);
+    assert_eq!(c.patch(&item, edit)["version"], 2);
+    let next = c.get(pull(&page));
+    assert_eq!(next["events"][0]["annotation"], second);
+    assert_eq!(next["has_more"], true);
+    let delta = c.get(pull(&next));
+    assert_eq!(delta["events"][0]["annotation"]["version"], 2);
+    assert_eq!(c.get(pull(&delta))["events"], json!([]));
+    c.delete(path(&d));
+    let hidden = c.get(pull(&delta));
+    assert_eq!(hidden["events"][0]["annotation"]["source"], "hidden");
+    assert!(!hidden.to_string().contains("不要泄露"));
+    c.post(format!("{}/recover", path(&d)), V::Null);
+    let recovered = c.get(format!(
+        "annotations/changes?cursor={}",
+        delta["next_cursor"].as_str().unwrap()
+    ));
+    assert_eq!(list(&recovered["events"]).len(), 2);
+    assert_eq!(recovered["events"][0]["annotation"]["source"], "visible");
+    let delete = json!({"version":2,"operation_id":op()});
+    success(c.send("DELETE", &item, delete.clone()));
+    success(c.send("DELETE", &item, delete));
+    c.error("POST", &notes, create, 404);
+    let removed = c.get(pull(&recovered));
+    assert_eq!(
+        removed["events"],
+        json!([{"kind":"delete","id":id(&first)}])
+    );
+    assert_eq!(
+        c.error("GET", "annotations/changes?cursor=broken", V::Null, 410)["code"],
+        "SYNC_RESET"
+    );
+    c.user("sync-user");
+    let reader = s.login("sync-user");
+    reader.error("GET", pull(&page), V::Null, 410);
+    let before = reader.get("annotations/changes");
+    c.assign(&w, "sync-user", "viewer");
+    reader.error("GET", pull(&before), V::Null, 410);
+    let archive = s.backup();
+    let dest = tempfile::tempdir().unwrap();
+    snapshot("restore", &dest.path().join("data"), &archive);
+    let (restored, mut stdout) = Server::start_in(dest, "");
+    std::thread::spawn(move || std::io::copy(&mut stdout, &mut std::io::sink()));
+    let login = restored.login("admin");
+    login.error("GET", pull(&removed), V::Null, 410);
+    assert_eq!(login.get("annotations")["total"], 1);
+}
+
+/// 用实际 HTTP 响应校验移动端依赖的模型，避免只验证请求或生成的类型。
+#[test]
+fn mobile_contract() {
+    let (_server, c, w, p) = owner();
+    let spec = c.get("openapi.json");
+    let validate = |route: &str, body: V| {
+        let schema = &spec["paths"][format!("/api/v1/{route}")]["get"]["responses"]["200"]["content"]
+            ["application/json"]["schema"];
+        assert!(schema.as_object().is_some_and(|s| !s.is_empty()), "{route}");
+        let root = json!({"components":spec["components"],"allOf":[schema]});
+        if let Err(err) = jsonschema::validator_for(&root).unwrap().validate(&body) {
+            panic!("{route} {} {err}", err.instance_path());
+        }
+    };
+    let d = c.doc(&p, json!({"title":"移动测试","content":"甲😀乙丙"}));
+    let url = path(&d);
+    let a = c.post(format!("{url}/annotations"),json!({"revision_id":revision(&d),"content":"私人想法","quote":"乙丙","start_offset":2,"anchor_format":1}));
+    c.file(&p, "sample.txt");
+    c.post(
+        format!("projects/{p}/memos"),
+        json!({"title":"移动备忘","content":"记录"}),
+    );
+    for name in [
+        "capabilities",
+        "health",
+        "auth/status",
+        "auth/me",
+        "workspaces",
+        "annotations",
+        "annotations/changes",
+    ] {
+        validate(name, c.get(name));
+    }
+    validate(
+        "workspaces/{id}/projects",
+        c.get(format!("workspaces/{w}/projects")),
+    );
+    for resource in ["documents", "memos", "folders", "attachments"] {
+        validate(
+            &format!("projects/{{id}}/{resource}"),
+            c.get(format!("projects/{p}/{resource}")),
+        );
+    }
+    validate("search", c.get(format!("search?project_id={p}&q=移动")));
+    validate("documents/{id}", c.get(&url));
+    validate(
+        "documents/{id}/revisions",
+        c.get(format!("{url}/revisions")),
+    );
+    validate(
+        "documents/{id}/revisions/{revision_id}",
+        c.get(format!("{url}/revisions/{}", revision(&d))),
+    );
+    validate(
+        "documents/{id}/annotations",
+        c.get(format!("{url}/annotations")),
+    );
+    validate("annotations", c.get("annotations?summary=true"));
+    let item = format!("annotations/{}", id(&a));
+    validate("annotations/{id}", c.get(&item));
+    c.delete(&url);
+    validate("annotations/{id}", c.get(&item));
+    validate("annotations/changes", c.get("annotations/changes"));
+    c.send("DELETE", &item, json!({"version":1}))
+        .error_for_status()
+        .unwrap();
+    validate("annotations/changes", c.get("annotations/changes"));
+}

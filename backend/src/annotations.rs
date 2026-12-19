@@ -1,4 +1,5 @@
-//! 个人批注只属于登录账号，原文信息始终经授权视图读取。
+//! 个人批注按本人及令牌授权范围隔离，原文信息始终经授权视图读取。
+mod sync;
 use super::*;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -66,19 +67,36 @@ fn anchor(row: &mut V, body: &V, markdown: &str) -> Result<()> {
 
 /// 先按本人和可见来源筛选，再统计并分页。导航角标仅查询待处理总数。
 async fn inbox(c: &mut Ctx, owner: &str, p: &V) -> Result<V> {
+    let projects = c
+        .token
+        .is_object()
+        .then(|| c.token["project_ids"].to_string());
+    let scope = "FROM personal_annotations WHERE owner_id=?1 AND (?2 IS NULL OR project_id IN (SELECT value FROM json_each(?2)))";
     if p["summary"] == true {
-        return Ok(
-            json!({"pending":count!(c,"SELECT COUNT(*) FROM annotations WHERE owner_id=? AND status='pending'",owner)}),
+        let pending = count!(
+            c,
+            &format!("SELECT COUNT(*) {scope} AND status='pending'"),
+            owner,
+            projects
         );
+        return Ok(json!({"pending":pending}));
     }
     let sources = rows!(
         c,
-        "SELECT DISTINCT workspace_id,workspace_name,project_id,project_name,document_id,title FROM personal_annotations WHERE owner_id=? AND document_id IS NOT NULL ORDER BY workspace_name,project_name,title",
-        owner
+        &format!(
+            "SELECT DISTINCT workspace_id,workspace_name,project_id,project_name,document_id,title {scope} AND document_id IS NOT NULL ORDER BY workspace_name,project_name,title"
+        ),
+        owner,
+        &projects
     );
-    let filter="FROM personal_annotations WHERE owner_id=?1 AND (?2='' OR status=?2)
-        AND (?3='' OR workspace_id=?3) AND (?4='' OR project_id=?4) AND (?5='' OR document_id=?5)
-        AND (?6='' OR instr(lower(content),lower(?6)) OR instr(lower(title),lower(?6)) OR instr(lower(quote),lower(?6)))";
+    let filter=format!("{scope} AND (?3='' OR status=?3)
+        AND (?4='' OR workspace_id=?4) AND (?5='' OR project_id=?5) AND (?6='' OR document_id=?6)
+        AND (?7='' OR instr(lower(content),lower(?7)) OR instr(lower(title),lower(?7)) OR instr(lower(quote),lower(?7)))");
+    let order = if p["sort"] == "created" {
+        "created_at"
+    } else {
+        "updated_at"
+    };
     let status = p.s("status");
     let w = p.s("workspace_id");
     let project = p.s("project_id");
@@ -88,6 +106,7 @@ async fn inbox(c: &mut Ctx, owner: &str, p: &V) -> Result<V> {
         c,
         &format!("SELECT COUNT(*) {filter}"),
         owner,
+        &projects,
         status,
         w,
         project,
@@ -100,8 +119,9 @@ async fn inbox(c: &mut Ctx, owner: &str, p: &V) -> Result<V> {
         .min(((total + 19) / 20).max(1));
     let items = rows!(
         c,
-        &format!("SELECT * {filter} ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET ?7"),
+        &format!("SELECT * {filter} ORDER BY {order} DESC,id DESC LIMIT 20 OFFSET ?8"),
         owner,
+        &projects,
         status,
         w,
         project,
@@ -126,6 +146,7 @@ async fn create(c: &mut Ctx, owner: &str, doc: &str, b: &V) -> Result<V> {
             id,
             owner
         ) {
+            check(c.allowed(old.s("project_id")), 404, "资源不存在")?;
             check(
                 old["revision_id"] == rid
                     && old["content"] == content
@@ -152,8 +173,37 @@ async fn create(c: &mut Ctx, owner: &str, doc: &str, b: &V) -> Result<V> {
     ))
 }
 
-/// 写操作在同一写事务内核对所有者和版本，失去原文权限仍可处理本人文字。
+/// 令牌不得查看授权范围外或已脱离来源的批注，统一按不存在处理。
+async fn get(c: &mut Ctx, owner: &str, id: &str) -> Result<V> {
+    let row = one!(
+        c,
+        "SELECT * FROM personal_annotations WHERE id=? AND owner_id=?",
+        id,
+        owner
+    );
+    check(c.allowed(row.s("project_id")), 404, "资源不存在")?;
+    Ok(row)
+}
+
+/// 个人同步仅使用会话，令牌不能通过同步流枚举其他项目。
+pub async fn changes(c: &mut Ctx, p: &V) -> Result<V> {
+    check(c.token.is_null(), 403, "仅限本人会话同步")?;
+    sync::pull(c, p).await
+}
+
+/// 所有批注写入都在同一事务内校验版本和重试标识。
 pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
+    if matches!(
+        i.op,
+        Op::CreateAnnotation | Op::EditAnnotation | Op::DeleteAnnotation
+    ) {
+        return sync::write(c, i).await;
+    }
+    apply(c, i).await
+}
+
+/// 登录账号失去原文权限后仍可在个人汇总中处理自写文字。
+async fn apply(c: &mut Ctx, i: &Input) -> Result<V> {
     let owner = c.me.s("id").to_owned();
     let id = &i.id;
     let b = &i.body;
@@ -173,12 +223,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         }
         _ => {}
     }
-    let old = one!(
-        c,
-        "SELECT * FROM personal_annotations WHERE id=? AND owner_id=?",
-        id,
-        &owner
-    );
+    let old = get(c, &owner, id).await?;
     if i.op == Op::Annotation {
         return Ok(old);
     }

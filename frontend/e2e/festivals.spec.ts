@@ -52,7 +52,7 @@ test("按服务端时间跨零点切换，访客可关闭，分享页面不加�
     "new-year",
   );
   await page.goto("/#/s/invalid");
-  await expect(page.locator(".shared-page")).toBeVisible();
+  await expect(page.locator('[data-page="share-unavailable"]')).toBeVisible();
   await expect(page.locator(".festival-art")).toHaveCount(0);
 });
 

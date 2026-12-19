@@ -81,3 +81,76 @@ LEFT JOIN projects p ON p.id=d.project_id AND p.deleted_at IS NULL AND EXISTS (
 LEFT JOIN workspaces w ON w.id=p.workspace_id
 LEFT JOIN document_revisions r ON p.id IS NOT NULL AND r.id=a.revision_id
 LEFT JOIN document_revisions cur ON p.id IS NOT NULL AND cur.id=d.current_revision_id;
+
+-- 移动端批注同步。每条批注仅记录最后一次变更位置，不复制正文和摘录。
+CREATE TABLE annotation_streams (
+    owner_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    epoch TEXT NOT NULL DEFAULT (lower(hex(randomblob(32)))),
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE annotation_changes (
+    owner_id TEXT NOT NULL REFERENCES annotation_streams(owner_id) ON DELETE CASCADE,
+    annotation_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    removed_at INTEGER,
+    PRIMARY KEY(owner_id,annotation_id),
+    UNIQUE(owner_id,position)
+);
+CREATE INDEX annotation_expiry ON annotation_changes(owner_id, removed_at) WHERE removed_at IS NOT NULL;
+CREATE INDEX annotation_sources ON annotations(document_id);
+CREATE TABLE annotation_operations (
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    operation_id TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    annotation_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY(owner_id,operation_id)
+);
+CREATE INDEX annotation_retries ON annotation_operations(owner_id,created_at);
+
+CREATE TRIGGER init_annotation_stream AFTER INSERT ON users BEGIN
+    INSERT INTO annotation_streams(owner_id) VALUES(NEW.id);
+END;
+INSERT INTO annotation_streams(owner_id) SELECT id FROM users;
+
+-- 插入、编辑、来源变化和删除都在原写事务中推进该账号的单调序号。
+CREATE TRIGGER sync_annotation_insert AFTER INSERT ON annotations BEGIN
+    UPDATE annotation_streams SET position=position+1 WHERE owner_id=NEW.owner_id;
+    INSERT INTO annotation_changes(owner_id,annotation_id,position)
+        SELECT owner_id,NEW.id,position FROM annotation_streams WHERE owner_id=NEW.owner_id
+        ON CONFLICT(owner_id,annotation_id) DO UPDATE SET position=excluded.position,removed_at=NULL;
+END;
+CREATE TRIGGER sync_annotation_update AFTER UPDATE ON annotations BEGIN
+    UPDATE annotation_streams SET position=position+1 WHERE owner_id=NEW.owner_id;
+    UPDATE annotation_changes SET position=(SELECT position FROM annotation_streams WHERE owner_id=NEW.owner_id)
+        WHERE owner_id=NEW.owner_id AND annotation_id=NEW.id;
+END;
+CREATE TRIGGER sync_annotation_delete AFTER DELETE ON annotations BEGIN
+    UPDATE annotation_streams SET position=position+1 WHERE owner_id=OLD.owner_id;
+    UPDATE annotation_changes SET position=(SELECT position FROM annotation_streams WHERE owner_id=OLD.owner_id),
+        removed_at=unixepoch() WHERE owner_id=OLD.owner_id AND annotation_id=OLD.id;
+END;
+
+-- 已运行早期开发版的实例可按此段初始化同步位置。
+INSERT INTO annotation_changes(owner_id,annotation_id,position)
+    SELECT owner_id,id,row_number() OVER (PARTITION BY owner_id ORDER BY id) FROM annotations;
+UPDATE annotation_streams SET position=(SELECT count(*) FROM annotations WHERE owner_id=annotation_streams.owner_id);
+
+-- 仅触发重新投影，不改个人文字的版本、处理状态或更新时间。
+CREATE TRIGGER sync_annotation_document AFTER UPDATE OF current_revision_id,deleted_at ON documents
+WHEN NEW.current_revision_id IS NOT OLD.current_revision_id OR NEW.deleted_at IS NOT OLD.deleted_at BEGIN
+    UPDATE annotations SET document_id=document_id WHERE document_id=NEW.id;
+END;
+CREATE TRIGGER sync_annotation_project AFTER UPDATE OF workspace_id,deleted_at,name ON projects BEGIN
+    UPDATE annotations SET document_id=document_id WHERE document_id IN
+        (SELECT id FROM documents WHERE project_id=NEW.id);
+END;
+CREATE TRIGGER sync_annotation_workspace AFTER UPDATE OF name ON workspaces BEGIN
+    UPDATE annotations SET document_id=document_id WHERE document_id IN
+        (SELECT d.id FROM documents d JOIN projects p ON p.id=d.project_id WHERE p.workspace_id=NEW.id);
+END;
+CREATE TRIGGER forget_annotation_sync AFTER UPDATE OF deleted_at ON users
+WHEN NEW.deleted_at IS NOT NULL BEGIN
+    DELETE FROM annotation_operations WHERE owner_id=NEW.id;
+    DELETE FROM annotation_streams WHERE owner_id=NEW.id;
+END;

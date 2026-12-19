@@ -93,6 +93,8 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
             | Op::Folders
             | Op::Files
             | Op::TokenIdentity => "read",
+            Op::Annotations | Op::Annotation | Op::DocumentAnnotations => "annotation:read",
+            Op::CreateAnnotation | Op::EditAnnotation | Op::DeleteAnnotation => "annotation:manage",
             Op::CreateDocument => "doc:create",
             Op::UpdateDocument => "doc:update",
             Op::TrashDocument => "doc:delete",
@@ -159,6 +161,10 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
         }
         c.token = token;
         c.require(scope)?;
+        if scope.starts_with("annotation:") {
+            c.require("read")?;
+            c.require("annotation:read")?;
+        }
         check(
             i.params["trash"] != true
                 && i.params["draft"] != true
@@ -341,6 +347,11 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
             scopes.push(scope.clone());
         }
     }
+    check(
+        !b.has("scopes", "annotation:manage") || b.has("scopes", "annotation:read"),
+        422,
+        "管理个人批注需要同时授权读取个人批注",
+    )?;
     let create = b.has("scopes", "workspace:create");
     let project = b.has("scopes", "project:create");
     valid(
