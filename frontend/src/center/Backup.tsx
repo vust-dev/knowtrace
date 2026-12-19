@@ -214,9 +214,12 @@ export function Backup({ onDirty }: Props) {
       )}
       <UnsavedSettings dirty={!!draft} />
       <h3>WebDAV 备份</h3>
-      <p>
-        最近成功　{data.last ? beijingTime(data.last) : "暂无"}　·　下次计划　
-        {data.next ? beijingTime(data.next) : "未启用"}（北京时间）
+      <p className="backup-times" data-slot="backup-times">
+        <span>最近成功　{data.last ? beijingTime(data.last) : "暂无"}</span>
+        <span>
+          下次计划　{data.next ? beijingTime(data.next) : "未启用"}
+          <span className="backup-zone">（北京时间）</span>
+        </span>
       </p>
       <Space wrap>
         <Button
@@ -252,6 +255,7 @@ export function Backup({ onDirty }: Props) {
         >
           <Input
             id="dav-url"
+            className="settings-url"
             value={cfg.url}
             placeholder="https://dav.example.com/webdav/test/"
             onChange={(e) =>

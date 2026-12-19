@@ -115,3 +115,37 @@ test("加密密码至少六个字符，两次一致才允许保存", async ({ pa
   await expect(password).toHaveValue("");
   await expect(confirm).toHaveValue("");
 });
+
+test("系统管理在宽屏展开说明区域，窄屏表单不横向溢出", async ({ page }) => {
+  await signIn(page);
+  for (const width of [2560, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+    for (const section of [
+      "basic",
+      "security",
+      "attachments",
+      "incentives",
+      "data",
+    ]) {
+      await page.goto("/#/settings/" + section);
+      const panel = page.locator(
+        section === "data"
+          ? '[data-page="data-management"]'
+          : `[data-page="system-${section}"]`,
+      );
+      await expect(panel).toBeVisible();
+      if (section === "data") {
+        await page.getByRole("tab", { name: "数据备份" }).click();
+        await expect(panel.locator("#dav-url")).toBeVisible();
+        if (width === 2560) {
+          await expect(panel.locator("#dav-url")).toHaveCSS("width", "800px");
+          await expect(panel.locator("#dav-user")).toHaveCSS("width", "600px");
+        }
+      }
+      if (width === 2560) await expect(panel).toHaveCSS("width", "1200px");
+      await expect
+        .poll(() => panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
+        .toBe(true);
+    }
+  }
+});

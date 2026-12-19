@@ -56,7 +56,7 @@ export function DataManagement() {
     else change();
   }
   return (
-    <div className="narrow" data-page="data-management">
+    <div className="system-settings" data-page="data-management">
       <Tabs
         activeKey={tab}
         onChange={switchTab}
@@ -100,7 +100,7 @@ function SettingsForm({
         JSON.stringify(value) !== JSON.stringify(info[key as keyof Info]),
     );
   return (
-    <div className="narrow">
+    <div className="system-settings" data-page={`system-${section}`}>
       <Form
         form={form}
         layout="vertical"
@@ -172,6 +172,7 @@ function BasicSettings({ info }: { info: Info }) {
         extra="仅填写协议、主机和端口。留空时优先使用环境变量，其次使用当前浏览器地址。"
       >
         <Input
+          className="settings-url"
           placeholder={info.default_public_url || window.location.origin}
         />
       </Form.Item>

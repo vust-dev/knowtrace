@@ -129,12 +129,35 @@
 .narrow {
   max-width: 510px;
 }
+.system-settings {
+  max-width: 1200px;
+}
+.system-settings .ant-input,
+.system-settings .ant-input-password {
+  max-width: 600px;
+}
+.system-settings .ant-input.settings-url {
+  max-width: 800px;
+}
+.system-settings .ant-select-multiple,
+.system-settings .ant-input-number {
+  max-width: 510px;
+}
+.backup-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.backup-zone {
+  white-space: nowrap;
+}
 .cleanup-fields {
+  max-width: 510px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   column-gap: 20px;
 }
-.narrow .ant-input-number {
+.system-settings .ant-input-number {
   width: 100%;
 }
 @media (max-width: 800px) {
