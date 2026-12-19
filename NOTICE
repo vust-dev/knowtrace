@@ -1,0 +1,15 @@
+KnowTrace
+Copyright (c) 2026 gwj
+GitHub: https://github.com/guowenju
+
+Unless otherwise specified, KnowTrace is licensed under the GNU Affero
+General Public License, version 3 only (SPDX-License-Identifier: AGPL-3.0-only).
+This includes the Rust server and the Web frontend. See LICENSE for the
+full terms.
+
+The following components are separately licensed under the MIT License.
+
+- skills/knowtrace/        See skills/knowtrace/LICENSE
+- backend/openapi.json     See backend/openapi.json.license
+
+Third-party materials retain their respective licenses and copyright notices.
