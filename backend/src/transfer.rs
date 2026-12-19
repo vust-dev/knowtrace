@@ -18,6 +18,8 @@ const TABLES: &[&str] = &[
     "documents",
     "document_revisions",
     "document_activity",
+    "context_entries",
+    "context_history",
     "annotations",
     "document_feedback",
     "attachments",
@@ -146,6 +148,17 @@ async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) 
         > 0
     {
         sqlx::query("UPDATE annotation_streams SET epoch=lower(hex(randomblob(32)))")
+            .execute(&mut *conn)
+            .await?;
+    }
+    if sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='context_epoch'",
+    )
+    .fetch_one(&mut *conn)
+    .await?
+        > 0
+    {
+        sqlx::query("UPDATE context_epoch SET epoch=lower(hex(randomblob(32)))")
             .execute(&mut *conn)
             .await?;
     }
@@ -375,6 +388,8 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         "user_avatars",
         "user_badges",
         "document_activity",
+        "context_entries",
+        "context_history",
         "annotations",
         "document_feedback",
         "cleanup_policies",
@@ -421,6 +436,7 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
             counts[&name] = json!(counts[&name].as_u64().unwrap() + 1);
         }
     }
+    memory::validate_import(c).await?;
     check(
         manifest["counts"] == counts && manifest["sha256"] == format!("{:x}", sha.finalize()),
         400,

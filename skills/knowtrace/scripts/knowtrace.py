@@ -128,6 +128,7 @@ SCOPES = {
     "doc:delete": "删除文章",
     "folder:manage": "管理目录",
     "memo:manage": "管理备忘",
+    "context:manage": "管理项目记忆",
     "annotation:read": "读取个人批注",
     "annotation:manage": "管理个人批注",
     "attachment:upload": "上传附件",
@@ -434,6 +435,83 @@ def find(rows, key):
     raise Failure("当前项目中找不到目标", "NOT_FOUND")
 
 
+def project_context(api: Client, a: argparse.Namespace, base: str, scopes: list[str]):
+    """一次只处理当前项目，进度由调用方按会话保存，禁止自动覆写并发基准。"""
+    path = base + "context"
+    if not api.call("capabilities").get("project_context"):
+        raise Failure("当前服务不支持项目记忆，请使用普通知识检索", "UNSUPPORTED")
+    if (a.action or a.manage) and "context:manage" not in scopes:
+        raise Failure("请在令牌设置中授权管理项目记忆", "MISSING_SCOPE")
+    if a.action:
+        if a.manage or a.changes or a.refresh or a.list_only or a.cursor:
+            raise Failure("管理操作不能与读取选项同时使用", "INVALID_ARGUMENTS")
+        if a.action == "history":
+            return api.call(path + "/history", before=a.before)
+        data = {"base_version": a.version, "base_revision_id": a.revision}
+        target = path + "/entries/" + a.document
+        if a.action == "remove":
+            return api.call(target, "DELETE", **data)
+        if a.action in ("disable", "enable", "review"):
+            if a.action == "review":
+                data["review"] = True
+            else:
+                data["enabled"] = a.action == "enable"
+        else:
+            for key in ("strategy", "summary", "sort_order"):
+                value = getattr(a, key)
+                if value is not None:
+                    data[key] = value
+            if a.action == "add":
+                data["document_id"] = a.document
+                return api.call(path + "/entries", "POST", data)
+        return api.call(target, "PATCH", data)
+    if a.cursor and not a.changes:
+        raise Failure("--cursor 仅可与 --changes 一起使用", "INVALID_ARGUMENTS")
+    if a.changes and a.cursor:
+        result = api.call(path + "/changes", cursor=a.cursor)
+    else:
+        mode = "manage" if a.manage else "list" if a.list_only else "full"
+        result = api.call(path, mode=mode)
+        if a.changes:
+            result["rebuild"] = "未提供本会话游标，本次返回全量记忆，请整体替换"
+    for entry in result["entries"]:
+        entry["url"] = api.url + "/#/doc/" + ident(entry["document_id"])
+    if not result["complete"]:
+        result["warning"] = "始终读取正文超限，未加载项见 omitted，请分篇核对或调整策略"
+    return result
+
+
+def context_parser(commands):
+    """将清单、增量和显式写操作分开，写操作要求传入已核对的基准。"""
+    parser = commands.add_parser("context", help="读取、刷新或管理项目记忆")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--list", dest="list_only", action="store_true", help="仅查看有效清单"
+    )
+    modes.add_argument("--manage", action="store_true", help="查看含停用项的管理清单")
+    modes.add_argument("--refresh", action="store_true", help="重新读取完整记忆")
+    modes.add_argument(
+        "--changes", action="store_true", help="读取本会话增量，缺少游标则全量重建"
+    )
+    parser.add_argument("--cursor", help="本会话已应用的 next_cursor")
+    actions = parser.add_subparsers(dest="action")
+    history = actions.add_parser("history", help="查看管理记录")
+    history.add_argument("--before", type=int, help="读取指定配置序号之前的记录")
+    for name in ("add", "update", "enable", "disable", "review", "remove"):
+        action = actions.add_parser(name)
+        action.add_argument("document", type=ident)
+        action.add_argument(
+            "--version", type=int, required=True, help="当前 config_version"
+        )
+        action.add_argument(
+            "--revision", type=ident, required=True, help="核对过的文章修订 ID"
+        )
+        if name in ("add", "update"):
+            action.add_argument("--strategy", choices=["on_demand", "always"])
+            action.add_argument("--summary", help="按需读取时必填，最多 500 字符")
+            action.add_argument("--order", dest="sort_order", type=int)
+
+
 def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
     """默认限定绑定项目。显式跨项目仅允许列表读取，写入始终检查版本。"""
     try:
@@ -633,6 +711,8 @@ def run(a):
     api.headers["X-KnowTrace-Project"] = pid
     api.headers["X-KnowTrace-Workspace"] = ident(p["workspace_id"])
     base = "projects/" + pid + "/"
+    if a.command == "context":
+        return project_context(api, a, base, info["scopes"])
     if a.command == "annotation":
         return annotation(api, a, info["scopes"])
     if a.command == "search":
@@ -667,6 +747,7 @@ def parse():
         epilog="首次使用请依次运行 login 服务地址、init、status。智能体调用请添加 --json。",
     )
     commands = root.add_subparsers(dest="command", required=True)
+    context_parser(commands)
     login = commands.add_parser("login", help="登录服务并保存登录信息")
     login.add_argument("url", metavar="服务地址")
     login.add_argument(

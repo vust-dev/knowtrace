@@ -1,3 +1,4 @@
+import { MemoryAction, MemoryHint } from "./ProjectMemory";
 import { AnnotatedReading } from "./AnnotatedReading";
 import { Author, ArticleFeedback } from "./Contributions";
 import { ReferenceTarget } from "./referenceTarget";
@@ -51,6 +52,8 @@ export function FixedReader({
 }
 
 export function Reader({
+  root,
+  owner,
   searchTerm,
   space,
   id,
@@ -72,6 +75,7 @@ export function Reader({
           {d.title}
         </small>
         <div className="actions">
+          {owner && <MemoryAction root={root} doc={d} />}
           <Button
             icon={<HistoryOutlined />}
             onClick={() => go("history/" + id)}
@@ -105,6 +109,7 @@ export function Reader({
       <h1 ref={heading}>{d.title}</h1>
       <div className="actions">
         <Tag color="green">{statuses[d.status]}</Tag>
+        <MemoryHint root={root} id={id} owner={owner} />
         {d.tags.map((t) => (
           <Tag key={t}>{t}</Tag>
         ))}

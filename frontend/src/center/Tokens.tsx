@@ -46,6 +46,7 @@ const scopes: Record<Token["scopes"][number], string> = {
   "doc:delete": "删除文章",
   "folder:manage": "管理目录",
   "memo:manage": "管理备忘",
+  "context:manage": "管理项目记忆",
   "annotation:read": "读取个人批注",
   "annotation:manage": "管理个人批注",
   "attachment:upload": "上传附件",
@@ -419,10 +420,14 @@ export function Tokens() {
               }}
             >
               {Object.entries(scopes).map(([value, label]) =>
-                value === "project:create" ? (
+                value === "project:create" || value === "context:manage" ? (
                   <Tooltip
                     key={value}
-                    title="仅工作空间所有者可创建项目。编辑者和查看者无法在该空间内创建项目。"
+                    title={
+                      value === "context:manage"
+                        ? "仅工作空间所有者可管理项目记忆，此权限不授予文章编辑权。"
+                        : "仅工作空间所有者可创建项目。编辑者和查看者无法在该空间内创建项目。"
+                    }
                   >
                     <Checkbox value={value}>{label}</Checkbox>
                   </Tooltip>

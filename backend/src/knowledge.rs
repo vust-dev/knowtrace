@@ -245,6 +245,7 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>) -> Result<V> {
         d["tags"].to_string(),
         id
     );
+    memory::article_changed(c, id, before.s("current_revision_id")).await?;
     if d["status"] == "draft" {
         shares::invalidate(c).await?;
     }
@@ -380,6 +381,7 @@ async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
         id
     );
     exec!(c, "DELETE FROM drafts WHERE document_id=?", id);
+    memory::purge(c, &d).await?;
     exec!(c, "DELETE FROM document_revisions WHERE document_id=?", id);
     exec!(c, "DELETE FROM documents WHERE id=?", id);
     c.audit("document_purged", rev.s("title"), id).await?;
@@ -581,6 +583,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 deleting.then(now),
                 id
             );
+            memory::article_changed(c, id, d.s("current_revision_id")).await?;
             let r = c.revision(id, d.s("current_revision_id")).await?;
             c.audit(
                 if deleting {

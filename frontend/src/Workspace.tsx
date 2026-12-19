@@ -1,3 +1,4 @@
+import { ProjectMemory } from "./ProjectMemory";
 import { DraftInbox } from "./Drafts";
 import { AnnotationInbox, PendingCount } from "./Annotations";
 import { FestivalButton } from "./festivals/Controls";
@@ -32,6 +33,7 @@ import {
 import { KnowledgeTree } from "./KnowledgeTree";
 import {
   BookOutlined,
+  BulbOutlined,
   FileTextOutlined,
   PlusOutlined,
   HistoryOutlined,
@@ -79,6 +81,7 @@ const History = lazy(() =>
 
 const tabs = [
   { id: "library", name: "知识库", icon: <BookOutlined /> },
+  { id: "memory", name: "项目记忆", icon: <BulbOutlined /> },
   { id: "memos", name: "工作备忘", icon: <InboxOutlined /> },
   { id: "annotations", name: "我的批注", icon: <FormOutlined /> },
   { id: "drafts", name: "我的草稿", icon: <FileTextOutlined /> },
@@ -175,7 +178,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     owner,
     canEdit,
   };
-  function openCenter(page: "profile" | "workspaces") {
+  function openCenter(page: "profile" | "workspaces" | "ai?tab=memory") {
     settingsContext(me.id).remember(space?.id || "", pathname + search);
     navigate("/settings/" + page);
   }
@@ -359,6 +362,12 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               pid={project.id}
               wid={space.id}
               navigate={open}
+            />
+          ) : view === "memory" ? (
+            <ProjectMemory
+              {...context}
+              heading={heading}
+              openGuide={() => openCenter("ai?tab=memory")}
             />
           ) : view === "memos" ? (
             <Memos {...context} heading={heading} />

@@ -355,6 +355,9 @@ fn transfer_project_access_and_rollback() {
     let member_token = source.post("tokens", json!({"name":"成员助手","project_ids":[p]}));
     let d = c.doc(&p, json!({"title":"原始文章","content":"原文"}));
     let doc = path(&d);
+    let context = format!("projects/{p}/context");
+    c.post(format!("{context}/entries"),json!({"document_id":id(&d),"base_revision_id":revision(&d),"base_version":0,"strategy":"always"}));
+    let cursor = c.get(&context)["next_cursor"].as_str().unwrap().to_owned();
     source.get(&doc);
     target.error("GET", &doc, V::Null, 403);
     for w in [&a, &b] {
@@ -396,6 +399,14 @@ fn transfer_project_access_and_rollback() {
             .unwrap();
     });
     let result = c.post(&url, body.clone());
+    c.error(
+        "GET",
+        format!("{context}/changes?cursor={cursor}"),
+        V::Null,
+        410,
+    );
+    source.error("GET", &context, V::Null, 403);
+    assert_eq!(target.get(&context)["entries"][0]["title"], "最新文章");
     assert_eq!(result["revoked_shares"], 1);
     assert_eq!(result["updated_tokens"], 3);
     let member_grants = source.get("tokens");

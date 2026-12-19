@@ -1,0 +1,82 @@
+.ai-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: clamp(24px, 4vw, 76px);
+  max-width: 1480px;
+  padding-top: 10px;
+  line-height: 1.75;
+  font-size: 14px;
+}
+.ai-guide section {
+  min-width: 0;
+}
+.ai-guide h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.ai-guide p {
+  color: #526962;
+  margin: 6px 0 12px;
+}
+.ai-guide ol {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0 0;
+  counter-reset: step;
+}
+.ai-guide li {
+  position: relative;
+  padding-left: 40px;
+  margin-bottom: 24px;
+  counter-increment: step;
+}
+.ai-guide li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  width: 26px;
+  line-height: 26px;
+  text-align: center;
+  background: #e3f4ed;
+  color: #08755f;
+  font-weight: 600;
+}
+.ai-guide li strong {
+  font-size: 16px;
+}
+.settings-group [data-ui="ai-menu-label"] {
+  display: inline-flex;
+  width: 4em;
+  justify-content: space-between;
+}
+.ai-prompt {
+  padding: 16px 0;
+  border-bottom: 1px solid #e3ebe7;
+}
+.ai-prompt strong {
+  color: #08755f;
+}
+.ai-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.ai-copy > span {
+  user-select: text;
+}
+.ai-copy button {
+  flex-shrink: 0;
+  color: #52736b;
+}
+.ai-guide li .ai-copy {
+  padding: 12px 14px;
+  background: #f3f8f6;
+  border-radius: 8px;
+}
+.ai-guide [data-slot="login-command"] {
+  font-family: monospace;
+}

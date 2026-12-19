@@ -4,6 +4,92 @@
  */
 
 export interface paths {
+    "/api/v1/projects/{id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description full 返回有效上下文，list 仅列元数据，manage 限所有者并包含停用项。仅完整的全量和增量结果可推进游标。 */
+        get: operations["ReadProjectContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/context/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 按已应用的会话游标获取最终变化。complete 为 false 时保留原基线。 */
+        get: operations["ProjectContextChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/context/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所有者查看记录，按配置序号倒序，每页 50 条。 */
+        get: operations["ProjectContextHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/context/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 按当前 config_version 和文章修订添加，默认按需读取，按需必填摘要。 */
+        post: operations["AddContextEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/context/entries/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 解除精选关系，保留文章。 */
+        delete: operations["RemoveContextEntry"];
+        options?: never;
+        head?: never;
+        /** @description 按 config_version 更新配置，review=true 表示已复核当前修订。 */
+        patch: operations["EditContextEntry"];
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1456,6 +1542,86 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ContextEntry: {
+            document_id: string;
+            title: string;
+            revision_id: string;
+            /** Format: int64 */
+            revision_number: number;
+            url: string;
+            /** @enum {string} */
+            strategy: "always" | "on_demand";
+            summary: string;
+            sort_order: number;
+            enabled: boolean;
+            reviewed_revision_id: string;
+            /** Format: int64 */
+            reviewed_revision_number: number;
+            /** Format: date-time */
+            reviewed_at: string;
+            needs_review: boolean;
+            available: boolean;
+            /** Format: int64 */
+            characters: number;
+            content?: string;
+        };
+        ProjectContext: {
+            project_id: string;
+            /** Format: int64 */
+            memory_version: number;
+            /** Format: int64 */
+            config_version: number;
+            can_manage: boolean;
+            entries: components["schemas"]["ContextEntry"][];
+            removed: string[];
+            complete: boolean;
+            omitted: string[];
+            next_cursor?: string;
+        };
+        ContextEvent: {
+            id: string;
+            /** Format: date-time */
+            created_at: string;
+            document_id: string;
+            actor_id: string;
+            actor: string;
+            action: string;
+            title: string | null;
+            revision_id: string;
+            previous_revision_id: string | null;
+            /** Format: int64 */
+            memory_version: number;
+            /** Format: int64 */
+            config_version: number;
+        };
+        ContextAdd: {
+            /** Format: int64 */
+            base_version: number;
+            base_revision_id: string;
+            document_id: string;
+            /** @enum {string} */
+            strategy?: "always" | "on_demand";
+            summary?: string;
+            sort_order?: number;
+            enabled?: boolean;
+        };
+        ContextEdit: {
+            /** Format: int64 */
+            base_version: number;
+            base_revision_id: string;
+            /** @enum {string} */
+            strategy?: "always" | "on_demand";
+            summary?: string;
+            sort_order?: number;
+            enabled?: boolean;
+            review?: boolean;
+        };
+        ContextResult: {
+            /** Format: int64 */
+            memory_version: number;
+            /** Format: int64 */
+            config_version: number;
+        };
         ShareAuditContext: {
             workspace: string;
             project: string;
@@ -1922,6 +2088,7 @@ export interface components {
             voice_annotations: boolean;
             /** Format: int64 */
             anchor_format: number;
+            project_context?: boolean;
             personal_drafts?: boolean;
         };
         ProfileSummary: {
@@ -2164,7 +2331,7 @@ export interface components {
             events: components["schemas"]["AnnotationChange"][];
         };
         /** @enum {string} */
-        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload" | "annotation:read" | "annotation:manage";
+        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage";
         /** @description summary=true 仅返回 pending。其余请求返回 items、sources、page 和 total。 */
         AnnotationResult: {
             items?: components["schemas"]["PersonalAnnotation"][];
@@ -2212,6 +2379,212 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ReadProjectContext: {
+        parameters: {
+            query?: {
+                mode?: "full" | "list" | "manage";
+                document_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectContext"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ProjectContextChanges: {
+        parameters: {
+            query: {
+                cursor: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectContext"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ProjectContextHistory: {
+        parameters: {
+            query?: {
+                before?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextEvent"][];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    AddContextEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextAdd"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResult"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RemoveContextEntry: {
+        parameters: {
+            query: {
+                base_version: number;
+                base_revision_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResult"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    EditContextEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextEdit"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextResult"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;

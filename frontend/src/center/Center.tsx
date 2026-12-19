@@ -2,9 +2,9 @@ import { AppearanceSettings } from "../festivals/Controls";
 import { Decoration } from "../festivals/Festivals";
 import { AvatarPicker } from "./AvatarPicker";
 import { UserAvatar } from "../UserAvatar";
-import { Tokens } from "./Tokens";
+import { AiAccess } from "./AiAccess";
 import { Shares } from "../Sharing";
-import { KeyOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { RobotOutlined, ShareAltOutlined } from "@ant-design/icons";
 import { settingsContext } from "./navigation";
 import { useNavigate, useParams } from "react-router";
 import {
@@ -59,10 +59,10 @@ export function Center({ me }: { me: User }) {
           body: <Shares userId={me.id} spaces={spaces} />,
         },
         {
-          id: "tokens",
-          name: "访问令牌",
-          icon: <KeyOutlined />,
-          body: <Tokens />,
+          id: "ai",
+          name: "AI 接入",
+          icon: <RobotOutlined />,
+          body: <AiAccess />,
         },
       ],
     },
@@ -172,7 +172,13 @@ export function Center({ me }: { me: User }) {
                   onClick={() => navigate("/settings/" + p.id)}
                 >
                   {p.icon}
-                  {p.name}
+                  {p.id === "ai" ? (
+                    <span data-ui="ai-menu-label">
+                      <span>AI</span> 接入
+                    </span>
+                  ) : (
+                    p.name
+                  )}
                 </button>
               ))}
             </div>

@@ -1,0 +1,51 @@
+import { test, expect } from "@playwright/test";
+import { signIn } from "./session";
+
+test("项目记忆：文章加入、全文预览、编辑提示和撤回", async ({ page }) => {
+  await signIn(page);
+  const api = "/api/v1/";
+  const [space] = await (await page.request.get(api + "workspaces")).json();
+  const [project] = await (
+    await page.request.get(api + "workspaces/" + space.id + "/projects")
+  ).json();
+  const doc = await (
+    await page.request.post(api + "projects/" + project.id + "/documents", {
+      headers: { "X-KnowTrace": "1" },
+      data: { title: "项目协作约定", content: "变更接口前先核对契约。" },
+    })
+  ).json();
+  await page.goto("/#/doc/" + doc.id);
+  await page.locator('[data-ui="article-memory"]').click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByText("保存记忆")).toBeVisible();
+  await form.getByLabel("记忆摘要").fill("修改接口时核对跨端约定");
+  await form.getByText("始终读取", { exact: true }).click();
+  await form.getByText("保存记忆").click();
+  await expect(page.locator('[data-ui="memory-badge"]')).toContainText(
+    "始终读取",
+  );
+  await page.goto("/#/edit/" + doc.id);
+  await expect(page.locator('[data-ui="memory-warning"]')).toBeVisible();
+  await page.goto("/#/memory");
+  const view = page.locator('[data-page="project-memory"]');
+  const entry = view
+    .locator('[data-ui="memory-entry"]')
+    .filter({ hasText: doc.title });
+  await expect(entry).toContainText("修改接口时核对跨端约定");
+  await view.getByText("上下文预览").click();
+  await expect(page.locator('[data-ui="memory-preview"]')).toContainText(
+    doc.content,
+  );
+  await page.keyboard.press("Escape");
+  await entry.getByRole("button", { name: /停\s*用/ }).click();
+  await expect(entry).toContainText("已停用");
+  await entry.getByRole("button", { name: /启\s*用/ }).click();
+  await expect(entry).toContainText("始终读取");
+  await entry.getByText("移除").click();
+  await page.locator(".ant-popconfirm .ant-btn-primary").click();
+  await expect(entry).toHaveCount(0);
+  await view.getByText("变更记录").click();
+  await expect(page.locator('[data-ui="memory-history"]')).toContainText(
+    "移出记忆",
+  );
+});

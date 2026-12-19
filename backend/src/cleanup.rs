@@ -225,7 +225,17 @@ async fn due(c: &mut Ctx, at: DateTime<Utc>) -> Result<Option<Policy>> {
 async fn tick(app: &App, at: DateTime<Utc>) -> Result<()> {
     let mut read = api::context(app, false).await?;
     let ready = due(&mut read, at).await?.is_some();
+    let expired = optional!(
+        read,
+        "SELECT position FROM context_changes WHERE changed_at<unixepoch()-90*86400 LIMIT 1"
+    )
+    .is_some();
     read.tx.rollback().await?;
+    if expired {
+        sqlx::query("DELETE FROM context_changes WHERE changed_at<unixepoch()-90*86400")
+            .execute(&app.pool)
+            .await?;
+    }
     if !ready {
         return Ok(());
     }

@@ -12,7 +12,7 @@ fn skill_http() {
             "name": "Skill",
             "scopes": [
                 "workspace:create", "project:create", "doc:create", "doc:update",
-                "doc:delete", "memo:manage","annotation:read","annotation:manage", "folder:manage", "attachment:upload"
+                "doc:delete", "memo:manage","annotation:read","annotation:manage","context:manage", "folder:manage", "attachment:upload"
             ]
         }),
     );
@@ -200,6 +200,50 @@ fn skill_http() {
     );
     let doc = id(&row);
     let base = row["base_revision_id"].as_str().unwrap();
+    let start = run(&["context"]);
+    let cursor = start["next_cursor"].as_str().unwrap();
+    let add = run(&[
+        "context",
+        "add",
+        &doc,
+        "--version",
+        "0",
+        "--revision",
+        base,
+        "--summary",
+        "附件示例",
+    ]);
+    assert_eq!(add["memory_version"], 1);
+    let changes = run(&["context", "--changes", "--cursor", cursor]);
+    assert_eq!(changes["entries"][0]["document_id"], doc);
+    assert!(
+        changes["entries"][0]["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("http")
+    );
+    run(&[
+        "context",
+        "update",
+        &doc,
+        "--version",
+        "1",
+        "--revision",
+        base,
+        "--strategy",
+        "always",
+    ]);
+    assert!(run(&["context", "--refresh"])["entries"][0]["content"].is_string());
+    run(&[
+        "context",
+        "remove",
+        &doc,
+        "--version",
+        "2",
+        "--revision",
+        base,
+    ]);
+    assert_eq!(run(&["context", "--list"])["entries"], json!([]));
     let note = invoke(
         &[
             "annotation",

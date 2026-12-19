@@ -3,6 +3,7 @@
 -- 1. 支持访问令牌权限编辑与工作空间动态授权。
 -- 2. 新增文章操作记录，追踪修订和元数据变更。
 -- 3. 支持 16 位分享短码，撤销仍在有效期内的旧格式链接。
+-- 4. 新增项目记忆清单、变更历史及同步代次。
 
 -- 旧令牌只保留原有项目授权，不自动覆盖未来项目。
 ALTER TABLE access_tokens ADD COLUMN access_workspace_ids JSON NOT NULL DEFAULT '[]';
@@ -157,3 +158,47 @@ END;
 
 -- 跨端个人草稿。ID 区分消费前后的两份草稿，版本保护同一份草稿的并发写入。
 ALTER TABLE drafts ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0);
+
+-- 精选关系只引用文章，不复制正文。停用时保留配置和最近一次复核依据。
+CREATE TABLE context_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    created_at TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    document_id TEXT NOT NULL UNIQUE REFERENCES documents(id) ON DELETE CASCADE,
+    strategy TEXT NOT NULL CHECK(strategy IN ('always','on_demand')),
+    summary TEXT NOT NULL CHECK(length(summary)<=500 AND (strategy='always' OR length(trim(summary))>0)),
+    sort_order INTEGER NOT NULL CHECK(sort_order BETWEEN 0 AND 999999),
+    enabled BOOLEAN NOT NULL CHECK(enabled IN (0,1)),
+    reviewed_revision_id TEXT NOT NULL REFERENCES document_revisions(id) ON DELETE CASCADE,
+    reviewed_by TEXT NOT NULL REFERENCES users(id),
+    reviewed_at TEXT NOT NULL
+);
+CREATE INDEX context_order ON context_entries(project_id,sort_order,document_id);
+
+-- 配置序号用于并发校验，有效上下文变化才增加 M。历史不保留正文或摘要。
+CREATE TABLE context_history (
+    id TEXT PRIMARY KEY NOT NULL,
+    created_at TEXT NOT NULL,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    document_id TEXT NOT NULL,
+    actor_id TEXT NOT NULL REFERENCES users(id),
+    action TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    previous_revision_id TEXT,
+    config_version INTEGER NOT NULL CHECK(config_version>0),
+    memory_version INTEGER NOT NULL CHECK(memory_version>=0),
+    UNIQUE(project_id,config_version)
+);
+CREATE INDEX context_versions ON context_history(project_id,memory_version);
+
+-- 增量仅保留每篇文章的最终位置，独立清理，不清除操作历史。
+CREATE TABLE context_changes (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    document_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    changed_at INTEGER NOT NULL DEFAULT(unixepoch()),
+    PRIMARY KEY(project_id,document_id)
+);
+CREATE INDEX context_expiry ON context_changes(changed_at);
+CREATE TABLE context_epoch (id INTEGER PRIMARY KEY CHECK(id=1),epoch TEXT NOT NULL);
+INSERT INTO context_epoch VALUES(1,lower(hex(randomblob(32))));

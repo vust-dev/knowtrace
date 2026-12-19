@@ -347,12 +347,16 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
     // Ignore extra properties sent by the UI, including fields from other operations.
     let fields = &CONTRACT["components"]["schemas"][name]["properties"];
     if let Some(obj) = body.as_object_mut() {
-        // Dart 生成客户端会显式传递可选字段的空值。批注没有用 null 清空内容的语义。
-        let annotation = matches!(
+        // Dart 生成客户端会显式传递可选字段的空值。批注和记忆配置均不使用 null 清空字段。
+        let omit_null = matches!(
             name,
-            "CreateAnnotation" | "EditAnnotation" | "DeleteAnnotation"
+            "ContextEdit"
+                | "ContextAdd"
+                | "CreateAnnotation"
+                | "EditAnnotation"
+                | "DeleteAnnotation"
         );
-        obj.retain(|k, v| fields.get(k).is_some() && !(annotation && v.is_null()));
+        obj.retain(|k, v| fields.get(k).is_some() && !(omit_null && v.is_null()));
         if matches!(name, "Note" | "Save") && obj.get("status").is_some_and(V::is_null) {
             obj.remove("status");
         }
@@ -424,7 +428,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "personal_drafts":true, "voice_annotations":false, "anchor_format":1
+            "project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
     }
@@ -584,6 +588,12 @@ async fn run(
         | Op::AssignRoles
         | Op::SpaceRoles
         | Op::RevokeSpaceRole => Box::pin(admin::handle(&mut c, &i)).await,
+        Op::ReadContext
+        | Op::ContextChanges
+        | Op::ContextHistory
+        | Op::AddContext
+        | Op::EditContext
+        | Op::RemoveContext => Box::pin(memory::handle(&mut c, &i)).await,
         Op::AnnotationChanges => Box::pin(annotations::changes(&mut c, &i.params)).await,
         Op::Annotations
         | Op::DocumentAnnotations
@@ -675,6 +685,12 @@ async fn run(
 pub enum Op {
     Health,
     Capabilities,
+    ReadContext,
+    ContextChanges,
+    ContextHistory,
+    AddContext,
+    EditContext,
+    RemoveContext,
     AnnotationChanges,
     AuthStatus,
     Setup,
@@ -788,6 +804,12 @@ pub enum Op {
 
 fn operation(method: &str, path: &str) -> Op {
     match (method, path) {
+        ("get", "/api/v1/projects/{id}/context") => Op::ReadContext,
+        ("get", "/api/v1/projects/{id}/context/changes") => Op::ContextChanges,
+        ("get", "/api/v1/projects/{id}/context/history") => Op::ContextHistory,
+        ("post", "/api/v1/projects/{id}/context/entries") => Op::AddContext,
+        ("patch", "/api/v1/projects/{id}/context/entries/{document_id}") => Op::EditContext,
+        ("delete", "/api/v1/projects/{id}/context/entries/{document_id}") => Op::RemoveContext,
         ("get", "/api/v1/capabilities") => Op::Capabilities,
         ("get", "/api/v1/annotations/changes") => Op::AnnotationChanges,
         ("get", "/api/v1/health") => Op::Health,

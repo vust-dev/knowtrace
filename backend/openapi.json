@@ -5,6 +5,331 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/projects/{id}/context": {
+      "get": {
+        "operationId": "ReadProjectContext",
+        "description": "full 返回有效上下文，list 仅列元数据，manage 限所有者并包含停用项。仅完整的全量和增量结果可推进游标。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "list",
+                "manage"
+              ],
+              "default": "full"
+            },
+            "required": false
+          },
+          {
+            "name": "document_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectContext"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/context/changes": {
+      "get": {
+        "operationId": "ProjectContextChanges",
+        "description": "按已应用的会话游标获取最终变化。complete 为 false 时保留原基线。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectContext"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/context/history": {
+      "get": {
+        "operationId": "ProjectContextHistory",
+        "description": "所有者查看记录，按配置序号倒序，每页 50 条。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "format": "int64"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContextEvent"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/context/entries": {
+      "post": {
+        "operationId": "AddContextEntry",
+        "description": "按当前 config_version 和文章修订添加，默认按需读取，按需必填摘要。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextAdd"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/context/entries/{document_id}": {
+      "patch": {
+        "operationId": "EditContextEntry",
+        "description": "按 config_version 更新配置，review=true 表示已复核当前修订。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextEdit"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "RemoveContextEntry",
+        "description": "解除精选关系，保留文章。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "base_version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "base_revision_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
     "/api/v1/health": {
       "get": {
         "summary": "Health",
@@ -5180,6 +5505,306 @@
   },
   "components": {
     "schemas": {
+      "ContextEntry": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "revision_id": {
+            "type": "string"
+          },
+          "revision_number": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "url": {
+            "type": "string"
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "always",
+              "on_demand"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reviewed_revision_id": {
+            "type": "string"
+          },
+          "reviewed_revision_number": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "needs_review": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "characters": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "title",
+          "revision_id",
+          "revision_number",
+          "url",
+          "strategy",
+          "summary",
+          "sort_order",
+          "enabled",
+          "reviewed_revision_id",
+          "reviewed_revision_number",
+          "reviewed_at",
+          "needs_review",
+          "available",
+          "characters"
+        ]
+      },
+      "ProjectContext": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "memory_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "config_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "can_manage": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextEntry"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "memory_version",
+          "config_version",
+          "can_manage",
+          "entries",
+          "removed",
+          "complete",
+          "omitted"
+        ]
+      },
+      "ContextEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision_id": {
+            "type": "string"
+          },
+          "previous_revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memory_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "config_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "document_id",
+          "actor_id",
+          "actor",
+          "action",
+          "title",
+          "revision_id",
+          "previous_revision_id",
+          "memory_version",
+          "config_version"
+        ]
+      },
+      "ContextAdd": {
+        "type": "object",
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "base_revision_id": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "always",
+              "on_demand"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "base_version",
+          "base_revision_id",
+          "document_id"
+        ]
+      },
+      "ContextEdit": {
+        "type": "object",
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "base_revision_id": {
+            "type": "string"
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "always",
+              "on_demand"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "review": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "base_version",
+          "base_revision_id"
+        ]
+      },
+      "ContextResult": {
+        "type": "object",
+        "properties": {
+          "memory_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          },
+          "config_version": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "memory_version",
+          "config_version"
+        ]
+      },
+
       "ShareAuditContext": {
         "type": "object",
         "required": [
@@ -6648,6 +7273,9 @@
             "type": "integer",
             "format": "int64"
           },
+          "project_context": {
+            "type": "boolean"
+          },
           "personal_drafts": {
             "type": "boolean"
           }
@@ -7718,7 +8346,8 @@
           "memo:manage",
           "attachment:upload",
           "annotation:read",
-          "annotation:manage"
+          "annotation:manage",
+          "context:manage"
         ]
       },
       "AnnotationResult": {

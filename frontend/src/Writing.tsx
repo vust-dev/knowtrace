@@ -1,3 +1,4 @@
+import { MemoryHint } from "./ProjectMemory";
 import { draftParams } from "./Drafts";
 import { SearchReading, supportsHighlights } from "./SearchHighlight";
 import { editorKey } from "./editorKeys";
@@ -430,6 +431,7 @@ function Writing({
           </Button>
         </div>
       </div>
+      {id && <MemoryHint root={root} id={id} editing />}
       {latest && (
         <>
           <Alert

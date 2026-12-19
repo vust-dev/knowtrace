@@ -34,6 +34,7 @@ mod cli;
 mod contributions;
 mod files;
 mod knowledge;
+mod memory;
 mod security;
 mod shares;
 mod spaces;

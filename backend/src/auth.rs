@@ -81,7 +81,12 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
     }
     if i.headers.contains_key("authorization") {
         let scope = match i.op {
-            Op::Documents
+            Op::AddContext | Op::EditContext | Op::RemoveContext | Op::ContextHistory => {
+                "context:manage"
+            }
+            Op::ReadContext
+            | Op::ContextChanges
+            | Op::Documents
             | Op::Tags
             | Op::ReadDocument
             | Op::Activity

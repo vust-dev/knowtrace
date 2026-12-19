@@ -8,6 +8,8 @@
 
 ### Added
 
+- **AI 接入**　在系统设置中查看 Skill 接入指南、项目记忆和跨端协作示例，并在「AI 接入 → 访问令牌」管理授权。
+- **项目记忆**　精选文章供智能体按需或始终读取，支持预览上下文、追溯变更和增量刷新。[#18](https://github.com/vust-dev/knowtrace/issues/18)
 - **关于知迹**　在头像菜单查看版本和开源许可证，按名称或许可证检索第三方组件，离线阅读开源致谢与许可原文。
 - **跨端个人草稿**　在「我的草稿」中集中查看、继续编辑或放弃已有文章的草稿。多端同时修改时会提示核对，避免覆盖。[#17](https://github.com/vust-dev/knowtrace/issues/17)
 - **跨端批注**　支持按账号增量同步和离线重试，可单独授权智能体查询或管理本人批注。[#14](https://github.com/vust-dev/knowtrace/issues/14) [#15](https://github.com/vust-dev/knowtrace/issues/15) [#16](https://github.com/vust-dev/knowtrace/issues/16)

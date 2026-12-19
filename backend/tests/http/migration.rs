@@ -8,6 +8,7 @@ fn backup() {
         format!("{}/annotations", path(&doc)),
         json!({"revision_id":revision(&doc),"content":"恢复想法"}),
     );
+    c.post(format!("projects/{p}/context/entries"),json!({"document_id":id(&doc),"base_revision_id":revision(&doc),"strategy":"always","base_version":0}));
     let key = id(&c.file(&p, "报告.md"));
     let archive = s.backup();
     let dst = s.dir.path().join("restored");
@@ -19,6 +20,7 @@ fn backup() {
     database(&dst, async |db| {
         for sql in [
             "SELECT count(*)=1 FROM annotations WHERE content='恢复想法'",
+            "SELECT count(*)=1 FROM context_entries",
             "SELECT count(*)=0 FROM sessions",
             "SELECT count(*)>0 FROM users",
             "SELECT count(*)=1 FROM audit_logs WHERE action='restore'",
@@ -70,6 +72,10 @@ fn portable_instance() {
         format!("{}/draft", path(&d)),
         json!({"base_revision_id":revision(&d),"title":"个人草稿","content":"未完成"}),
     );
+    let context = format!("projects/{p}/context");
+    c.post(format!("{context}/entries"),json!({"document_id":id(&d),"base_revision_id":revision(&d),"strategy":"always","base_version":0}));
+    let baseline_context = c.get(&context);
+    assert!(!baseline_context.to_string().contains("未完成"));
     let notes = format!("{}/annotations", path(&d));
     s.login("migration-user").post(
         &notes,
@@ -159,6 +165,18 @@ fn portable_instance() {
     );
     assert_eq!(user.get("search?q=迁移标签")[0]["id"], d["id"]);
     let admin = dst.login("admin");
+    let restored_context = admin.get(&context);
+    assert_eq!(restored_context["entries"], baseline_context["entries"]);
+    assert_eq!(restored_context["memory_version"], 1);
+    admin.error(
+        "GET",
+        format!(
+            "{context}/changes?cursor={}",
+            baseline_context["next_cursor"].as_str().unwrap()
+        ),
+        V::Null,
+        410,
+    );
     assert_eq!(user.get(&notes)[0]["content"], "仅本人可见");
     assert_eq!(admin.get(&notes), json!([]));
     assert_eq!(admin.get("system/audit?action=share_failed"), audit);

@@ -16,7 +16,7 @@ async function checkProjectHint(page: Page) {
 
 test("个人令牌只显示一次，可撤销", async ({ page }) => {
   await signIn(page);
-  await page.goto("/#/settings/tokens");
+  await page.goto("/#/settings/ai?tab=tokens");
   await page.getByRole("button", { name: "创建令牌" }).click();
   await checkProjectHint(page);
   const readNotes = page.getByRole("checkbox", { name: "读取个人批注" });
@@ -89,7 +89,7 @@ test("仅显示有效令牌，宽屏和窄屏下每个时间各占一行", async
       },
     });
   });
-  await page.goto("/#/settings/tokens");
+  await page.goto("/#/settings/ai?tab=tokens");
   await expect(page.getByText("有效工具")).toBeVisible();
   await expect(page.getByText(/过期工具|撤销工具|失效记录/)).toHaveCount(0);
   const times = page.getByRole("cell", { name: /创建.*最近.*到期/ });
@@ -108,7 +108,7 @@ test("仅显示有效令牌，宽屏和窄屏下每个时间各占一行", async
 
 test("仅授权新空间和新项目，不授权已有项目", async ({ page }) => {
   await signIn(page);
-  await page.goto("/#/settings/tokens");
+  await page.goto("/#/settings/ai?tab=tokens");
   await page.getByRole("button", { name: "创建令牌" }).click();
   await page.getByLabel("令牌名称").fill("初始化工具");
   await page
@@ -149,7 +149,7 @@ test("编辑访问令牌时确认动态授权，原密钥可访问后续项目",
   const projects = "workspaces/" + w.id + "/projects";
   const a = await post(projects, { name: "指定甲" });
   const token = await post("tokens", { name: "授权助手", project_ids: [a.id] });
-  await page.goto("/#/settings/tokens");
+  await page.goto("/#/settings/ai?tab=tokens");
   const row = page.getByRole("row").filter({ hasText: "授权助手" });
   await row.locator('[data-ui="edit-token"]').click();
   await checkProjectHint(page);
@@ -229,7 +229,7 @@ test("按空间汇总授权，详情保留重叠授权和不可用提示", async
       },
     }),
   );
-  await page.goto("/#/settings/tokens");
+  await page.goto("/#/settings/ai?tab=tokens");
   const summary = page.locator('[data-ui="token-summary"]');
   await expect(summary.locator(".token-space")).toHaveCount(3);
   await expect(summary).toContainText("授权不可用 · 1 个空间、1 个项目");
@@ -256,4 +256,53 @@ test("按空间汇总授权，详情保留重叠授权和不可用提示", async
   await expect(details.locator('[data-slot="operations"]')).toBeInViewport();
   await page.getByRole("button", { name: "编辑授权" }).click();
   await expect(page.getByLabel("令牌名称")).toHaveValue("Codex");
+});
+
+test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入口", async ({
+  page,
+  context,
+}) => {
+  await signIn(page);
+  await page.goto("/#/settings/profile");
+  await page.getByRole("button", { name: "AI 接入" }).click();
+  const guide = page.locator('[data-page="ai-access"]');
+  await expect(guide.getByRole("tab")).toHaveCount(5);
+  const menuLabel = page.locator('[data-ui="ai-menu-label"]');
+  await expect(menuLabel).toBeVisible();
+  expect(
+    await menuLabel.evaluate(
+      (node) =>
+        node.getBoundingClientRect().width /
+        parseFloat(getComputedStyle(node).fontSize),
+    ),
+  ).toBeCloseTo(4);
+  await expect(guide.getByText(/请将示例地址替换/)).toBeVisible();
+  await expect(guide.getByText(/--allow-http/)).not.toBeVisible();
+  const command = "python3 knowtrace.py login https://knowtrace.example.com";
+  await expect(guide.locator('[data-slot="login-command"]')).toHaveText(
+    command,
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await guide.getByRole("button", { name: "复制登录命令" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(command);
+  await guide.getByText("前往访问令牌").click();
+  await page.reload();
+  await expect(guide.getByRole("button", { name: "创建令牌" })).toBeVisible();
+  await guide.getByRole("tab", { name: "跨端协作" }).click();
+  await expect(guide.getByText("一次完整的联调")).toBeVisible();
+  await guide.getByRole("tab", { name: "常见问题" }).click();
+  await guide.getByText("登录失败怎么办？").click();
+  await expect(guide.getByText(/核对服务地址/)).toBeVisible();
+  await guide.getByText("局域网可以使用 HTTP 登录吗？").click();
+  await expect(guide.getByText(/--allow-http/)).toBeVisible();
+  await page.goto("/#/memory");
+  await page.locator('[data-ui="memory-guide"]').click();
+  await expect(guide.getByRole("tab", { name: "项目记忆" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.getByText("返回工作台").click();
+  await expect(page.locator('[data-page="project-memory"]')).toBeVisible();
 });
