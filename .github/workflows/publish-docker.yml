@@ -84,6 +84,40 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Prepare Docker Hub README
+        if: ${{ inputs.latest }}
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+          from urllib.parse import urljoin, urlsplit
+
+          # 固定到镜像对应的提交，避免后续分支变动影响已发布的介绍。
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          raw = f"https://raw.githubusercontent.com/{repo}/{sha}/"
+          blob = f"https://github.com/{repo}/blob/{sha}/"
+
+          def expand(match):
+              """为 HTML 和 Markdown 中的本地图片、文档及章节链接补全地址。"""
+              prefix, path = match.groups()
+              if urlsplit(path).scheme or path.startswith("//"):
+                  return match[0]
+              if path.startswith("#"):
+                  return prefix + blob + "README.md" + path
+              base = raw if prefix.startswith(("!", "src=")) else blob
+              return prefix + urljoin(base, path.lstrip("/"))
+
+          link = re.compile(r"""(src=["']|href=["']|!?\[[^\]\n]*\]\()([^"'\s)<>]+)""")
+          source = Path("README.md").read_text(encoding="utf-8")
+          # 跳过围栏代码块，保留部署示例原文。
+          parts = re.split(r"(^```[^\n]*\n.*?^```[ \t]*$)", source, flags=re.M | re.S)
+          for i in range(0, len(parts), 2):
+              parts[i] = link.sub(expand, parts[i])
+          target = Path(os.environ["RUNNER_TEMP"]) / "dockerhub-readme.md"
+          target.write_text("".join(parts), encoding="utf-8")
+
       - name: Sync Docker Hub README
         if: ${{ inputs.latest }}
         uses: peter-evans/dockerhub-description@v5
@@ -91,5 +125,4 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: ${{ steps.release.outputs.repository }}
-          readme-filepath: README.md
-          enable-url-completion: true
+          readme-filepath: ${{ runner.temp }}/dockerhub-readme.md
