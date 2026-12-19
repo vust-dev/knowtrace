@@ -1,0 +1,226 @@
+.kt-about-title,
+.kt-about-heading,
+.kt-about-links > *,
+.kt-about-links a,
+.kt-component {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kt-about-scroll {
+  max-height: min(76dvh, 850px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 4px 8px 4px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #bad5ca transparent;
+}
+.kt-about-scroll p {
+  margin: 5px 0 12px;
+  color: #516961;
+  line-height: 1.75;
+}
+.kt-about-scroll h2,
+.kt-about-scroll h3 {
+  margin: 0;
+  line-height: 1.45;
+}
+.kt-about-scroll h2 {
+  font-size: 23px;
+}
+.kt-about-scroll h3 {
+  font-size: 17px;
+}
+.kt-about-scroll a {
+  color: #076853;
+}
+.kt-about-scroll pre {
+  font:
+    14px/1.7 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f6f9f8;
+  border: 1px solid #e2ebe8;
+  padding: 18px;
+  border-radius: 10px;
+  user-select: text;
+}
+.kt-brand-panel,
+.kt-thanks {
+  background:
+    radial-gradient(ellipse at top right, #d8efe4, transparent 72%), #f3f9f6;
+  padding: 24px;
+  border-radius: 12px;
+}
+.kt-brand-panel {
+  text-align: center;
+}
+.kt-brand-panel img {
+  border-radius: 19px;
+  box-shadow: 0 5px 14px #064c3621;
+  margin-bottom: 10px;
+}
+.kt-brand-panel > span {
+  color: #487767;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.kt-brand-panel p {
+  margin: 10px 0 0;
+}
+.kt-copyright {
+  text-align: center;
+  color: #627970;
+  font-size: 13px;
+  margin: 18px 0 0;
+}
+.kt-about-links {
+  margin-top: 12px;
+}
+.kt-about-links > * {
+  width: 100%;
+  padding: 0 12px;
+  min-height: 46px;
+  font-size: 15px;
+  border-bottom: 1px solid #edf2ef;
+}
+.kt-about-links a {
+  flex: 1;
+  align-self: stretch;
+  color: inherit;
+}
+.kt-about-links > *:hover,
+.kt-component:hover {
+  background: #f3f9f6;
+  color: #076853;
+}
+.kt-about-links .anticon {
+  color: #087963;
+}
+.kt-about-links .anticon:last-child,
+.kt-component > .anticon {
+  margin-left: auto;
+  color: #69887d;
+  font-size: 13px;
+}
+.kt-thanks > .anticon {
+  float: right;
+  font-size: 26px;
+  color: #398b72;
+}
+.kt-thanks strong,
+.kt-thanks h2 {
+  color: #076853;
+}
+.kt-about-heading {
+  justify-content: space-between;
+  margin-top: 20px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.kt-credits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(206px, 100%), 1fr));
+  gap: 10px;
+}
+.kt-credits section {
+  padding: 15px;
+  border: 1px solid #dfeae5;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.kt-credits a {
+  font-size: 16px;
+  font-weight: 600;
+}
+.kt-credits .anticon {
+  font-size: 12px;
+}
+.kt-credits button {
+  font-size: 13px;
+  color: #076853;
+  text-align: left;
+  margin-top: auto;
+}
+.kt-credits button:hover,
+.kt-about-scroll a:hover {
+  text-decoration: underline;
+}
+.kt-filters {
+  background: white;
+  position: sticky;
+  top: -4px;
+  z-index: 2;
+  border-bottom: 1px solid #dfeae5;
+  padding: 12px 0 10px;
+}
+.kt-filters .kt-about-heading {
+  margin: 0 0 9px;
+}
+.kt-filters > div:last-child {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.kt-filters button {
+  border-radius: 6px;
+  font-size: 14px;
+  padding: 5px 11px;
+}
+.kt-filters button[aria-pressed="true"] {
+  color: #076853;
+  background: #e1f2eb;
+  font-weight: 600;
+}
+.kt-component {
+  text-align: left;
+  width: 100%;
+  padding: 12px 8px;
+  line-height: 1.5;
+  border-bottom: 1px solid #ecf1ee;
+}
+.kt-component > span:first-child {
+  flex: 1;
+  font-weight: 550;
+}
+.kt-component small {
+  display: block;
+  font-weight: 400;
+  color: #61766f;
+}
+.kt-component > span:nth-child(2) {
+  font-size: 13px;
+  max-width: 43%;
+  text-align: right;
+  color: #43695e;
+}
+@media (max-width: 520px) {
+  .kt-brand-panel,
+  .kt-thanks,
+  .kt-about-scroll pre {
+    padding: 14px;
+  }
+  .kt-component {
+    gap: 6px;
+    font-size: 14px;
+  }
+  .kt-filters button {
+    padding: 5px 7px;
+  }
+  .kt-about-scroll {
+    padding-right: 3px;
+  }
+}
+@media (max-height: 530px) {
+  .kt-about-scroll {
+    max-height: calc(100dvh - 122px);
+  }
+  .kt-filters {
+    position: static;
+  }
+}

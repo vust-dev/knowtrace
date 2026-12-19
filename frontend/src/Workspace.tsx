@@ -109,6 +109,8 @@ type WorkspaceProps = {
   me: User;
   StartupScreen: ComponentType<{ reconnect?: () => void }>;
 };
+const About = lazy(() => import("./About"));
+
 export function Workspace({ me, StartupScreen }: WorkspaceProps) {
   const info = useData<{ reference_new_tab: boolean }>("system/info");
   return (
@@ -153,6 +155,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const [selectedTag, setTag] = useState("");
   const tag = tags.includes(selectedTag) ? selectedTag : "";
   const [menu, setMenu] = useState(false);
+  const [about, setAbout] = useState(false);
   const query =
     view === "search" ? new URLSearchParams(search).get("q") || "" : "";
   const [purging, setPurging] = useState<Doc>();
@@ -196,6 +199,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const actions = [
     ...(flags?.profiles_enabled ? [{ key: "home", label: "个人主页" }] : []),
     { key: "settings", label: "系统设置" },
+    { key: "about", label: "关于知迹" },
     { key: "logout", label: "退出登录" },
   ];
   const title = tabs.find((t) => t.id === view)?.name || "知识库";
@@ -220,6 +224,11 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
         });
   return (
     <Layout className="shell">
+      {about && (
+        <Suspense fallback={null}>
+          <About close={() => setAbout(false)} />
+        </Suspense>
+      )}
       <header>
         <Button
           className="mobile"
@@ -266,6 +275,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             items: actions,
             onClick: ({ key }) => {
               if (key === "logout") void endSession();
+              else if (key === "about") setAbout(true);
               else if (key === "home") navigate("/user/" + me.id);
               else openCenter("profile");
             },

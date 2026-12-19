@@ -348,6 +348,44 @@ fn owner() -> (Server, Api, String, String) {
     (server, c, w, p)
 }
 
+/// 在无账号、无前端构建时也能读取随二进制内置的服务端许可。
+#[test]
+fn server_notices_match_build_and_compression() {
+    let server = Server::start();
+    let client = Client::new();
+    let about: V = client
+        .get(format!("{}/about.json", server.base))
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(about["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(about["license"], include_str!("../../../LICENSE"));
+    assert_eq!(about["notice"], include_str!("../../../NOTICE"));
+    let url = format!("{}/server-notices.json", server.base);
+    let plain = client.get(&url).send().unwrap().bytes().unwrap();
+    let list: Vec<V> = serde_json::from_slice(&plain).unwrap();
+    for name in ["axum", "SQLite", "sqlx", "tokio"] {
+        assert!(list.iter().any(|item| item["name"] == name));
+    }
+    assert!(list.iter().all(|item| {
+        ["name", "version", "text", "license", "url"]
+            .iter()
+            .all(|field| item[*field].as_str().is_some_and(|s| !s.trim().is_empty()))
+    }));
+    let encoded = client
+        .get(url)
+        .header("accept-encoding", "gzip")
+        .send()
+        .unwrap();
+    assert_eq!(encoded.headers()["content-encoding"], "gzip");
+    let mut decoded = Vec::new();
+    flate2::read::GzDecoder::new(encoded)
+        .read_to_end(&mut decoded)
+        .unwrap();
+    assert_eq!(decoded, plain);
+}
+
 #[cfg(embedded_web)]
 #[test]
 fn embedded_frontend_serves_assets_without_a_static_directory() {

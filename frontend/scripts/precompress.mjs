@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 for (const name of readdirSync("dist", { recursive: true })) {
-  if (!/\.(js|css|html)$/.test(name)) continue;
+  if (!/\.(js|css|html|json)$/.test(name)) continue;
   const path = "dist/" + name;
   const data = readFileSync(path);
   writeFileSync(

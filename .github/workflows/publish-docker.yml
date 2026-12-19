@@ -74,7 +74,9 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          build-args: KNOWTRACE_BUILD_COMMIT=${{ github.sha }}
+          build-args: |
+            KNOWTRACE_BUILD_COMMIT=${{ github.sha }}
+            KNOWTRACE_REPOSITORY_URL=${{ vars.KNOWTRACE_REPOSITORY_URL }}
           push: true
           tags: ${{ steps.release.outputs.tags }}
           labels: |

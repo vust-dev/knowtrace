@@ -8,6 +8,7 @@
 
 ### Added
 
+- **关于知迹**　在头像菜单查看版本和开源许可证，按名称或许可证检索第三方组件，离线阅读开源致谢与许可原文。
 - **跨端个人草稿**　在「我的草稿」中集中查看、继续编辑或放弃已有文章的草稿。多端同时修改时会提示核对，避免覆盖。[#17](https://github.com/vust-dev/knowtrace/issues/17)
 - **跨端批注**　支持按账号增量同步和离线重试，可单独授权智能体查询或管理本人批注。[#14](https://github.com/vust-dev/knowtrace/issues/14) [#15](https://github.com/vust-dev/knowtrace/issues/15) [#16](https://github.com/vust-dev/knowtrace/issues/16)
 - **个人批注**　阅读时可为整篇文章或选中文字记录仅自己可见的想法，在「我的批注」中跨项目查找、回看原文和标记已处理。[#13](https://github.com/vust-dev/knowtrace/issues/13)

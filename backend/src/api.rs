@@ -72,6 +72,8 @@ pub fn router(app: App) -> Router {
         }
     }
     router
+        .route("/about.json", get(about))
+        .route("/server-notices.json", get(server_notices))
         .route(
             "/api/v1/openapi.json",
             get(|| async { Json(CONTRACT.clone()) }),
@@ -84,6 +86,60 @@ pub fn router(app: App) -> Router {
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(app.cfg.clone(), protect))
         .with_state(app)
+}
+
+/// 只公开不含凭证、查询参数或片段的仓库主页，未配置时隐藏仓库入口。
+fn repository_url(raw: &str) -> Option<String> {
+    let url = url::Url::parse(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path().trim_matches('/').is_empty()
+    {
+        return None;
+    }
+    Some(
+        url.as_str()
+            .trim_end_matches('/')
+            .trim_end_matches(".git")
+            .to_owned(),
+    )
+}
+
+/// 版本与源码入口取自正在运行的二进制，避免前端自行推断服务端版本。
+async fn about() -> impl IntoResponse {
+    let revision = option_env!("KNOWTRACE_BUILD_COMMIT")
+        .filter(|s| !s.is_empty())
+        .unwrap_or(cli::build::COMMIT_HASH);
+    (
+        [("cache-control", "no-cache")],
+        Json(json!({
+            "version": env!("CARGO_PKG_VERSION"), "revision":revision,
+            "repository_url":option_env!("KNOWTRACE_REPOSITORY_URL").and_then(repository_url),
+            "license":include_str!("../../LICENSE"),"notice":include_str!("../../NOTICE")
+        })),
+    )
+}
+
+/// 许可文本按需传输，未声明支持 gzip 的客户端也能读取完整清单。
+async fn server_notices(headers: HeaderMap) -> Response {
+    use std::io::Read;
+    let data = include_bytes!(concat!(env!("OUT_DIR"), "/server-notices.json.gz"));
+    let meta = [
+        ("content-type", "application/json"),
+        ("cache-control", "no-cache"),
+        ("vary", "Accept-Encoding"),
+    ];
+    if encoding_quality(&headers, "gzip") > 0.0 {
+        return (meta, [("content-encoding", "gzip")], &data[..]).into_response();
+    }
+    let mut plain = Vec::new();
+    flate2::read::GzDecoder::new(&data[..])
+        .read_to_end(&mut plain)
+        .expect("内置许可清单应为有效 gzip");
+    (meta, plain).into_response()
 }
 
 #[cfg(embedded_web)]
@@ -978,5 +1034,28 @@ mod tests {
         );
         pool.close().await;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod repository_tests {
+    use super::repository_url;
+
+    #[test]
+    fn only_expose_public_repository_urls() {
+        for raw in [
+            "",
+            "  ",
+            "file:///project",
+            "https://example.org/a/b?key=value",
+            "https://user:pass@example.org/a/b",
+            "https://example.org/a/b#ref",
+        ] {
+            assert_eq!(repository_url(raw), None);
+        }
+        assert_eq!(
+            repository_url(" https://example.org/a/b.git/ ").as_deref(),
+            Some("https://example.org/a/b")
+        );
     }
 }

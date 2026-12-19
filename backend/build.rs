@@ -1,6 +1,9 @@
+#[path = "notices/build.rs"]
+mod notices;
 use shadow_rs::ShadowBuilder;
 
 fn main() {
+    notices::generate();
     ShadowBuilder::builder()
         .build()
         .expect("generate build information");

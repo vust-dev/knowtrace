@@ -102,6 +102,7 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
   await expect(page.getByRole("menuitem")).toHaveText([
     "个人主页",
     "系统设置",
+    "关于知迹",
     "退出登录",
   ]);
   await page.getByRole("menuitem", { name: "系统设置", exact: true }).click();

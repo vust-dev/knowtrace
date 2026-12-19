@@ -1,3 +1,4 @@
+import { notices } from "./scripts/notices.ts";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { Lunar } from "lunar-typescript";
@@ -22,7 +23,7 @@ for (let year = firstCalendarYear; year <= 2100; year++) {
 
 export default defineConfig({
   define: { __FESTIVAL_DATES__: JSON.stringify(dates) },
-  plugins: [react()],
+  plugins: [react(), notices()],
   build: {
     rolldownOptions: {
       output: {
@@ -37,5 +38,12 @@ export default defineConfig({
       },
     },
   },
-  server: { proxy: { "/api": "http://127.0.0.1:8000" } },
+  server: {
+    proxy: {
+      "/about.json": "http://127.0.0.1:8000",
+      "/server-notices.json": "http://127.0.0.1:8000",
+      "/web-notices.json": "http://127.0.0.1:8000",
+      "/api": "http://127.0.0.1:8000",
+    },
+  },
 });
