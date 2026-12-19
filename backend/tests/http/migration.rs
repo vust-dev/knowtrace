@@ -68,7 +68,7 @@ fn portable_instance() {
     );
     c.put(
         format!("{}/draft", path(&d)),
-        json!({"title":"个人草稿","content":"未完成"}),
+        json!({"base_revision_id":revision(&d),"title":"个人草稿","content":"未完成"}),
     );
     let notes = format!("{}/annotations", path(&d));
     s.login("migration-user").post(

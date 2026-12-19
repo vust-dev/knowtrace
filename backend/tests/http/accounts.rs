@@ -130,7 +130,7 @@ fn account_deletion() {
     let stale = preview();
     u.put(
         format!("{url}/draft"),
-        json!({"title":"草稿","content":disposable["url"]}),
+        json!({"base_revision_id":revision(&u.get(&url)),"title":"草稿","content":disposable["url"]}),
     );
     status(remove(&stale, name), 409);
     let plan = preview();

@@ -168,7 +168,8 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
         check(
             i.params["trash"] != true
                 && i.params["draft"] != true
-                && i.params["draft_id"].is_null(),
+                && i.params["draft_id"].is_null()
+                && i.params["draft_version"].is_null(),
             403,
             "令牌不能访问草稿和回收站",
         )?;

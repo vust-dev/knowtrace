@@ -649,7 +649,10 @@ export interface paths {
         delete: operations["remove_api_v1_documents__id__delete"];
         options?: never;
         head?: never;
-        /** Update */
+        /**
+         * Update
+         * @description 已有文章必须提交 base_revision_id。会话存在本人草稿时同时提供 draft_id 和 draft_version。PATCH 成功原子消费，PUT 返回新版本。访问令牌不能使用草稿。
+         */
         patch: operations["update_api_v1_documents__id__patch"];
         trace?: never;
     };
@@ -696,10 +699,14 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Draft */
+        /**
+         * 保存本人草稿，首次不带草稿参数，后续必须成对提供
+         * @description 已有文章必须提交 base_revision_id。会话存在本人草稿时同时提供 draft_id 和 draft_version。PATCH 成功原子消费，PUT 返回新版本。访问令牌不能使用草稿。
+         */
         put: operations["draft_api_v1_documents__id__draft_put"];
         post?: never;
-        delete?: never;
+        /** 主动放弃本人指定版本的草稿 */
+        delete: operations["discardPersonalDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1427,6 +1434,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出本人仍可编辑的跨项目草稿 */
+        get: operations["myDrafts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1897,6 +1921,7 @@ export interface components {
             voice_annotations: boolean;
             /** Format: int64 */
             anchor_format: number;
+            personal_drafts?: boolean;
         };
         Account: {
             id: string;
@@ -1989,6 +2014,7 @@ export interface components {
             effective_at: string | null;
             backlinks?: components["schemas"]["DocumentReference"][];
             draft?: components["schemas"]["Save"] | null;
+            draft_meta?: components["schemas"]["DraftMeta"] | null;
         };
         RevisionEntry: {
             id: string;
@@ -2126,6 +2152,27 @@ export interface components {
             name: string;
             created_at: string;
             sharing_enabled: boolean;
+        };
+        DraftMeta: {
+            id: string;
+            version: number;
+            updated_at: string;
+        };
+        DraftEntry: {
+            id: string;
+            version: number;
+            updated_at: string;
+            document_id: string;
+            title: string;
+            base_revision_id: string | null;
+            current_revision_id: string;
+            base_revision_number: number | null;
+            revision_number: number;
+            workspace_id: string;
+            workspace_name: string;
+            project_id: string;
+            project_name: string;
+            needs_review: boolean;
         };
     };
     responses: never;
@@ -3786,7 +3833,12 @@ export interface operations {
     };
     update_api_v1_documents__id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                draft_id?: string;
+                draft_version?: number;
+                /** @description 移动端轻量编辑建议传 true，仅采纳标题、正文、修订说明和文章基准，忽略生成模型中的默认元数据。 */
+                text_only?: boolean;
+            };
             header: {
                 "X-KnowTrace": "1";
             };
@@ -3808,6 +3860,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArticleDetail"];
+                };
+            };
+            /** @description DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
@@ -3920,8 +3981,15 @@ export interface operations {
     };
     draft_api_v1_documents__id__draft_put: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                draft_id?: string;
+                draft_version?: number;
+                /** @description 移动端轻量编辑建议传 true，仅采纳标题、正文、修订说明和文章基准，忽略生成模型中的默认元数据。 */
+                text_only?: boolean;
+            };
+            header: {
+                "X-KnowTrace": "1";
+            };
             path: {
                 id: string;
             };
@@ -3933,13 +4001,121 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 成功 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DraftMeta"];
+                };
+            };
+            /** @description 请登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 权限不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 文章不可用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 输入无效 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    discardPersonalDraft: {
+        parameters: {
+            query: {
+                draft_id: string;
+                draft_version: number;
+            };
+            header: {
+                "X-KnowTrace": "1";
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+            /** @description 请登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 权限不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 文章不可用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */
@@ -5515,6 +5691,71 @@ export interface operations {
             };
             /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    myDrafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftEntry"][];
+                };
+            };
+            /** @description 请登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 权限不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 文章不可用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 输入无效 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

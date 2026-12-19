@@ -69,7 +69,7 @@ fn discard_only_unused_uploads() {
     let d = c.doc(&p, json!({"title":"个人草稿"}));
     c.put(
         format!("{}/draft", path(&d)),
-        json!({"title":"草稿","content":f[0]["url"]}),
+        json!({"base_revision_id":revision(&d),"title":"草稿","content":f[0]["url"]}),
     );
     c.post(
         format!("{root}/memos"),
@@ -118,7 +118,7 @@ fn purge_rechecks_references_and_deletes_history() {
     let other = article(&c, &p, &files[1..2]);
     c.put(
         format!("{other}/draft"),
-        json!({"title":"私人草稿","content":files[2]["url"]}),
+        json!({"base_revision_id":revision(&c.get(&other)),"title":"私人草稿","content":files[2]["url"]}),
     );
     trash(&c, &p, &other);
     c.post(

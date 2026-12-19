@@ -18,7 +18,10 @@ fn revisions() {
         codes.sort();
         assert_eq!(codes, [200, 409]);
     });
-    c.put(format!("{url}/draft"), b.clone());
+    c.error("PUT", format!("{url}/draft"), b.clone(), 409);
+    let mut draft = b.clone();
+    draft["base_revision_id"] = json!(revision(&c.get(&url)));
+    c.put(format!("{url}/draft"), draft);
     assert_eq!(
         c.error("PATCH", &url, b, 409)["code"],
         "DOCUMENT_REVISION_CONFLICT"
@@ -306,4 +309,111 @@ fn activity_actor_differs_from_revision_author() {
     assert_ne!(row["created_by"], editor);
     assert_eq!(row["last_actor_id"], editor);
     assert_eq!(c.get(format!("{url}/activity"))[0]["created_by"], editor);
+}
+
+/// 双端共享一份草稿，版本变化、消费和重建均阻止旧请求写回。
+#[test]
+fn personal_draft_handoff() {
+    let (s, web, _, p) = owner();
+    let app = s.login("admin");
+    let d = web.doc(
+        &p,
+        json!({"title":"接力","content":"正式","tags":["原标签"],"product_version":"v1"}),
+    );
+    let url = path(&d);
+    let draft = format!("{url}/draft");
+    let body = json!({"title":"接力","content":"电脑","base_revision_id":revision(&d),"tags":["保留"],"product_version":"v2"});
+    let v1 = web.put(&draft, body.clone());
+    assert_eq!(v1["version"], 1);
+    assert_eq!(app.get(&url)["draft_meta"], v1);
+    let params = |m: &V| format!("?draft_id={}&draft_version={}", id(m), m["version"]);
+    let old = params(&v1);
+    assert_eq!(
+        app.error("PUT", &draft, body.clone(), 409)["code"],
+        "DRAFT_CONFLICT"
+    );
+    web.error("PATCH", &url, body.clone(), 409);
+    web.error(
+        "PUT",
+        format!("{draft}?draft_id={}", id(&v1)),
+        body.clone(),
+        422,
+    );
+    let light = json!({"title":"接力","content":"手机","base_revision_id":revision(&d),"tags":[],"product_version":"","links":[],"folder_id":null});
+    let v2 = app.put(format!("{draft}{old}&text_only=true"), light.clone());
+    assert_eq!(v2["version"], 2);
+    let current = params(&v2);
+    web.error("PUT", format!("{draft}{old}"), body.clone(), 409);
+    web.error("DELETE", format!("{draft}{old}"), V::Null, 409);
+    web.error("PATCH", format!("{url}{old}"), body.clone(), 409);
+    let mut invalid = body.clone();
+    invalid["links"] = json!([{"document_id":id(&d),"type":"related","name":"自引用"}]);
+    web.error("PATCH", format!("{url}{current}"), invalid, 400);
+    assert_eq!(web.get(&url)["draft"]["content"], "手机");
+    let summary = web.get("drafts");
+    assert_eq!(summary[0]["needs_review"], false);
+    assert!(summary[0].get("content").is_none());
+    let saved = app.patch(format!("{url}{current}&text_only=true"), light);
+    assert_eq!(saved["content"], "手机");
+    assert_eq!(saved["product_version"], "v2");
+    assert_eq!(saved["tags"], json!(["保留"]));
+    assert_eq!(saved["revision_number"], 2);
+    assert_eq!(web.get("drafts"), json!([]));
+    assert!(web.get(&url)["draft_meta"].is_null());
+    let next = json!({"title":"接力","base_revision_id":revision(&saved)});
+    web.error("PUT", format!("{draft}{current}"), next.clone(), 409);
+    let new = web.put(&draft, next.clone());
+    assert_ne!(id(&new), id(&v1));
+    app.error("DELETE", format!("{draft}{old}"), V::Null, 409);
+    app.delete(format!("{draft}{}", params(&new)));
+    web.error("PUT", format!("{draft}{}", params(&new)), next, 409);
+    assert_eq!(web.get(&url)["revision_number"], 2);
+}
+
+/// 同时首次保存只有一位写入者，撤权和令牌都不能访问草稿。
+#[test]
+fn personal_draft_scope() {
+    let (s, owner, w, p) = owner();
+    owner.user("draft-user");
+    owner.assign(&w, "draft-user", "editor");
+    let user = s.login("draft-user");
+    let d = owner.doc(&p, json!({"title":"正式标题"}));
+    let url = path(&d);
+    let draft = format!("{url}/draft");
+    let body = json!({"title":"个人内容","base_revision_id":revision(&d)});
+    std::thread::scope(|scope| {
+        let handles = [0, 1]
+            .map(|_| scope.spawn(|| user.send("PUT", &draft, body.clone()).status().as_u16()));
+        let mut results = handles.map(|h| h.join().unwrap());
+        results.sort();
+        assert_eq!(results, [200, 409]);
+    });
+    assert!(owner.get(&url)["draft"].is_null());
+    assert_eq!(owner.get("drafts"), json!([]));
+    let token = user.post(
+        "tokens",
+        json!({"name":"test","project_ids":[p],"scopes":["doc:update"]}),
+    );
+    let skill = user.bearer(&token);
+    skill.error("GET", "drafts", V::Null, 403);
+    skill.error("PUT", &draft, body.clone(), 403);
+    let info = user.get("drafts")[0].clone();
+    let q = format!("?draft_id={}&draft_version=1", id(&info));
+    skill.error("DELETE", format!("{draft}{q}"), V::Null, 403);
+    skill.error("PATCH", format!("{url}{q}"), body.clone(), 403);
+    skill.patch(
+        &url,
+        json!({"title":"新正文","base_revision_id":revision(&d)}),
+    );
+    assert_eq!(user.get("drafts")[0]["needs_review"], true);
+    assert_eq!(
+        user.error("PATCH", format!("{url}{q}"), body, 409)["code"],
+        "DOCUMENT_REVISION_CONFLICT"
+    );
+    owner.assign(&w, "draft-user", "viewer");
+    assert!(user.get(&url)["draft"].is_null());
+    assert_eq!(user.get("drafts"), json!([]));
+    user.error("DELETE", format!("{draft}{q}"), V::Null, 403);
+    owner.assign(&w, "draft-user", "editor");
+    user.delete(format!("{draft}{q}"));
 }

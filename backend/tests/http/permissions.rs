@@ -186,7 +186,7 @@ fn purge_project_and_empty_workspace() {
     );
     c.put(
         format!("{}/draft", path(&doc)),
-        json!({"title":"草稿","content":"草稿正文"}),
+        json!({"base_revision_id":revision(&c.get(path(&doc))),"title":"草稿","content":"草稿正文"}),
     );
     let link = format!("[项目引用](/#/doc/{})", id(&doc));
     let src = c.doc(&keep, json!({"title":"保留文章","content":link}));

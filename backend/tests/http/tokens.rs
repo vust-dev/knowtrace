@@ -115,7 +115,10 @@ fn project_scope_and_drafts() {
     for k in [&p, &other] {
         find(&results, "project_id", k);
     }
-    c.put(format!("{url}/draft"), json!({"title":"私密"}));
+    c.put(
+        format!("{url}/draft"),
+        json!({"base_revision_id":revision(&d),"title":"私密"}),
+    );
     let info = h.get(&url);
     assert!(info["draft"].is_null());
     assert_eq!(list(&info["backlinks"]).len(), 1);

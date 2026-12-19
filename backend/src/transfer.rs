@@ -241,6 +241,9 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
         "memos" => {
             obj.entry("converted_by").or_insert(V::Null);
         }
+        "drafts" => {
+            obj.entry("version").or_insert(json!(1));
+        }
         "users" => {
             obj.entry("deleted_at").or_insert(V::Null);
         }

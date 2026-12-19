@@ -368,7 +368,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "voice_annotations":false, "anchor_format":1
+            "personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
     }
@@ -565,6 +565,8 @@ async fn run(
         | Op::PurgePreview
         | Op::Purge
         | Op::Draft
+        | Op::MyDrafts
+        | Op::DropDraft
         | Op::Activity
         | Op::History
         | Op::Snapshot
@@ -694,6 +696,8 @@ pub enum Op {
     PurgePreview,
     Purge,
     Draft,
+    MyDrafts,
+    DropDraft,
     Activity,
     History,
     Snapshot,
@@ -806,6 +810,8 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/documents/{id}/recover") => Op::RecoverDocument,
         ("get", "/api/v1/documents/{id}/purge") => Op::PurgePreview,
         ("post", "/api/v1/documents/{id}/purge") => Op::Purge,
+        ("get", "/api/v1/drafts") => Op::MyDrafts,
+        ("delete", "/api/v1/documents/{id}/draft") => Op::DropDraft,
         ("put", "/api/v1/documents/{id}/draft") => Op::Draft,
         ("get", "/api/v1/documents/{id}/activity") => Op::Activity,
         ("get", "/api/v1/documents/{id}/revisions") => Op::History,

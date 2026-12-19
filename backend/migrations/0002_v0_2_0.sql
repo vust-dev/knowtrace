@@ -154,3 +154,6 @@ WHEN NEW.deleted_at IS NOT NULL BEGIN
     DELETE FROM annotation_operations WHERE owner_id=NEW.id;
     DELETE FROM annotation_streams WHERE owner_id=NEW.id;
 END;
+
+-- 跨端个人草稿。ID 区分消费前后的两份草稿，版本保护同一份草稿的并发写入。
+ALTER TABLE drafts ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0);

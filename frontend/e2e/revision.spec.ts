@@ -145,7 +145,10 @@ test("外部地址校验失败保留输入，修正后可添加和保存", async
   const error = page.getByText("请输入有效的 HTTP(S) 地址");
   const drafts: unknown[] = [];
   page.on("request", (request) => {
-    if (request.url().endsWith("/draft"))
+    if (
+      new URL(request.url()).pathname.endsWith("/draft") &&
+      request.method() === "PUT"
+    )
       drafts.push(request.postDataJSON().links);
   });
   await name.fill("参考资料");
@@ -167,7 +170,8 @@ test("外部地址校验失败保留输入，修正后可添加和保存", async
   // 在地址仍有错误时触发一次正文草稿保存，确认无效关联没有进入请求。
   await page.locator("textarea").fill("编辑正文");
   await expect(page.getByText("个人草稿已保存")).toBeVisible();
-  expect(drafts).toEqual([[]]);
+  // 只修改正文时不发送关联字段，避免清空其他设备的修改。
+  expect(drafts).toEqual([undefined]);
   await url.fill("  https://example.org/docs  ");
   await expect(error).toBeHidden();
   await add.click();

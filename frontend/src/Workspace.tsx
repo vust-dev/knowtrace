@@ -1,3 +1,4 @@
+import { DraftInbox } from "./Drafts";
 import { AnnotationInbox, PendingCount } from "./Annotations";
 import { FestivalButton } from "./festivals/Controls";
 import { Decoration } from "./festivals/Festivals";
@@ -80,6 +81,7 @@ const tabs = [
   { id: "library", name: "知识库", icon: <BookOutlined /> },
   { id: "memos", name: "工作备忘", icon: <InboxOutlined /> },
   { id: "annotations", name: "我的批注", icon: <FormOutlined /> },
+  { id: "drafts", name: "我的草稿", icon: <FileTextOutlined /> },
   { id: "recent", name: "最近更新", icon: <HistoryOutlined /> },
   { id: "tags", name: "标签", icon: <TagsOutlined /> },
   { id: "files", name: "附件", icon: <PaperClipOutlined /> },
@@ -324,6 +326,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             <Spin />
           ) : view === "annotations" ? (
             <AnnotationInbox />
+          ) : view === "drafts" ? (
+            <DraftInbox go={go} />
           ) : !space || !project ? (
             <Empty
               description={

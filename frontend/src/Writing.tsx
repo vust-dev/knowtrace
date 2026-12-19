@@ -1,3 +1,4 @@
+import { draftParams } from "./Drafts";
 import { SearchReading, supportsHighlights } from "./SearchHighlight";
 import { editorKey } from "./editorKeys";
 import { DATE_MINUTE } from "./datetime";
@@ -48,7 +49,15 @@ import {
 import { onUploadRemoved, stripUpload } from "./localDrafts";
 import type { Context } from "./Workspace";
 import { linkTypes, linkLabel } from "./linkTypes";
-function Diff({ a, b }: { a: Save; b: Save }) {
+function Diff({
+  a,
+  b,
+  metadata = false,
+}: {
+  a: Save;
+  b: Save;
+  metadata?: boolean;
+}) {
   function snapshot(r: Save) {
     const lines = [r.title];
     if (a.product_version !== b.product_version)
@@ -59,6 +68,17 @@ function Diff({ a, b }: { a: Save; b: Save }) {
       );
     if (a.change_summary !== b.change_summary)
       lines.push("变更摘要：" + (r.change_summary || "未填写"));
+    if (metadata) {
+      for (const [key, name] of [
+        ["folder_id", "目录"],
+        ["status", "状态"],
+        ["tags", "标签"],
+        ["links", "关联"],
+      ] as const) {
+        if (JSON.stringify(a[key]) !== JSON.stringify(b[key]))
+          lines.push(name + "：" + JSON.stringify(r[key] ?? null));
+      }
+    }
     return [...lines, r.content].join("\n");
   }
   return (
@@ -79,10 +99,31 @@ function Diff({ a, b }: { a: Save; b: Save }) {
 }
 type EditProps = Context & { id: string; folder?: string };
 export function Editor(props: EditProps) {
-  const d = useData<Doc>(props.id ? "documents/" + props.id : "");
-  if (props.id && !d) return <Spin />;
-  return <Writing {...props} d={d} />;
+  const article = useDataQuery<Doc>(props.id ? "documents/" + props.id : "");
+  if (props.id && article.isError)
+    return <Alert type="error" title="无法读取文章及最新草稿" />;
+  if (props.id && (!article.data || !article.isFetchedAfterMount))
+    return <Spin />;
+  return <Writing {...props} d={article.data} />;
 }
+
+/** 轻量编辑器可能只保存正文，其他未编辑的字段仍取自正式文章。 */
+function initialForm(d: Doc, draft = d.draft): Save {
+  return {
+    title: d.title,
+    content: d.content,
+    status: d.status,
+    folder_id: d.folder_id,
+    tags: d.tags,
+    links: d.links,
+    product_version: d.product_version,
+    effective_at: d.effective_at,
+    change_summary: "",
+    base_revision_id: d.current_revision_id,
+    ...draft,
+  };
+}
+
 /** Chromium 会将主机名中的空格保留为 %20，服务端不接受这种主机名。 */
 function validResourceUrl(value: string) {
   if (!/^https?:\/\/[^/\\\s]/i.test(value)) return false;
@@ -114,22 +155,38 @@ function Writing({
   const [uploading, setUploading] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const [v, set] = useState<Save>(
-    () =>
-      d?.draft ||
-      (!id && JSON.parse(sessionStorage.getItem(draftKey) || "null")) || {
-        title: d?.title || "",
-        content: d?.content || "",
-        status: d?.status || "active",
-        folder_id: d?.folder_id || folder || null,
-        tags: d?.tags || [],
-        links: d?.links || [],
-        product_version: d?.product_version || "",
-        change_summary: "",
-        effective_at: d?.effective_at || null,
-        base_revision_id: d?.current_revision_id || null,
-      },
+  const [v, set] = useState<Save>(() =>
+    d
+      ? initialForm(d)
+      : JSON.parse(sessionStorage.getItem(draftKey) || "null") || {
+          title: "",
+          content: "",
+          status: "active",
+          folder_id: folder || null,
+          tags: [],
+          links: [],
+          product_version: "",
+          change_summary: "",
+          effective_at: null,
+          base_revision_id: null,
+        },
   );
+  const meta = useRef(d?.draft_meta);
+  const blocked = useRef(false);
+  const lastSaved = useRef<Save | null>(null);
+  const currentInput = useRef<Save | null>(null);
+  const changed = useRef(new Set<string>());
+  /** 只回传本次编辑涉及的元数据，避免正文编辑回滚其他端独立修改的关联。 */
+  function payload(value: Save) {
+    if (!id) return value;
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([key]) =>
+          ["title", "content", "base_revision_id"].includes(key) ||
+          changed.current.has(key),
+      ),
+    );
+  }
 
   useEffect(() => {
     if (id) return;
@@ -142,7 +199,28 @@ function Writing({
   const [note, noteSet] = useState(d?.draft ? "已载入个人草稿" : "");
   const [dirty, mark] = useState(false);
   const [saving, busy] = useState(false);
-  const [latest, compare] = useState<Doc>();
+  const [latest, compare] = useState<Doc | undefined>(
+    d?.draft && d.draft.base_revision_id !== d.current_revision_id
+      ? d
+      : undefined,
+  );
+  /** 同一会话中的后续排队写入也要暂停，避免读取冲突后再次覆盖。 */
+  async function handleFailure(error: unknown) {
+    if (error instanceof ApiError && error.status === 409) {
+      blocked.current = true;
+      noteSet("有并发修改，已暂停自动保存");
+      try {
+        compare(await request<Doc>(url));
+      } catch (e) {
+        report(e);
+        noteSet("重新读取失败，请保留本机内容后重试");
+        blocked.current = false;
+      }
+    } else {
+      noteSet("保存失败，请保留本机内容");
+      report(error);
+    }
+  }
 
   const timer = useRef<number>(0);
   const pending = useRef(Promise.resolve());
@@ -155,12 +233,58 @@ function Writing({
     document_id: "",
   });
   function update(delta: Partial<Save>) {
+    Object.keys(delta).forEach((key) => changed.current.add(key));
     set((old) => ({ ...old, ...delta }));
     mark(true);
     noteSet("未保存");
   }
+  /** 串行发送同一编辑器的快照，只有最新输入成功保存后才显示已保存。 */
+  function flushDraft() {
+    const body = payload(v);
+    pending.current = pending.current
+      .then(async () => {
+        if (blocked.current || lastSaved.current === v) return;
+        const saved = await request<NonNullable<Doc["draft_meta"]>>(
+          url + "/draft" + draftParams(meta.current),
+          "PUT",
+          body,
+        );
+        meta.current = saved;
+        lastSaved.current = v;
+        query.setQueryData<Doc>([url], (old) =>
+          old ? { ...old, draft: v, draft_meta: saved } : old,
+        );
+        if (currentInput.current === v) {
+          mark(false);
+          noteSet("个人草稿已保存");
+        }
+      })
+      .catch(handleFailure);
+    return pending.current;
+  }
+  /** 返回前立即保存尚在防抖窗口内的输入，网络失败或并发冲突时留在编辑器。 */
+  async function backToArticle() {
+    if (!dirty) {
+      go("doc/" + id);
+      return;
+    }
+    if (latest || blocked.current || !v.title.trim()) {
+      message.warning("请先核对冲突并填写标题，当前修改尚未保存");
+      return;
+    }
+    clearTimeout(timer.current);
+    busy(true);
+    try {
+      await flushDraft();
+      if (lastSaved.current === v && currentInput.current === v)
+        go("doc/" + id);
+    } finally {
+      busy(false);
+    }
+  }
   useEffect(() => {
-    if (!dirty) return;
+    currentInput.current = v;
+    if (!dirty || latest || saving || blocked.current) return;
     if (!id) {
       try {
         sessionStorage.setItem(draftKey, JSON.stringify(v));
@@ -171,19 +295,9 @@ function Writing({
       return;
     }
     if (!v.title.trim()) return;
-    timer.current = window.setTimeout(() => {
-      pending.current = pending.current
-        .then(() => request(url + "/draft", "PUT", v))
-        .then(() => {
-          query.setQueryData<Doc>([url], (old) =>
-            old ? { ...old, draft: v } : old,
-          );
-          noteSet("个人草稿已保存");
-        })
-        .catch(report);
-    }, 650);
+    timer.current = window.setTimeout(() => void flushDraft(), 650);
     return () => clearTimeout(timer.current);
-  }, [dirty, id, v, url, draftKey]);
+  }, [dirty, id, v, url, draftKey, latest, saving]);
   function clearLocalDraft() {
     sessionStorage.removeItem(draftKey);
     sessionStorage.removeItem(uploadKey);
@@ -235,13 +349,15 @@ function Writing({
     busy(true);
     try {
       await pending.current;
+      if (blocked.current) return;
       const result = await request<Doc>(
         id
-          ? url
+          ? url + draftParams(meta.current)
           : root + "documents" + (uploadId ? "?draft_id=" + uploadId : ""),
         id ? "PATCH" : "POST",
-        v,
+        payload(v),
       );
+      mark(false);
       if (!id) clearLocalDraft();
       query.setQueryData(["documents/" + result.id], {
         ...result,
@@ -250,10 +366,7 @@ function Writing({
       go("doc/" + result.id);
       void query.invalidateQueries();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        await request(url + "/draft", "PUT", v);
-        compare(await request<Doc>(url));
-      } else report(e);
+      await handleFailure(e);
     } finally {
       busy(false);
     }
@@ -273,7 +386,8 @@ function Writing({
                 (dirty || uploadId || sessionStorage.getItem(draftKey))
               )
                 setLeaving(true);
-              else go(id ? "doc/" + id : "library");
+              else if (id) void backToArticle();
+              else go("library");
             }}
           >
             返回
@@ -320,12 +434,52 @@ function Writing({
         <>
           <Alert
             type="warning"
-            title="文档已更新，下方显示最新版本与本地草稿的差异。请手动合并后再保存。"
+            data-ui="draft-conflict"
+            title={
+              latest.current_revision_id !== v.base_revision_id
+                ? "文档已更新，请核对最新正文与本机内容。"
+                : "个人草稿已在其他设备更新、提交或放弃，请核对差异。"
+            }
           />
-          <Diff a={latest} b={v} />
+          <Diff metadata a={initialForm(latest, null)} b={v} />
+          {latest.draft && (
+            <>
+              <strong>服务器草稿与本机内容</strong>
+              <Diff metadata a={initialForm(latest)} b={v} />
+            </>
+          )}
           <Button
             onClick={() => {
-              update({ base_revision_id: latest.current_revision_id });
+              meta.current = latest.draft_meta;
+              blocked.current = false;
+              changed.current.clear();
+              set(initialForm(latest));
+              mark(false);
+              noteSet(latest.draft ? "已载入个人草稿" : "已载入最新正文");
+              compare(
+                latest.draft &&
+                  latest.draft.base_revision_id !== latest.current_revision_id
+                  ? latest
+                  : undefined,
+              );
+            }}
+          >
+            采用服务器内容
+          </Button>
+          <Button
+            onClick={() => {
+              meta.current = latest.draft_meta;
+              blocked.current = false;
+              // 未在本机修改的元数据沿用另一端的选择，不把过期关联带回新修订。
+              const remote = initialForm(latest);
+              const merged = {
+                ...remote,
+                ...payload(v),
+                base_revision_id: latest.current_revision_id,
+              };
+              set(merged);
+              mark(true);
+              noteSet("未保存");
               compare(undefined);
             }}
           >

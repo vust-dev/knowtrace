@@ -34,7 +34,8 @@ export type Doc = Save & {
   revision_number: number;
   updated_at: string;
   author: string;
-  draft?: Save;
+  draft?: Save | null;
+  draft_meta?: components["schemas"]["DraftMeta"] | null;
   backlinks: { id: string; title: string }[];
 };
 export type Revision = Save & {

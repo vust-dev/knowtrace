@@ -2168,6 +2168,32 @@
                 "1"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "draft_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "draft_version",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "text_only",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "移动端轻量编辑建议传 true，仅采纳标题、正文、修订说明和文章基准，忽略生成模型中的默认元数据。"
           }
         ],
         "requestBody": {
@@ -2200,8 +2226,19 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "已有文章必须提交 base_revision_id。会话存在本人草稿时同时提供 draft_id 和 draft_version。PATCH 成功原子消费，PUT 返回新版本。访问令牌不能使用草稿。"
       },
       "delete": {
         "summary": "Remove",
@@ -2385,7 +2422,7 @@
     },
     "/api/v1/documents/{id}/draft": {
       "put": {
-        "summary": "Draft",
+        "summary": "保存本人草稿，首次不带草稿参数，后续必须成对提供",
         "operationId": "draft_api_v1_documents__id__draft_put",
         "parameters": [
           {
@@ -2396,6 +2433,43 @@
               "type": "string",
               "title": "Id"
             }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "draft_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "draft_version",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "text_only",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "移动端轻量编辑建议传 true，仅采纳标题、正文、修订说明和文章基准，忽略生成模型中的默认元数据。"
           }
         ],
         "requestBody": {
@@ -2410,10 +2484,169 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DraftMeta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "description": "已有文章必须提交 base_revision_id。会话存在本人草稿时同时提供 draft_id 和 draft_version。PATCH 成功原子消费，PUT 返回新版本。访问令牌不能使用草稿。"
+      },
+      "delete": {
+        "summary": "主动放弃本人指定版本的草稿",
+        "operationId": "discardPersonalDraft",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "draft_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "draft_version",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           },
@@ -4817,6 +5050,82 @@
         ],
         "description": "首次不带 cursor，全量重建本人数据。按返回顺序覆盖或删除，处理后持久化 next_cursor。has_more 为真时继续拉取。来源权限按实时状态返回。HTTP 410 SYNC_RESET 表示丢弃旧游标并重建缓存，保留待同步草稿。仅支持会话。"
       }
+    },
+    "/api/v1/drafts": {
+      "get": {
+        "summary": "列出本人仍可编辑的跨项目草稿",
+        "operationId": "myDrafts",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DraftEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DRAFT_CONFLICT 或 DOCUMENT_REVISION_CONFLICT，保留本地输入并重新读取",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6288,6 +6597,9 @@
           "anchor_format": {
             "type": "integer",
             "format": "int64"
+          },
+          "personal_drafts": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6683,6 +6995,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Save"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft_meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftMeta"
               },
               {
                 "type": "null"
@@ -7333,6 +7655,97 @@
           "name",
           "created_at",
           "sharing_enabled"
+        ]
+      },
+      "DraftMeta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "updated_at"
+        ]
+      },
+      "DraftEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "base_revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_revision_id": {
+            "type": "string"
+          },
+          "base_revision_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revision_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "needs_review": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "updated_at",
+          "document_id",
+          "title",
+          "base_revision_id",
+          "current_revision_id",
+          "base_revision_number",
+          "revision_number",
+          "workspace_id",
+          "workspace_name",
+          "project_id",
+          "project_name",
+          "needs_review"
         ]
       }
     },

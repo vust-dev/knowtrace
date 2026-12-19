@@ -1,4 +1,5 @@
 mod activity;
+mod drafts;
 use super::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use regex::Regex;
@@ -129,7 +130,8 @@ fn time(v: &V) -> Result<Option<DateTime<chrono::FixedOffset>>> {
         .transpose()
 }
 
-async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -> Result<V> {
+/// 正文写入与跨端草稿均以用户实际核对过的修订为基准。
+fn check_revision(d: &V, b: &V) -> Result<()> {
     if b["base_revision_id"] != d["current_revision_id"] {
         return Err(Failure(
             409,
@@ -141,6 +143,11 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -
         )
         .into());
     }
+    Ok(())
+}
+
+async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>) -> Result<V> {
+    check_revision(&d, b)?;
     let before = d.clone();
     for k in ["folder_id", "links", "status", "tags"] {
         if let Some(v) = b.get(k) {
@@ -223,14 +230,6 @@ async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>, clear: bool) -
     } else {
         d.s("current_revision_id").to_owned()
     };
-    if clear && c.token.is_null() {
-        exec!(
-            c,
-            "DELETE FROM drafts WHERE created_by=? AND document_id=?",
-            c.me.s("id"),
-            id
-        );
-    }
     let changes = activity::diff(c, &before, &d, revision).await?;
     if changes.is_empty() {
         return describe(c, id).await;
@@ -355,7 +354,7 @@ async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
     }
     exec!(
         c,
-        "UPDATE drafts SET body=json_set(body,'$.links',(SELECT json_group_array(json(value))
+        "UPDATE drafts SET version=version+1,body=json_set(body,'$.links',(SELECT json_group_array(json(value))
             FROM json_each(body,'$.links')
             WHERE json_extract(value,'$.document_id') IS NOT ?1))
             WHERE document_id IN (SELECT id
@@ -449,7 +448,7 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
                 id
             );
             c.record("memo_converted", m.s("title"), id).await?;
-            return save(c, d, &data, None, false).await;
+            return save(c, d, &data, None).await;
         }
         exec!(
             c,
@@ -534,7 +533,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 "令牌不可访问草稿",
             )?;
             let d = new_doc(c, id).await?;
-            let result = save(c, d, b, None, true).await?;
+            let result = save(c, d, b, None).await?;
             if let Some(key) = draft {
                 files::finish_uploads(c, id, key, b.s("content")).await?;
             }
@@ -543,24 +542,12 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         Op::ReadDocument => {
             c.doc(id, "viewer").await?;
             let mut d = describe(c, id).await?;
-            d["draft"] = if c.token.is_object() {
-                V::Null
-            } else {
-                optional!(
-                    c,
-                    "SELECT body FROM drafts WHERE document_id=? AND created_by=?",
-                    id,
-                    c.me.s("id")
-                )
-                .unwrap_or_default()["body"]
-                    .clone()
-            };
+            drafts::attach(c, &mut d).await?;
             d["backlinks"] = backlinks(c, id).await?;
             Ok(d)
         }
-        Op::UpdateDocument => {
-            let d = c.doc(id, "editor").await?;
-            save(c, d, b, None, true).await
+        Op::UpdateDocument | Op::Draft | Op::DropDraft | Op::MyDrafts => {
+            Box::pin(drafts::handle(c, i)).await
         }
         Op::TrashDocument | Op::RecoverDocument => {
             let deleting = i.op == Op::TrashDocument;
@@ -615,21 +602,6 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             }
         }
         Op::Purge | Op::PurgePreview => purge(c, i).await,
-        Op::Draft => {
-            c.doc(id, "editor").await?;
-            let t = now();
-            exec!(
-                c,
-                "INSERT INTO drafts (id,created_at,document_id,created_by,updated_at,body)
-                    VALUES (?1,?2,?3,?4,?2,?5) ON CONFLICT(document_id,created_by) DO UPDATE SET updated_at=excluded.updated_at,body=excluded.body",
-                uid(),
-                &t,
-                id,
-                c.me.s("id"),
-                b.to_string()
-            );
-            Ok(json!({"updated_at": t}))
-        }
         Op::Activity => {
             c.doc(id, "viewer").await?;
             Ok(V::Array(rows!(
@@ -670,7 +642,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             .await?;
             r["change_summary"] = json!(format!("恢复版本 {}", r["revision_number"]));
             r["base_revision_id"] = b["base_revision_id"].clone();
-            save(c, d, &r, Some(b.s("revision_id")), false).await
+            save(c, d, &r, Some(b.s("revision_id"))).await
         }
         Op::Backlinks => {
             if c.token.is_null() {
