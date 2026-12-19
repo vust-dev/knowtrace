@@ -1,0 +1,85 @@
+.token-summary > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.token-space {
+  width: clamp(92px, 10vw, 190px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.token-summary .ant-tag,
+.token-detail .ant-tag {
+  margin: 0;
+}
+.token-summary .ant-tag[tabindex] {
+  cursor: help;
+}
+.token-preview {
+  overflow-wrap: anywhere;
+}
+.token-operation {
+  display: inline-block;
+  white-space: nowrap;
+}
+.token-more {
+  display: block;
+  color: #087963;
+  font-size: 14px;
+  margin-top: 4px;
+  text-align: left;
+}
+.token-more:hover {
+  text-decoration: underline;
+}
+.token-detail {
+  overflow-wrap: anywhere;
+}
+.token-detail h3 {
+  margin: 20px 0 10px;
+}
+.token-detail > h3:first-child {
+  margin-top: 0;
+}
+.token-detail p {
+  margin: 6px 0 12px;
+  color: #536d65;
+}
+.token-detail .ant-input-affix-wrapper {
+  margin: 12px 0;
+}
+.token-detail details {
+  border-bottom: 1px solid #e2ebe7;
+  padding: 12px 0;
+}
+.token-detail summary {
+  cursor: pointer;
+}
+.token-detail summary::marker {
+  color: #608277;
+}
+.token-detail summary strong {
+  margin-right: 8px;
+}
+.token-detail summary .ant-tag {
+  margin: 2px 5px 2px 0;
+}
+.token-detail details :is(p, small, ul) {
+  margin-left: 18px;
+}
+.token-detail small {
+  display: block;
+  margin-top: 8px;
+}
+.token-detail ul {
+  padding-left: 18px;
+  margin-block: 4px;
+}
+.token-detail li {
+  line-height: 1.9;
+}
+.token-detail li::marker {
+  color: #89afa3;
+}

@@ -166,7 +166,7 @@ test("编辑访问令牌时确认动态授权，原密钥可访问后续项目",
   await expect(access).toBeChecked();
   await save.click();
   await page.getByText("确认授权").click();
-  await expect(row).toContainText("当前及未来项目");
+  await expect(row).toContainText("全部项目");
   await expect(page.getByLabel("新令牌")).toHaveCount(0);
   const b = await post(projects, { name: "新增乙" });
   const visible = async () =>
@@ -181,6 +181,79 @@ test("编辑访问令牌时确认动态授权，原密钥可访问后续项目",
   await row.locator('[data-ui="edit-token"]').click();
   await access.uncheck();
   await save.click();
-  await expect(row).not.toContainText("当前及未来项目");
+  await expect(row).not.toContainText("全部项目");
   expect(await visible()).toEqual([a.id]);
+});
+
+test("按空间汇总授权，详情保留重叠授权和不可用提示", async ({ page }) => {
+  await signIn(page);
+  const spaces = ["Alpha", "Beta", "Gamma", "Delta", "Zeta"].map((name) => ({
+    id: name,
+    name,
+    role: "owner",
+  }));
+  const projects = ["KnowTrace", "KnowTrace App", "Wiki"].map(
+    (name, index) => ({
+      id: "p" + index,
+      name,
+      workspace_name: index === 2 ? "Beta" : "Alpha",
+      workspace_id: index === 2 ? "Beta" : "Alpha",
+      role: "owner",
+    }),
+  );
+  await page.route("**/api/v1/tokens", (route) =>
+    route.fulfill({
+      json: {
+        workspaces: spaces,
+        access_workspaces: spaces,
+        projects,
+        tokens: [
+          {
+            id: "test",
+            name: "Codex",
+            created_at: "2026-12-16T09:05:00Z",
+            version: 1,
+            workspace_ids: [...spaces.map((s) => s.id), "lost"],
+            access_workspace_ids: ["Beta", "lost"],
+            project_ids: ["p0", "p1", "p2", "removed"],
+            scopes: [
+              "read",
+              "workspace:create",
+              "project:create",
+              "doc:update",
+              "doc:create",
+              "memo:manage",
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/#/settings/tokens");
+  const summary = page.locator('[data-ui="token-summary"]');
+  await expect(summary.locator(".token-space")).toHaveCount(3);
+  await expect(summary).toContainText("授权不可用 · 1 个空间、1 个项目");
+  await summary.getByText("2 个项目", { exact: true }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("KnowTrace App");
+  await summary.getByRole("button", { name: /另有 2 个工作空间/ }).click();
+  const details = page.locator('[data-ui="token-details"]');
+  await expect(details).toContainText("5 个工作空间 · 3 个指定项目");
+  await expect(details).toContainText("管理备忘");
+  const beta = details.locator("details").filter({ hasText: "Beta" });
+  await expect(beta).toContainText("全部项目");
+  await expect(beta.getByText("Wiki")).toBeVisible();
+  await beta.locator("summary").click();
+  await expect(beta.getByText("Wiki")).toBeHidden();
+  const search = details.getByPlaceholder("搜索工作空间或指定项目");
+  await search.fill("wiki");
+  await expect(details.locator("details")).toHaveCount(1);
+  await expect(beta.getByText("Wiki")).toBeVisible();
+  await search.fill("zeta");
+  await expect(details.locator("details")).toHaveText([/Zeta/]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /另有 3 项权限/ }).click();
+  await expect(details.locator("details")).toHaveCount(5);
+  await expect(details.locator('[data-slot="operations"]')).toBeInViewport();
+  await page.getByRole("button", { name: "编辑授权" }).click();
+  await expect(page.getByLabel("令牌名称")).toHaveValue("Codex");
 });

@@ -19,9 +19,16 @@ import dayjs, { type Dayjs } from "dayjs";
 import { act, date, useData, request, query, report, ApiError } from "../api";
 import type { components } from "../api.generated";
 import { copyReference } from "../clipboard";
-import { levels, type Level } from "./shared";
+import { levels } from "./shared";
+import {
+  type Directory,
+  type Grant,
+  grantSummary,
+  GrantSummary,
+  OperationSummary,
+  GrantDetails,
+} from "./TokenGrants";
 
-type Grant = components["schemas"]["Grant"];
 type Token = Required<Grant> & {
   version: number;
   id: string;
@@ -29,12 +36,7 @@ type Token = Required<Grant> & {
   last_used_at: string | null;
   revoked_at: string | null;
 };
-type Project = {
-  id: string;
-  name: string;
-  workspace_name: string;
-  role: Level;
-};
+type Project = Directory["projects"][number];
 const scopes: Record<Token["scopes"][number], string> = {
   read: "读取项目内容",
   "workspace:create": "创建工作空间",
@@ -56,12 +58,26 @@ function isActive(t: Token) {
 }
 
 export function Tokens() {
-  const data = useData<{
-    access_workspaces: { id: string; name: string; role: Level }[];
-    projects: Project[];
-    workspaces: { id: string; name: string }[];
-    tokens: Token[];
-  }>("tokens");
+  const data = useData<Directory & { tokens: Token[] }>("tokens");
+  const [selection, setSelection] = useState<{
+    id: string;
+    operationsFirst: boolean;
+  }>();
+  const rows = data?.tokens.filter(isActive).map((token) => ({
+    ...token,
+    summary: grantSummary(
+      token,
+      data,
+      token.scopes.map((scope) => scopes[scope]),
+    ),
+  }));
+  const detail = rows?.find((row) => row.id === selection?.id);
+  /** 从列表和详情打开同一个编辑表单。 */
+  function openEditor(token: Token) {
+    setSelection(undefined);
+    edit(token);
+    setOpen(true);
+  }
   const [editing, edit] = useState<Token>();
   const [modal, contextHolder] = Modal.useModal();
   const [open, setOpen] = useState(false);
@@ -206,11 +222,11 @@ export function Tokens() {
           title="暂无可选项目。要从零开始，请同时勾选「创建工作空间」和「创建项目」。"
         />
       )}
-      <Table<Token>
+      <Table
         rowKey="id"
         loading={!data}
-        dataSource={data?.tokens.filter(isActive)}
-        scroll={{ x: 800 }}
+        dataSource={rows}
+        scroll={{ x: 1040 }}
         pagination={{ hideOnSinglePage: true }}
         locale={{ emptyText: "暂无有效令牌" }}
         columns={[
@@ -221,36 +237,21 @@ export function Tokens() {
           {
             title: "授权范围",
             render: (_, t) => (
-              <>
-                {t.workspace_ids.map((id) => (
-                  <div key={id}>
-                    可建项目 ·{" "}
-                    {spaces.find((w) => w.id === id)?.name ?? "空间不可用"}
-                  </div>
-                ))}
-                {t.access_workspace_ids?.map((id) => (
-                  <div key={"access-" + id}>
-                    当前及未来项目 ·{" "}
-                    {accessSpaces.find((w) => w.id === id)?.name ??
-                      "空间不可用"}
-                  </div>
-                ))}
-                {t.project_ids.map((id) => (
-                  <div key={id}>{names.get(id) ?? "项目不可用"}</div>
-                ))}
-                {!t.project_ids.length &&
-                  !t.workspace_ids.length &&
-                  !t.access_workspace_ids?.length &&
-                  (t.scopes.includes("workspace:create")
-                    ? "仅新建空间"
-                    : "暂无项目授权")}
-              </>
+              <GrantSummary
+                summary={t.summary}
+                show={() => setSelection({ id: t.id, operationsFirst: false })}
+              />
             ),
           },
           {
             title: "操作范围",
             width: "23%",
-            render: (_, t) => t.scopes.map((s) => scopes[s]).join("、"),
+            render: (_, t) => (
+              <OperationSummary
+                operations={t.summary.operations}
+                show={() => setSelection({ id: t.id, operationsFirst: true })}
+              />
+            ),
           },
           {
             title: "使用时间",
@@ -274,10 +275,7 @@ export function Tokens() {
                 <Button
                   type="link"
                   data-ui="edit-token"
-                  onClick={() => {
-                    edit(t);
-                    setOpen(true);
-                  }}
+                  onClick={() => openEditor(t)}
                 >
                   编辑
                 </Button>
@@ -295,6 +293,15 @@ export function Tokens() {
           },
         ]}
       />
+      {detail && (
+        <GrantDetails
+          summary={detail.summary}
+          operationsFirst={selection?.operationsFirst ?? false}
+          name={detail.name}
+          close={() => setSelection(undefined)}
+          edit={() => openEditor(detail)}
+        />
+      )}
       <Modal
         title={editing ? "编辑访问令牌" : "创建访问令牌"}
         open={open}
