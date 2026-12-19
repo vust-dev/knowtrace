@@ -456,6 +456,15 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                                   />
                                 )}
                               </>
+                            ) : d.author ? (
+                              <>
+                                <Author
+                                  id={d.created_by}
+                                  name={d.author}
+                                  avatar={d.avatar}
+                                />
+                                （修订作者）
+                              </>
                             ) : (
                               "暂无操作记录"
                             )}

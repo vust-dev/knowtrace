@@ -110,6 +110,7 @@ test("最近更新和操作记录解释关联变更，版本保持 R1", async ({
   const row = page.locator(".entryRow").filter({ hasText: title });
   const last = row.locator('[data-ui="last-activity"]');
   await expect(last).toContainText("新增外部资源关联");
+  await expect(last).not.toContainText("修订作者");
   const actor = last.getByRole("link", { name: "admin" });
   await expect(actor).toHaveAttribute("href", "#/user/" + doc.created_by);
   await expect(actor.locator(".ant-avatar")).toBeVisible();
@@ -176,4 +177,41 @@ test("外部地址校验失败保留输入，修正后可添加和保存", async
     "href",
     "https://example.org/docs",
   );
+});
+
+test("最近更新为缺少操作记录的旧文章标明修订作者", async ({ page }) => {
+  await signIn(page);
+  const [space] = await (await page.request.get("/api/v1/workspaces")).json();
+  const [project] = await (
+    await page.request.get("/api/v1/workspaces/" + space.id + "/projects")
+  ).json();
+  const doc = await (
+    await page.request.post("/api/v1/projects/" + project.id + "/documents", {
+      headers: { "X-KnowTrace": "1" },
+      data: { title: "旧版迁移文章", content: "旧版正文" },
+    })
+  ).json();
+  // 模拟旧迁移包还原后的文章列表，保留真实修订作者及版本信息。
+  await page.route("**/api/v1/projects/*/documents", async (route) => {
+    const response = await route.fetch();
+    const rows = await response.json();
+    const source = rows.find((row: { id: string }) => row.id === doc.id);
+    expect(source).toBeDefined();
+    const legacy = {
+      ...source,
+      last_action: null,
+      last_actor: null,
+      last_actor_id: null,
+      last_actor_avatar: null,
+    };
+    await route.fulfill({ response, json: [legacy] });
+  });
+  await page.goto("/#/recent");
+  const row = page.locator(".entryRow").filter({ hasText: "旧版迁移文章" });
+  const last = row.locator('[data-ui="last-activity"]');
+  await expect(last).toContainText("（修订作者）");
+  const author = last.getByRole("link", { name: "admin" });
+  await expect(author).toHaveAttribute("href", "#/user/" + doc.created_by);
+  await expect(author.locator(".ant-avatar")).toBeVisible();
+  await expect(row).toContainText("R1");
 });
