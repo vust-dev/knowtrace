@@ -30,6 +30,7 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { act, query, request, useData } from "./api";
+import type { components } from "./api.generated";
 import { UserAvatar } from "./UserAvatar";
 import "./contributions.css";
 
@@ -118,13 +119,12 @@ export function Medal({ kind }: { kind: Key }) {
   );
 }
 
-type ProfileSummary = {
-  username: string;
-  avatar?: string | null;
-  created_at: string;
-  badges?: Badge[];
-  stats: { created: number; revisions: number; cited: number };
-};
+type ProfileSummary = components["schemas"]["ProfileSummary"];
+
+/** 新版服务端可能返回当前客户端尚未收录的勋章。 */
+function isMedal(key: string): key is Key {
+  return Object.hasOwn(medals, key);
+}
 
 /** 只展示可见贡献，详细记录留在个人主页。 */
 function ProfileCard({ profile, id }: { profile: ProfileSummary; id: string }) {
@@ -146,6 +146,7 @@ function ProfileCard({ profile, id }: { profile: ProfileSummary; id: string }) {
       {flags?.badges_enabled && !!badges?.length && (
         <div className="profile-medals">
           {badges.map(({ badge }) => {
+            if (!isMedal(badge)) return null;
             const [name, rule] = medals[badge];
             return (
               <Tooltip

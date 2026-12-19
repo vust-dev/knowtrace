@@ -4122,10 +4122,59 @@
         "operationId": "ProfileSummary",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "用户摘要",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSummary"
+                },
+                "example": {
+                  "id": "17c0a254-6113-43af-a47d-35a893173c0e",
+                  "username": "reader",
+                  "avatar": null,
+                  "created_at": "2026-12-01T08:00:00.000000+00:00",
+                  "stats": {
+                    "created": 2,
+                    "revisions": 3,
+                    "cited": 1
+                  },
+                  "badges": [
+                    {
+                      "badge": "first",
+                      "featured": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话失效（UNAUTHORIZED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "不允许使用个人访问令牌（REQUEST_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "主页关闭、账号已删除、不存在或无共同工作空间（NOT_FOUND），统一按不可见处理。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -4140,7 +4189,8 @@
               "title": "Id"
             }
           }
-        ]
+        ],
+        "description": "仅限登录会话查看本人或共同工作空间成员的摘要。GET /api/v1/system/info 返回 profiles_enabled 和 badges_enabled，服务端默认均开启。主页关闭时摘要不可用，勋章关闭时省略 badges。"
       }
     },
     "/api/v1/auth/me/badges": {
@@ -6610,6 +6660,93 @@
           "annotation_sync",
           "voice_annotations",
           "anchor_format"
+        ]
+      },
+      "ProfileSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "预设头像名或自定义头像 ID，未设置时为 null。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "账号创建时间，RFC 3339。"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ProfileSummaryStats"
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSummaryBadge"
+            },
+            "description": "关闭勋章时省略，开启但尚未获得时为空数组。"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "avatar",
+          "created_at",
+          "stats"
+        ]
+      },
+      "ProfileSummaryStats": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "双方可见的已发布文章中，用户创建的文章数。"
+          },
+          "revisions": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "用户提交的可见修订数，含初始版本。"
+          },
+          "cited": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "引用该用户文章的去重来源文章数，来源和目标均须可见。"
+          }
+        },
+        "required": [
+          "created",
+          "revisions",
+          "cited"
+        ]
+      },
+      "ProfileSummaryBadge": {
+        "type": "object",
+        "properties": {
+          "badge": {
+            "type": "string",
+            "description": "勋章标识，客户端可跳过未知标识。"
+          },
+          "featured": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 3,
+            "description": "展示位次，未置顶时为 null。"
+          }
+        },
+        "required": [
+          "badge",
+          "featured"
         ]
       },
       "Account": {

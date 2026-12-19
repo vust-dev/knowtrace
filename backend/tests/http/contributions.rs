@@ -252,3 +252,73 @@ fn fifteen_badges_include_collaboration_history_and_memo_conversions() {
         0
     );
 }
+
+/// 用真实会话核对移动端摘要契约，确保字段省略、空值及不可见响应保持一致。
+#[test]
+fn profile_summary_contract() {
+    let (server, admin, workspace, project) = owner();
+    let spec = admin.get("openapi.json");
+    let responses = &spec["paths"]["/api/v1/profiles/{id}/summary"]["get"]["responses"];
+    let validate = |status: &str, body: &V| {
+        let schema = &responses[status]["content"]["application/json"]["schema"];
+        assert!(schema["$ref"].is_string());
+        let root = json!({"components":spec["components"],"allOf":[schema]});
+        jsonschema::validator_for(&root)
+            .unwrap()
+            .validate(body)
+            .unwrap();
+    };
+    validate(
+        "200",
+        &responses["200"]["content"]["application/json"]["example"],
+    );
+    let uid = admin.user("author");
+    let url = format!("profiles/{uid}/summary");
+    let reject = |client: &Api, status: u16, code: &str| {
+        let body = client.error("GET", &url, V::Null, status);
+        validate(&status.to_string(), &body);
+        assert_eq!(body["code"], code);
+    };
+    reject(&server.client(), 401, "UNAUTHORIZED");
+    reject(&admin, 404, "NOT_FOUND");
+    let token = admin.post(
+        "tokens",
+        json!({"name":"reader","project_ids":[project],"scopes":["read"]}),
+    );
+    reject(&admin.bearer(&token), 403, "REQUEST_ERROR");
+    let author = server.login("author");
+    let own = author.get(&url);
+    validate("200", &own);
+    assert_eq!(own["badges"], json!([]));
+    assert_eq!(own["avatar"], V::Null);
+    chrono::DateTime::parse_from_rfc3339(own["created_at"].as_str().unwrap()).unwrap();
+    admin.assign(&workspace, "author", "editor");
+    author.doc(&project, json!({"title":"文章作者卡片"}));
+    let card = admin.get(&url);
+    validate("200", &card);
+    assert_eq!(card["badges"][0], json!({"badge":"first","featured":null}));
+    author.put("auth/me/badges", json!({"badges":["first"]}));
+    let card = admin.get(&url);
+    validate("200", &card);
+    assert_eq!(card["badges"][0]["featured"], 1);
+    let mut config = admin.get("system/info");
+    assert_eq!(config["profiles_enabled"], true);
+    assert_eq!(config["badges_enabled"], true);
+    config["badges_enabled"] = json!(false);
+    admin.put("system/settings", config.clone());
+    let card = admin.get(&url);
+    validate("200", &card);
+    assert!(card.get("badges").is_none());
+    config["profiles_enabled"] = json!(false);
+    admin.put("system/settings", config.clone());
+    reject(&admin, 404, "NOT_FOUND");
+    config["profiles_enabled"] = json!(true);
+    admin.put("system/settings", config);
+    let plan = admin.get(format!("users/{uid}/deletion"));
+    success(admin.send(
+        "DELETE",
+        format!("users/{uid}"),
+        json!({"username":"author","token":plan["token"]}),
+    ));
+    reject(&admin, 404, "NOT_FOUND");
+}

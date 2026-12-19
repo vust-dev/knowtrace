@@ -1162,6 +1162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 仅限登录会话查看本人或共同工作空间成员的摘要。GET /api/v1/system/info 返回 profiles_enabled 和 badges_enabled，服务端默认均开启。主页关闭时摘要不可用，勋章关闭时省略 badges。 */
         get: operations["ProfileSummary"];
         put?: never;
         post?: never;
@@ -1922,6 +1923,34 @@ export interface components {
             /** Format: int64 */
             anchor_format: number;
             personal_drafts?: boolean;
+        };
+        ProfileSummary: {
+            id: string;
+            username: string;
+            /** @description 预设头像名或自定义头像 ID，未设置时为 null。 */
+            avatar: string | null;
+            /**
+             * Format: date-time
+             * @description 账号创建时间，RFC 3339。
+             */
+            created_at: string;
+            stats: components["schemas"]["ProfileSummaryStats"];
+            /** @description 关闭勋章时省略，开启但尚未获得时为空数组。 */
+            badges?: components["schemas"]["ProfileSummaryBadge"][];
+        };
+        ProfileSummaryStats: {
+            /** @description 双方可见的已发布文章中，用户创建的文章数。 */
+            created: number;
+            /** @description 用户提交的可见修订数，含初始版本。 */
+            revisions: number;
+            /** @description 引用该用户文章的去重来源文章数，来源和目标均须可见。 */
+            cited: number;
+        };
+        ProfileSummaryBadge: {
+            /** @description 勋章标识，客户端可跳过未知标识。 */
+            badge: string;
+            /** @description 展示位次，未置顶时为 null。 */
+            featured: number | null;
         };
         Account: {
             id: string;
@@ -5034,13 +5063,59 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 用户摘要 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    /**
+                     * @example {
+                     *       "id": "17c0a254-6113-43af-a47d-35a893173c0e",
+                     *       "username": "reader",
+                     *       "avatar": null,
+                     *       "created_at": "2026-12-01T08:00:00.000000+00:00",
+                     *       "stats": {
+                     *         "created": 2,
+                     *         "revisions": 3,
+                     *         "cited": 1
+                     *       },
+                     *       "badges": [
+                     *         {
+                     *           "badge": "first",
+                     *           "featured": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ProfileSummary"];
+                };
+            };
+            /** @description 未登录或会话失效（UNAUTHORIZED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 不允许使用个人访问令牌（REQUEST_ERROR） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 主页关闭、账号已删除、不存在或无共同工作空间（NOT_FOUND），统一按不可见处理。 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
