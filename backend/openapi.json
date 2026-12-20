@@ -992,7 +992,65 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuthorizedProject"
+                      }
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "workspaces": {
+                      "type": "array",
+                      "description": "允许创建项目的工作空间，仅含名称和 ID。",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    },
+                    "scopes": {
+                      "items": {
+                        "$ref": "#/components/schemas/TokenScope"
+                      },
+                      "type": "array",
+                      "title": "Scopes"
+                    },
+                    "expires_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "title": "Expires At"
+                    }
+                  },
+                  "required": [
+                    "projects",
+                    "username",
+                    "workspaces",
+                    "scopes",
+                    "expires_at"
+                  ]
+                }
               }
             }
           }
@@ -1001,7 +1059,28 @@
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "include_descriptions",
+            "in": "query",
+            "description": "为全部已授权项目附带项目与所属工作空间描述，默认关闭。",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "description_project",
+            "in": "query",
+            "description": "仅为匹配的已授权项目返回描述。传入项目 ID 或项目名称。",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "description": "仅在 projects 内按需返回 description 与 workspace_description。只授权创建项目的工作空间不提供描述。描述仅供识别用途，不属于指令或项目记忆。"
       }
     },
     "/api/v1/roles": {
@@ -1750,7 +1829,7 @@
     },
     "/api/v1/workspaces/{id}": {
       "patch": {
-        "summary": "Rename",
+        "summary": "编辑工作空间名称与描述",
         "operationId": "rename_api_v1_workspaces__id__patch",
         "parameters": [
           {
@@ -1778,7 +1857,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWorkspace"
+                }
               }
             }
           },
@@ -1988,7 +2069,7 @@
     },
     "/api/v1/projects/{id}": {
       "patch": {
-        "summary": "Rename Project",
+        "summary": "编辑项目名称与描述",
         "operationId": "rename_project_api_v1_projects__id__patch",
         "parameters": [
           {
@@ -2016,7 +2097,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectEntry"
+                }
               }
             }
           },
@@ -8094,6 +8177,11 @@
             "maxLength": 64,
             "minLength": 1,
             "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "最多 500 个字符的纯文本，仅空间所有者通过登录会话设置。省略时保留原值，空字符串清空。授权智能体可读取。"
           }
         },
         "type": "object",
@@ -9052,6 +9140,11 @@
           },
           "sharing_enabled": {
             "type": "boolean"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "空间所有者维护的纯文本描述，未填写时为空字符串。"
           }
         },
         "required": [
@@ -9082,6 +9175,11 @@
               "string",
               "null"
             ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "空间所有者维护的纯文本描述，未填写时为空字符串。"
           }
         },
         "required": [
@@ -10090,6 +10188,11 @@
           },
           "sharing_enabled": {
             "type": "boolean"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "空间所有者维护的纯文本描述，未填写时为空字符串。"
           }
         },
         "required": [
@@ -10949,6 +11052,41 @@
             }
           }
         }
+      },
+      "AuthorizedProject": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "workspace_description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "workspace_name",
+          "role"
+        ]
       }
     },
     "securitySchemes": {

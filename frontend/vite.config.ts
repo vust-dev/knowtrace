@@ -29,6 +29,7 @@ const fields = {
   角色名称: schema.RoleInput.properties.name.maxLength,
   工作空间名称: schema.Named.properties.name.maxLength,
   项目名称: schema.Named.properties.name.maxLength,
+  描述: schema.Named.properties.description.maxLength,
   目录名称: schema.FolderData.properties.name.maxLength,
   访问令牌名称: schema.Grant.properties.name.maxLength,
   文章标题: schema.Save.properties.title.maxLength,

@@ -11,6 +11,7 @@ export type User = {
   is_active: boolean;
 };
 export type Item = {
+  description?: string;
   sharing_enabled?: boolean;
   id: string;
   name: string;

@@ -48,6 +48,14 @@ fn baseline(s: &Server) -> Vec<(i64, Vec<u8>)> {
 #[test]
 fn portable_instance() {
     let (s, c, w, p) = owner();
+    c.patch(
+        format!("workspaces/{w}"),
+        json!({"name":"测试空间","description":"空间用途"}),
+    );
+    c.patch(
+        format!("projects/{p}"),
+        json!({"name":"测试项目","description":"知识范围"}),
+    );
     let cleanup = json!({"enabled": false,"run_time":"23:10","token_days":10,"share_days":45});
     c.put("system/cleanup", cleanup.clone());
     let appearance = json!({"enabled":true,"motion":"always","dismissed":"christmas:2026"});
@@ -172,6 +180,14 @@ fn portable_instance() {
         )
     });
     let user = dst.login("migration-user");
+    assert_eq!(
+        find(&user.get("workspaces"), "id", &w)["description"],
+        "空间用途"
+    );
+    assert_eq!(
+        find(&user.get(format!("workspaces/{w}/projects")), "id", &p)["description"],
+        "知识范围"
+    );
     user.error("GET", "system/audit", V::Null, 403);
     assert_eq!(find(&user.get("workspaces"), "id", &w)["role"], "editor");
     assert_eq!(

@@ -326,10 +326,12 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
         revoke(c, &user, Some(&i.id)).await?;
         return Ok(ok());
     }
+    let directory = i.op == Op::ListTokens;
     let access_spaces = rows!(
         c,
-        "SELECT w.id,w.name,m.role FROM workspaces w
+        "SELECT w.id,w.name,m.role,CASE WHEN ? THEN w.description END description FROM workspaces w
         JOIN effective_members m ON m.workspace_id=w.id WHERE m.user_id=? ORDER BY w.name",
+        directory,
         &user
     );
     let mut spaces: Vec<_> = access_spaces
@@ -337,20 +339,35 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
         .filter(|space| space["role"] == "owner")
         .map(|space| json!({"id":space["id"],"name":space["name"]}))
         .collect();
+    // 身份查询默认省略描述。只有可读项目才能附带所属空间描述。
+    let all = directory || i.params["include_descriptions"] == true;
+    let target = i.params.s("description_project");
     let mut projects = rows!(
         c,
-        "SELECT p.id,p.name,p.workspace_id,w.name workspace_name,m.role
+        "SELECT p.id,p.name,p.workspace_id,w.name workspace_name,m.role,
+            CASE WHEN ?1 OR p.id=?2 OR p.name=?2 THEN p.description END description,
+            CASE WHEN ?1 OR p.id=?2 OR p.name=?2 THEN w.description END workspace_description
             FROM projects p
             JOIN workspaces w ON w.id=p.workspace_id
             JOIN effective_members m ON m.workspace_id=w.id
-            WHERE m.user_id=?
+            WHERE m.user_id=?3
             AND p.deleted_at IS NULL
+            AND (?4 IS NULL OR p.id IN (SELECT value FROM json_each(?4)))
             ORDER BY w.name,p.name",
-        &user
+        all,
+        target,
+        &user,
+        c.token
+            .is_object()
+            .then(|| c.token["project_ids"].to_string())
     );
     if i.op == Op::TokenIdentity {
         spaces.retain(|v| c.token.has("workspace_ids", v.s("id")));
-        projects.retain(|v| c.allowed(v.s("id")));
+        for project in &mut projects {
+            if let Some(fields) = project.as_object_mut() {
+                fields.retain(|_, v| !v.is_null());
+            }
+        }
         return Ok(json!({
             "username": c.me["username"],
             "workspaces": spaces,

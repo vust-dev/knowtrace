@@ -31,11 +31,52 @@ pub async fn set_member(c: &mut Ctx, w: &str, u: &str, role: &str) -> Result<()>
     Ok(())
 }
 
+/// 旧客户端仅提交名称时保留描述，审计只记录变更类型，不复制描述正文。
+async fn edit_details(c: &mut Ctx, i: &Input, current: V) -> Result<V> {
+    let (kind, sql) = match i.op {
+        Op::RenameSpace => (
+            "workspace",
+            "UPDATE workspaces SET name=?,description=? WHERE id=? RETURNING *",
+        ),
+        Op::RenameProject => (
+            "project",
+            "UPDATE projects SET name=?,description=? WHERE id=? RETURNING *",
+        ),
+        _ => unreachable!(),
+    };
+    let old = current.s("name");
+    let name = i.body.s("name");
+    let description = i.body["description"]
+        .as_str()
+        .unwrap_or(current.s("description"));
+    let changed = description != current.s("description");
+    if old == name && !changed {
+        return Ok(current);
+    }
+    if old != name {
+        c.audit(
+            &format!("{kind}_renamed"),
+            &format!("{old} → {name}"),
+            &i.id,
+        )
+        .await?;
+    }
+    if changed {
+        c.audit(&format!("{kind}_description_updated"), name, &i.id)
+            .await?;
+    }
+    Ok(one!(c, sql, name, description, &i.id))
+}
+
 pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     let id = i.id.as_str();
     let user = c.me.s("id").to_owned();
     let b = &i.body;
     let name = b.s("name");
+    let description = b.s("description");
+    if c.token.is_object() && matches!(i.op, Op::CreateSpace | Op::CreateProject) {
+        check(b.get("description").is_none(), 403, "访问令牌不能设置描述")?;
+    }
     match i.op {
         Op::Spaces => Ok(V::Array(rows!(
             c,
@@ -48,7 +89,10 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         ))),
         Op::CreateSpace => {
             let w = c
-                .insert("workspaces", json!({"name": name,"sharing_enabled": false}))
+                .insert(
+                    "workspaces",
+                    json!({"name": name,"sharing_enabled": false,"description": description}),
+                )
                 .await?;
             set_member(c, w.s("id"), &user, "owner").await?;
             if c.token.has("scopes", "project:create") {
@@ -67,17 +111,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             let w = one!(c, "SELECT * FROM workspaces WHERE id=?", id);
             let old = w.s("name");
             if i.op == Op::RenameSpace {
-                if old == name {
-                    return Ok(w);
-                }
-                c.audit("workspace_renamed", &format!("{old} → {name}"), id)
-                    .await?;
-                return Ok(one!(
-                    c,
-                    "UPDATE workspaces SET name=? WHERE id=? RETURNING *",
-                    name,
-                    id
-                ));
+                return edit_details(c, i, w).await;
             }
             if i.op == Op::Members {
                 return Ok(V::Array(rows!(
@@ -171,7 +205,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             let p = c
                 .insert(
                     "projects",
-                    json!({"workspace_id": id,"name": name,"deleted_at": null}),
+                    json!({"workspace_id": id,"name": name,"deleted_at": null,"description": description}),
                 )
                 .await?;
             if c.token.is_object() {
@@ -189,17 +223,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             let p = c.project(id, "owner", i.op == Op::RecoverProject).await?;
             let old = p.s("name");
             if i.op == Op::RenameProject {
-                if old == name {
-                    return Ok(p);
-                }
-                c.audit("project_renamed", &format!("{old} → {name}"), id)
-                    .await?;
-                return Ok(one!(
-                    c,
-                    "UPDATE projects SET name=? WHERE id=? RETURNING *",
-                    name,
-                    id
-                ));
+                return edit_details(c, i, p).await;
             }
             let deleted = i.op == Op::RemoveProject;
             let row = one!(

@@ -118,6 +118,25 @@ fn skill_http() {
         ]))
     };
     let p = create_project("项目1");
+    c.patch(
+        format!("workspaces/{w}"),
+        json!({"name":"演示","description":"技能总结"}),
+    );
+    c.patch(
+        format!("projects/{p}"),
+        json!({"name":"项目1","description":"工程实践"}),
+    );
+    assert!(run(&["project", "list"])[0].get("description").is_none());
+    assert_eq!(
+        run(&["project", "list", "--descriptions"])[0]["description"],
+        "工程实践"
+    );
+    assert!(human(&["project", "list", "--descriptions"]).contains("技能总结"));
+    assert_eq!(
+        run(&["status", "--project", &p])["project"]["workspace_description"],
+        "技能总结"
+    );
+    assert!(human(&["status", "--project", &p]).contains("工程实践"));
     assert_eq!(run(&["status"])["available_project_count"], 1);
     assert_eq!(run(&["status", "--project", &p])["project"]["id"], p);
     assert!(run(&["--project", &p, "doc", "list"]).is_array());
@@ -155,7 +174,13 @@ fn skill_http() {
     fs::write(&binding, "broken").unwrap();
     fail(&["status"]);
     fs::remove_file(&binding).unwrap();
+    c.patch(
+        format!("projects/{other}"),
+        json!({"name":"项目2","description":"仓库用途"}),
+    );
     let first = human(&["init", "--project", &other]);
+    assert_eq!(run(&["status"])["project"]["description"], "仓库用途");
+    assert!(human(&["status"]).contains("仓库用途"));
     assert!(first.contains("项目2") && first.contains("未找到 .gitignore"));
     assert!(!ignore.exists());
     fs::write(&ignore, "*.log").unwrap();

@@ -58,7 +58,6 @@ import {
   endSession,
   api,
   date,
-  options,
   report,
   folderOptions,
   statuses,
@@ -80,6 +79,15 @@ const scopePopup = {
   },
   classNames: { popup: { root: "scope-options" } },
 } as const;
+
+/** 选中项与列表共用悬停说明，名称仍参与原有的自适应布局。 */
+function scopeOptions(items: Item[]) {
+  return items.map(({ id, name, description }) => ({
+    label: name,
+    value: id,
+    title: description ? name + "\n" + description : name,
+  }));
+}
 
 const Editor = lazy(() =>
   import("./Writing").then((m) => ({ default: m.Editor })),
@@ -274,7 +282,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
           variant="borderless"
           value={space?.id}
           placeholder="工作空间"
-          options={options(spaces)}
+          options={scopeOptions(spaces)}
           onChange={(v) => open("library", { wid: v, pid: "" })}
         />
         <b>/</b>
@@ -284,7 +292,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
           variant="borderless"
           value={project?.id}
           placeholder="选择项目"
-          options={options(projects || [])}
+          options={scopeOptions(projects || [])}
           onChange={(v) => space && open("library", { wid: space.id, pid: v })}
         />
         <Input.Search

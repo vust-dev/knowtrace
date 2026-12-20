@@ -8,6 +8,7 @@ type Field =
   | "角色名称"
   | "工作空间名称"
   | "项目名称"
+  | "描述"
   | "目录名称"
   | "访问令牌名称"
   | "文章标题"
@@ -27,12 +28,17 @@ export const limits = __FIELD_LIMITS__;
 
 /** 与 Rust trim 一致，首尾空白不占用名称配额。 */
 export function fieldError(field: Field, value = "") {
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value))
+  if (field !== "描述" && /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value))
     return field + "不能包含换行或控制字符";
   const clean = value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-  if (!clean && field !== "产品版本号" && field !== "变更摘要")
+  if (
+    !clean &&
+    field !== "描述" &&
+    field !== "产品版本号" &&
+    field !== "变更摘要"
+  )
     return field + "不能为空";
-  const size = points(clean);
+  const size = points(field === "描述" ? value : clean);
   if (size > limits[field])
     return `${field}不能超过 ${limits[field]} 个字符，当前 ${size} 个字符`;
 }
@@ -51,7 +57,8 @@ export function fieldRule(field: Field) {
 export function fieldCount(field: Field) {
   const max = limits[field];
   return {
-    strategy: (value: string) => points(value.trim()),
+    strategy: (value: string) =>
+      points(field === "描述" ? value : value.trim()),
     show: ({ count }: { count: number }) =>
       count >= max * 0.8 ? `${count}/${max}` : null,
   };

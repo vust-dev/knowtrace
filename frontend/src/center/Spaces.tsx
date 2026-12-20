@@ -77,10 +77,10 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
         {owner && (
           <Button
             onClick={() =>
-              setEdit({ path: ws, item: space, title: "重命名空间" })
+              setEdit({ path: ws, item: space, title: "编辑空间" })
             }
           >
-            重命名空间
+            编辑空间
           </Button>
         )}
         <Button
@@ -94,6 +94,11 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
         <Empty description="尚未加入工作空间" />
       ) : (
         <>
+          {space.description && (
+            <p data-ui="workspace-description" className="scope-description">
+              {space.description}
+            </p>
+          )}
           {!owner && (
             <p>
               你在这个空间的权限为「{levels[space.role as Level]}
@@ -227,8 +232,15 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           </div>
           {!projects.length && <Empty description="暂无项目" />}
           {projects.map((p) => (
-            <div className="center-line" key={p.id}>
-              {resourceLabel(p, projects)}
+            <div className="center-line" data-ui="project-row" key={p.id}>
+              <div className="project-details">
+                {resourceLabel(p, projects)}
+                {p.description && (
+                  <div className="scope-description" data-slot="description">
+                    {p.description}
+                  </div>
+                )}
+              </div>
               {owner && (
                 <div className="actions">
                   <Button
@@ -237,11 +249,11 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
                       setEdit({
                         path: "projects/" + p.id,
                         item: p,
-                        title: "重命名项目",
+                        title: "编辑项目",
                       })
                     }
                   >
-                    重命名
+                    编辑项目
                   </Button>
                   {canTransfer && (
                     <Button
@@ -328,6 +340,8 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
       >
         {edit && (
           <Form
+            layout="vertical"
+            data-ui="scope-editor"
             initialValues={edit.item}
             onFinish={(v) =>
               act<Item>(edit.path, edit.item ? "PATCH" : "POST", v, (item) => {
@@ -336,8 +350,25 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
               })
             }
           >
-            <Form.Item name="name" rules={[fieldRule(field)]}>
+            <Form.Item name="name" label={field} rules={[fieldRule(field)]}>
               <Input count={fieldCount(field)} placeholder="名称" />
+            </Form.Item>
+            <Form.Item
+              name="description"
+              label="描述（选填）"
+              rules={[fieldRule("描述")]}
+              extra="成员和获授权的智能体可查看描述，请勿填写敏感信息。"
+            >
+              <Input.TextArea
+                data-slot="description"
+                autoSize={{ minRows: 3, maxRows: 8 }}
+                count={fieldCount("描述")}
+                placeholder={
+                  field === "项目名称"
+                    ? "说明项目职责、知识范围和适用场景"
+                    : "说明工作空间的用途和目标"
+                }
+              />
             </Form.Item>
             <Button type="primary" htmlType="submit">
               保存

@@ -87,3 +87,41 @@ fn field_update_limits() {
         c.patch(&url, json!({"name":"字".repeat(64)}));
     }
 }
+
+/// 描述可单独变更，保留多行与 Unicode 字符，旧客户端省略该字段不会清空。
+#[test]
+fn scope_descriptions() {
+    let (_s, c, w, _) = owner();
+    for (path, kind) in [
+        ("workspaces".to_owned(), "workspaces"),
+        (format!("workspaces/{w}/projects"), "projects"),
+    ] {
+        let initial = c.post(
+            &path,
+            json!({"name":"实践","description":"  个人总结\n工程实践  "}),
+        );
+        let url = format!("{kind}/{}", id(&initial));
+        assert_eq!(initial["description"], "个人总结\n工程实践");
+        let renamed = c.patch(&url, json!({"name":"实践手册"}));
+        assert_eq!(renamed["description"], initial["description"]);
+        let max = "🤖".repeat(500);
+        assert_eq!(
+            c.patch(&url, json!({"name":"实践手册","description":max}))["description"],
+            max
+        );
+        for (method, target) in [("POST", &path), ("PATCH", &url)] {
+            let err = c.error(
+                method,
+                target,
+                json!({"name":"实践手册","description":"🤖".repeat(501)}),
+                422,
+            );
+            assert!(err["message"].as_str().unwrap().contains("500"));
+        }
+        assert_eq!(find(&c.get(&path), "id", &id(&initial))["description"], max);
+        assert_eq!(
+            c.patch(&url, json!({"name":"实践手册","description":""}))["description"],
+            ""
+        );
+    }
+}

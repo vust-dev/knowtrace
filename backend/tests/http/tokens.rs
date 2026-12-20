@@ -385,3 +385,93 @@ fn automatic_grant_version_and_expiry() {
     });
     c.error("PATCH", &path, b, 404);
 }
+
+/// 描述只随已授权项目按需返回，令牌不能修改描述或借创建权限读取空间信息。
+#[test]
+fn descriptions_follow_read_grants() {
+    let (server, c, w, p) = owner();
+    let project = format!("projects/{p}");
+    let space = format!("workspaces/{w}");
+    c.patch(&space, json!({"name":"实践","description":"跨项目经验"}));
+    c.patch(&project, json!({"name":"工程","description":"日志规范"}));
+    let other = c.project(&w);
+    let hidden = c.post(
+        format!("{space}/projects"),
+        json!({"name":"内部","description":"隐藏项目描述"}),
+    );
+    let outside = c.post(
+        "workspaces",
+        json!({"name":"另一空间","description":"隐藏空间描述"}),
+    );
+    let (token, api) = grant(
+        &c,
+        json!({"project_ids":[p,other],"workspace_ids":[id(&outside)],"scopes":["project:create"]}),
+    );
+    let compact = api.get("tokens/current");
+    assert!(!compact.to_string().contains("description"));
+    let single = api.get(format!("tokens/current?description_project={p}"));
+    assert_eq!(
+        find(&single["projects"], "id", &p)["workspace_description"],
+        "跨项目经验"
+    );
+    assert_eq!(
+        find(&single["projects"], "id", &p)["description"],
+        "日志规范"
+    );
+    assert!(
+        find(&single["projects"], "id", &other)
+            .get("description")
+            .is_none()
+    );
+    let url = "tokens/current?include_descriptions=true";
+    let all = api.get(url);
+    assert_eq!(list(&all["projects"]).len(), 2);
+    assert_eq!(find(&all["projects"], "id", &other)["description"], "");
+    assert!(!all.to_string().contains("隐藏"));
+    assert!(
+        !api.get(format!(
+            "tokens/current?description_project={}",
+            id(&hidden)
+        ))
+        .to_string()
+        .contains("description")
+    );
+    api.error(
+        "PATCH",
+        &project,
+        json!({"name":"工程","description":"绕过编辑"}),
+        403,
+    );
+    api.error(
+        "POST",
+        format!("workspaces/{}/projects", id(&outside)),
+        json!({"name":"新项目","description":"绕过创建"}),
+        403,
+    );
+    assert!(
+        !api.get(format!("{project}/context"))
+            .to_string()
+            .contains("日志规范")
+    );
+    c.user("reader");
+    c.assign(&w, "reader", "editor");
+    let editor = server.login("reader");
+    editor.error(
+        "PATCH",
+        &space,
+        json!({"name":"实践","description":"编辑"}),
+        403,
+    );
+    editor.error(
+        "PATCH",
+        &project,
+        json!({"name":"工程","description":"编辑"}),
+        403,
+    );
+    let (_, delegated) = grant(&editor, json!({"access_workspace_ids":[w]}));
+    assert!(delegated.get(url).to_string().contains("日志规范"));
+    c.assign(&w, "reader", "remove");
+    assert_eq!(delegated.get(url)["projects"], json!([]));
+    c.delete(format!("tokens/{}", id(&token)));
+    api.error("GET", url, V::Null, 401);
+}

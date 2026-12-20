@@ -6,12 +6,8 @@ import type { Level } from "./shared";
 import "./TokenGrants.css";
 
 export type Grant = components["schemas"]["Grant"];
-type Space = { id: string; name: string };
-type Project = Space & {
-  workspace_id: string;
-  workspace_name: string;
-  role: Level;
-};
+type Space = { id: string; name: string; description?: string };
+type Project = components["schemas"]["AuthorizedProject"] & { role: Level };
 export type Directory = {
   workspaces: Space[];
   access_workspaces: (Space & { role: Level })[];

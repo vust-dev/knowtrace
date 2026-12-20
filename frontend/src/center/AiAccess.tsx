@@ -195,6 +195,7 @@ function QuickStart({ openTokens }: { openTokens: () => void }) {
             <p>
               在对话中选择项目无需
               Git。选定项目后可以继续追问。只有一个可访问项目时，智能体可直接使用。
+              智能体可按需查看授权项目和所属空间的描述，帮助区分用途。描述不会自动加入项目记忆。
             </p>
             <CopyLine
               label="对话示例"

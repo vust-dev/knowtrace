@@ -56,6 +56,32 @@ const scopes: Record<Token["scopes"][number], string> = {
   "attachment:upload": "上传附件",
 };
 const projectName = (p: Project) => p.workspace_name + " / " + p.name;
+/** 保持复选框名称简洁，悬停或聚焦时展示授权对象的用途。 */
+function grantLabel(label: string, description?: string) {
+  if (!description) return label;
+  return (
+    <Tooltip
+      title={
+        <div
+          style={{
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+            maxHeight: "50vh",
+            overflowY: "auto",
+          }}
+        >
+          {description}
+        </div>
+      }
+      trigger={["hover", "focus"]}
+    >
+      <span tabIndex={0} data-ui="grant-description">
+        {label}
+      </span>
+    </Tooltip>
+  );
+}
+
 function isActive(t: Token) {
   return (
     !t.revoked_at && (!t.expires_at || dayjs(t.expires_at).isAfter(dayjs()))
@@ -353,7 +379,16 @@ export function Tokens() {
                 }}
                 options={projects.map((p) => ({
                   value: p.id,
-                  label: projectName(p) + " · " + levels[p.role],
+                  label: grantLabel(
+                    projectName(p) + " · " + levels[p.role],
+                    [
+                      p.workspace_description &&
+                        "空间　" + p.workspace_description,
+                      p.description && "项目　" + p.description,
+                    ]
+                      .filter(Boolean)
+                      .join("\n"),
+                  ),
                 }))}
               />
             </Form.Item>
@@ -373,7 +408,10 @@ export function Tokens() {
                 }}
                 options={accessSpaces.map((w) => ({
                   value: w.id,
-                  label: w.name + " · 全部项目 · " + levels[w.role],
+                  label: grantLabel(
+                    w.name + " · 全部项目 · " + levels[w.role],
+                    w.description,
+                  ),
                 }))}
               />
             </Form.Item>
@@ -493,7 +531,11 @@ export function Tokens() {
                         }}
                         options={spaces.map((w) => ({
                           value: w.id,
-                          label: w.name,
+                          label: grantLabel(
+                            w.name,
+                            accessSpaces.find((s) => s.id === w.id)
+                              ?.description,
+                          ),
                         }))}
                       />
                     </Form.Item>

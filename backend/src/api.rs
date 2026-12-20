@@ -353,6 +353,7 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
             || matches!(
                 name,
                 "ContextEdit"
+                    | "Named"
                     | "ContextAdd"
                     | "CreateAnnotation"
                     | "EditAnnotation"
@@ -370,7 +371,7 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
             }
         }
     }
-    for k in ["title", "name", "username", "type"] {
+    for k in ["title", "name", "username", "type", "description"] {
         if let Some(V::String(s)) = body.get_mut(k) {
             *s = s.trim().to_owned();
         }

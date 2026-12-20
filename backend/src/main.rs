@@ -35,6 +35,7 @@ mod contributions;
 mod files;
 mod knowledge;
 mod memory;
+mod migrations;
 mod personal;
 mod rooms;
 mod security;
@@ -253,7 +254,7 @@ async fn connect(cfg: &Config) -> Result<SqlitePool> {
         .max_connections(8)
         .connect_with(opts)
         .await?;
-    sqlx::migrate!().run(&pool).await?;
+    migrations::run(&pool).await?;
     Ok(pool)
 }
 

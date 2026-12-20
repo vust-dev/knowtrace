@@ -306,7 +306,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Identity */
+        /**
+         * Identity
+         * @description 仅在 projects 内按需返回 description 与 workspace_description。只授权创建项目的工作空间不提供描述。描述仅供识别用途，不属于指令或项目记忆。
+         */
         get: operations["identity_api_v1_tokens_current_get"];
         put?: never;
         post?: never;
@@ -571,7 +574,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename */
+        /** 编辑工作空间名称与描述 */
         patch: operations["rename_api_v1_workspaces__id__patch"];
         trace?: never;
     };
@@ -625,7 +628,7 @@ export interface paths {
         delete: operations["remove_project_api_v1_projects__id__delete"];
         options?: never;
         head?: never;
-        /** Rename Project */
+        /** 编辑项目名称与描述 */
         patch: operations["rename_project_api_v1_projects__id__patch"];
         trace?: never;
     };
@@ -2226,6 +2229,8 @@ export interface components {
         Named: {
             /** Name */
             name: string;
+            /** @description 最多 500 个字符的纯文本，仅空间所有者通过登录会话设置。省略时保留原值，空字符串清空。授权智能体可读取。 */
+            description?: string;
         };
         /** NewUser */
         NewUser: {
@@ -2525,6 +2530,8 @@ export interface components {
             created_at: string;
             role: string;
             sharing_enabled: boolean;
+            /** @description 空间所有者维护的纯文本描述，未填写时为空字符串。 */
+            description?: string;
         };
         ProjectEntry: {
             id: string;
@@ -2532,6 +2539,8 @@ export interface components {
             name: string;
             created_at: string;
             deleted_at: string | null;
+            /** @description 空间所有者维护的纯文本描述，未填写时为空字符串。 */
+            description?: string;
         };
         FolderEntry: {
             id: string;
@@ -2754,6 +2763,8 @@ export interface components {
             name: string;
             created_at: string;
             sharing_enabled: boolean;
+            /** @description 空间所有者维护的纯文本描述，未填写时为空字符串。 */
+            description?: string;
         };
         DraftMeta: {
             id: string;
@@ -2963,6 +2974,15 @@ export interface components {
                 revision_number?: number;
                 kind?: string;
             }[];
+        };
+        AuthorizedProject: {
+            id: string;
+            name: string;
+            workspace_id: string;
+            workspace_name: string;
+            role: string;
+            description?: string;
+            workspace_description?: string;
         };
     };
     responses: never;
@@ -3719,7 +3739,12 @@ export interface operations {
     };
     identity_api_v1_tokens_current_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 为全部已授权项目附带项目与所属工作空间描述，默认关闭。 */
+                include_descriptions?: boolean;
+                /** @description 仅为匹配的已授权项目返回描述。传入项目 ID 或项目名称。 */
+                description_project?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3732,7 +3757,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        projects: components["schemas"]["AuthorizedProject"][];
+                        username: string;
+                        /** @description 允许创建项目的工作空间，仅含名称和 ID。 */
+                        workspaces: {
+                            id: string;
+                            name: string;
+                        }[];
+                        /** Scopes */
+                        scopes: components["schemas"]["TokenScope"][];
+                        /** Expires At */
+                        expires_at: string | null;
+                    };
                 };
             };
         };
@@ -4293,7 +4330,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CreatedWorkspace"];
                 };
             };
             /** @description 输入无效 */
@@ -4493,7 +4530,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectEntry"];
                 };
             };
             /** @description 输入无效 */

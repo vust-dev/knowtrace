@@ -243,6 +243,18 @@ def project_label(project):
     return f"{project['workspace_name']} / {project['name']}"
 
 
+def project_descriptions(project: dict[str, str]) -> list[str]:
+    """仅展示服务端已授权的描述，旧服务未返回时保持原输出。"""
+    return [
+        f"{label}    {project[key]}"
+        for key, label in (
+            ("workspace_description", "空间描述"),
+            ("description", "项目描述"),
+        )
+        if project.get(key)
+    ]
+
+
 def project_list(projects, show_ids=False):
     lines = [f"已授权项目（{len(projects)}）"]
     for index, project in enumerate(projects, 1):
@@ -250,6 +262,7 @@ def project_list(projects, show_ids=False):
         lines.append(f"  {index}. {project_label(project)}  ·  {ROLES.get(role, role)}")
         if show_ids:
             lines.append(f"     项目 ID  {project['id']}")
+            lines.extend("     " + line for line in project_descriptions(project))
     return lines
 
 
@@ -276,7 +289,7 @@ def binding_summary(projects):
             return [str(exc)]
         except (KeyError, ValueError, TypeError, OSError):
             return ["当前绑定不可用，请核对授权或运行 project use 重新选择项目。"]
-        return [f"仓库绑定    {project_label(project)}"]
+        return [f"仓库绑定    {project_label(project)}", *project_descriptions(project)]
     location = "当前仓库尚未绑定。" if path else "当前目录不在 Git 仓库中。"
     return [location + "在对话中选择项目无需绑定。", project_hint(projects)]
 
@@ -732,8 +745,13 @@ def attachment(api, a, base):
     }
 
 
+def binding_target(path: Path) -> dict[str, str]:
+    """解析绑定信息，项目和空间权限仍由授权列表校验。"""
+    return tomllib.loads(path.read_text(encoding="utf8"))["project"]
+
+
 def bound_project(path, projects):
-    target = tomllib.loads(path.read_text(encoding="utf8"))["project"]
+    target = binding_target(path)
     for project in projects:
         if project["id"] != target["project_id"]:
             continue
@@ -1052,14 +1070,30 @@ def run(a):
         raise Failure("尚未登录，请先运行 login 服务地址")
     profile = json.loads(PROFILE.read_text(encoding="utf8"))
     api = Client(profile["url"], env or profile["token"])
-    info = api.call("tokens/current")
+    # 只在用户查询当前项目或明确对比候选项目时请求描述。
+    target = None
+    if a.command == "status":
+        target = a.project
+        if not target and (path := repository_binding()) and path.exists():
+            try:
+                target = ident(binding_target(path)["project_id"])
+            except (KeyError, ValueError, TypeError, OSError, AttributeError):
+                # 后续绑定校验负责报告损坏的配置，不能转为请求全部描述。
+                pass
+    info = api.call(
+        "tokens/current",
+        description_project=target,
+        include_descriptions="true" if getattr(a, "descriptions", False) else None,
+    )
     projects = info["projects"]
     if a.command == "whoami":
         return info if a.json else account_output(info, api.url, False)
     if a.command == "status" and not a.json:
         if a.project:
+            selected = choose(projects, a.project, False)
             details = [
-                f"本次指定    {project_label(choose(projects, a.project, False))}（不修改绑定）"
+                f"本次指定    {project_label(selected)}（不修改绑定）",
+                *project_descriptions(selected),
             ]
         else:
             details = binding_summary(projects)
@@ -1202,6 +1236,12 @@ def parse():
         )
         for action in actions.split():
             parser = sub.add_parser(action)
+            if group == "project" and action == "list":
+                parser.add_argument(
+                    "--descriptions",
+                    action="store_true",
+                    help="附带已授权项目及所属工作空间的描述",
+                )
             if group == "doc" and action in ("get", "link"):
                 parser.add_argument(
                     "--shared",

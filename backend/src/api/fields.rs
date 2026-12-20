@@ -105,6 +105,7 @@ pub(super) fn request(op: Op, schema: &str, body: &V) -> Result<()> {
             },
         ),
         ("summary", "记忆摘要"),
+        ("description", "描述"),
         ("duty", "智能体职责"),
         ("quote", "批注摘录"),
     ] {

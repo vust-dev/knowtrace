@@ -18,3 +18,9 @@ test("标签上限为 32，标题接近上限时显示计数", () => {
   expect(count.show({ count: 143 })).toBeNull();
   expect(count.show({ count: 144 })).toBe("144/180");
 });
+
+test("描述允许留空和换行，500 个码点为上限", () => {
+  expect(fieldError("描述", "")).toBeUndefined();
+  expect(fieldError("描述", "a\n" + "🤖".repeat(498))).toBeUndefined();
+  expect(fieldError("描述", "🤖".repeat(501))).toContain("当前 501");
+});

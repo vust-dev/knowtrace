@@ -265,6 +265,15 @@ async fn export(c: &mut Ctx) -> Result<V> {
 
 fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
     let obj = row.as_object_mut().context("row")?;
+    if matches!(table, "workspaces" | "projects") {
+        // v0.3.0 及更早的全站迁移包没有描述字段。
+        let description = obj.entry("description").or_insert(json!(""));
+        valid(
+            description
+                .as_str()
+                .is_some_and(|s| s.chars().count() <= 500),
+        )?;
+    }
     match table {
         "documents" => {
             obj.entry("sort_order").or_insert(json!(0));
