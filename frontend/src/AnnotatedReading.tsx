@@ -1,3 +1,4 @@
+import { limits, points } from "./fieldLimits";
 /** 文章阅读层，批注与搜索使用独立的高亮集合，不改动 Markdown 和剪贴板。 */
 import {
   useEffect,
@@ -73,8 +74,8 @@ function SelectionButton({
         const selection = window.getSelection();
         if (!selection?.rangeCount) return;
         const picked = selectedText(article, selection.getRangeAt(0));
-        if (!picked || Array.from(picked.quote).length > 2000) {
-          message.warning("请选择不超过 2000 个字符的正文");
+        if (!picked || points(picked.quote) > limits.批注摘录) {
+          message.warning(`请选择不超过 ${limits.批注摘录} 个字符的正文`);
           return;
         }
         selection.removeAllRanges();

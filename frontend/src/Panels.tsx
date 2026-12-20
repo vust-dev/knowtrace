@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "./fieldLimits";
 import { useResultHighlights } from "./SearchHighlight";
 import { copyReference } from "./clipboard";
 import { FileOutlined, CopyOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -111,8 +112,8 @@ export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
             )
           }
         >
-          <Form.Item name="title" rules={[{ required: true }]}>
-            <Input placeholder="备忘标题" />
+          <Form.Item name="title" rules={[fieldRule("备忘标题")]}>
+            <Input count={fieldCount("备忘标题")} placeholder="备忘标题" />
           </Form.Item>
           <Form.Item name="content" rules={[{ required: true }]}>
             <Input.TextArea rows={7} placeholder="记录想法…" />

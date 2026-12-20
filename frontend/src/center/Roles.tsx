@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "../fieldLimits";
 import { useState } from "react";
 import {
   Button,
@@ -152,11 +153,12 @@ export function Roles({ spaces }: { spaces: Item[] }) {
             <Form.Item
               label="角色名称"
               name="name"
-              rules={[
-                { required: true, whitespace: true, message: "请输入角色名称" },
-              ]}
+              rules={[fieldRule("角色名称")]}
             >
-              <Input placeholder="例如：测试团队" maxLength={180} />
+              <Input
+                count={fieldCount("角色名称")}
+                placeholder="例如：测试团队"
+              />
             </Form.Item>
             <Form.Item name="user_ids" label="角色成员">
               <Select

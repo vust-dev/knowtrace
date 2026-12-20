@@ -6901,7 +6901,7 @@
         "properties": {
           "username": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 32,
             "minLength": 1,
             "title": "Username"
           },
@@ -6923,7 +6923,8 @@
         "properties": {
           "username": {
             "type": "string",
-            "title": "Username"
+            "title": "Username",
+            "maxLength": 32
           },
           "token": {
             "type": "string",
@@ -7002,7 +7003,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Name"
           },
@@ -7033,7 +7034,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Name"
           },
@@ -7274,7 +7275,7 @@
         "properties": {
           "username": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 32,
             "minLength": 1,
             "title": "Username"
           },
@@ -7300,7 +7301,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Name"
           }
@@ -7315,7 +7316,7 @@
         "properties": {
           "username": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 32,
             "minLength": 1,
             "title": "Username"
           },
@@ -7432,7 +7433,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 32,
             "minLength": 1,
             "title": "Name"
           },
@@ -7486,12 +7487,14 @@
           "change_summary": {
             "type": "string",
             "title": "Change Summary",
-            "default": ""
+            "default": "",
+            "maxLength": 500
           },
           "product_version": {
             "type": "string",
             "title": "Product Version",
-            "default": ""
+            "default": "",
+            "maxLength": 64
           },
           "effective_at": {
             "anyOf": [
@@ -7540,7 +7543,7 @@
           "tags": {
             "items": {
               "type": "string",
-              "maxLength": 180,
+              "maxLength": 32,
               "minLength": 1
             },
             "type": "array",
@@ -7801,7 +7804,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 180,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Name"
           },

@@ -25,6 +25,7 @@ mod benchmark;
 mod cleanup;
 mod contributions;
 mod documents;
+mod fields;
 mod memory;
 mod migration;
 mod permissions;

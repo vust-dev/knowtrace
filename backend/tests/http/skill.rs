@@ -101,6 +101,10 @@ fn skill_http() {
     assert_eq!(fail(&["doc", "list"])["code"], "PROJECT_REQUIRED");
     assert!(human(&["whoami"]).contains("已授权项目（0）"));
     assert_eq!(run(&["project", "list"]), json!([]));
+    for name in ["🤖".repeat(65), "空\n间".to_owned(), "　".to_owned()] {
+        let result = fail(&["workspace", "create", "--name", &name]);
+        assert_eq!(result["code"], "INVALID_INPUT");
+    }
     let w = id(&run(&["workspace", "create", "--name", "演示"]));
     assert_eq!(run(&["workspace", "list"])[0]["id"], w);
     let create_project = |name: &str| {

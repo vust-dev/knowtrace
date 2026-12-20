@@ -12,6 +12,10 @@
 - **消息通知**　工作台分别显示协作室未读总数和提及数。被 @ 时，点击提醒即可进入对应协作室。[#21](https://github.com/vust-dev/knowtrace/issues/21)
 - **知识目录**　可手动刷新当前项目的目录和文章列表，同步查看最近更新，无需刷新浏览器。
 
+### Changed
+
+- **输入校验**　名称、标签和文章信息超限时会提示字符数并保留输入。[#22](https://github.com/vust-dev/knowtrace/issues/22)
+
 ### Fixed
 
 - **AI 接入**　在对话中可直接选择知识库项目，无需绑定 Git 仓库。临时查询其他项目不改变原有绑定。[#19](https://github.com/vust-dev/knowtrace/issues/19)

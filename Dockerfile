@@ -4,6 +4,7 @@ RUN npm install -g pnpm@12.29.0
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ .
+COPY backend/openapi.json /backend/openapi.json
 COPY docs/assets/knowtrace.png /docs/assets/knowtrace.png
 RUN pnpm build
 

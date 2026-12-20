@@ -1,3 +1,4 @@
+import { limits, points } from "./fieldLimits";
 import { useState, type ReactNode } from "react";
 import {
   Alert,
@@ -141,6 +142,7 @@ function MemoryForm({
     !!revision &&
     !exceeds &&
     !stale &&
+    points(summary) <= limits.记忆摘要 &&
     (mode === "always" || !!summary.trim());
   /** 只保存用户预览过的配置，调整顺序不会自动确认旧摘要。 */
   async function save() {
@@ -206,8 +208,7 @@ function MemoryForm({
         <Input.TextArea
           aria-label="记忆摘要"
           rows={3}
-          maxLength={500}
-          showCount
+          count={{ strategy: points, max: limits.记忆摘要, show: true }}
           placeholder={
             mode === "always"
               ? "记忆摘要（选填）"
@@ -216,6 +217,9 @@ function MemoryForm({
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
         />
+        {points(summary) > limits.记忆摘要 && (
+          <small role="alert">记忆摘要不能超过 {limits.记忆摘要} 个字符</small>
+        )}
         <div className="actions">
           顺序{" "}
           <InputNumber

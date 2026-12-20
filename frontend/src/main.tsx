@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "./fieldLimits";
 import "@fontsource-variable/noto-sans-sc";
 import { createRoot } from "react-dom/client";
 import { createHashRouter, RouterProvider, Routes, Route } from "react-router";
@@ -192,10 +193,11 @@ function Entry({ setup }: { setup: boolean }) {
           <Form.Item
             name="username"
             label="用户名"
-            rules={[{ required: true }]}
+            rules={[fieldRule("用户名")]}
           >
             <Input
               prefix={<UserOutlined />}
+              count={fieldCount("用户名")}
               placeholder="输入用户名"
               autoComplete="username"
             />

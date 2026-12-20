@@ -1,4 +1,5 @@
 use super::*;
+mod fields;
 use axum::{
     extract::{ConnectInfo, DefaultBodyLimit, MatchedPath, Request, State},
     middleware::{self, Next},
@@ -362,6 +363,13 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
             obj.remove("status");
         }
     }
+    if name == "Save" {
+        for key in ["product_version", "change_summary"] {
+            if let Some(V::String(value)) = body.get_mut(key) {
+                *value = value.trim().to_owned();
+            }
+        }
+    }
     for k in ["title", "name", "username", "type"] {
         if let Some(V::String(s)) = body.get_mut(k) {
             *s = s.trim().to_owned();
@@ -501,6 +509,7 @@ async fn run(
                 .or_else(|| schema["anyOf"][0]["$ref"].as_str())
                 .context("request schema")?;
             let name = reference.rsplit('/').next().unwrap();
+            fields::request(op, name, &body)?;
             normalize(name, &mut body)?;
             validate(name, &body)?;
         }

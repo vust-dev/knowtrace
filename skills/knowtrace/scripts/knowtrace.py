@@ -338,6 +338,25 @@ def body(path):
     return sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf8")
 
 
+def bounded(value: str, label: str, limit: int) -> str:
+    """多行内容按码点计数，原文和引用偏移保持不变。"""
+    if len(value) > limit:
+        raise Failure(
+            f"{label}不能超过 {limit} 个字符，当前 {len(value)} 个字符", "INVALID_INPUT"
+        )
+    return value
+
+
+def single_line(value: str, label: str, limit: int, *, optional: bool = False) -> str:
+    """创建和编辑均按码点校验单行字段。"""
+    if re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", value):
+        raise Failure(f"{label}不能包含换行或控制字符", "INVALID_INPUT")
+    value = value.strip()
+    if not optional and not value:
+        raise Failure(f"{label}不能为空", "INVALID_INPUT")
+    return bounded(value, label, limit)
+
+
 def markdown(title, url, image=False):
     title = " ".join(title.splitlines())
     title = re.sub(r"([\\\[\]*_`~<>])", r"\\\1", title)
@@ -366,6 +385,17 @@ def document_fields(a: argparse.Namespace) -> dict[str, object]:
         value = getattr(a, name)
         if value is not None:
             data[name] = None if name == "effective_at" and value == "" else value
+    for key, label, limit in (
+        ("title", "文章标题", 180),
+        ("product_version", "产品版本号", 64),
+        ("change_summary", "变更摘要", 500),
+    ):
+        if key in data:
+            data[key] = single_line(
+                getattr(a, key), label, limit, optional=key != "title"
+            )
+    if a.tags is not None:
+        data["tags"] = [single_line(tag, "标签", 32) for tag in a.tags]
     if a.folder:
         data["folder_id"] = parent(a.folder)
     if a.file:
@@ -418,7 +448,14 @@ def document(api: Client, a: argparse.Namespace, base: str):
 def folders(api, a, base):
     path = base + "folders"
     if a.action == "create":
-        return api.call(path, "POST", {"name": a.name, "parent_id": parent(a.parent)})
+        return api.call(
+            path,
+            "POST",
+            {
+                "name": single_line(a.name, "目录名称", 64),
+                "parent_id": parent(a.parent),
+            },
+        )
     if a.action == "delete":
         return api.call("folders/" + a.id, "DELETE")
     rows = api.call(path)
@@ -433,7 +470,7 @@ def folders(api, a, base):
     row = find(rows, a.id)
     data = {k: row[k] for k in ("parent_id", "name", "sort_order")}
     if a.action == "rename":
-        data["name"] = a.name
+        data["name"] = single_line(a.name, "目录名称", 64)
     else:
         data["parent_id"] = parent(a.parent)
     return api.call("folders/" + a.id, "PATCH", data)
@@ -468,6 +505,8 @@ def project_context(api: Client, a: argparse.Namespace, base: str, scopes: list[
             else:
                 data["enabled"] = a.action == "enable"
         else:
+            if getattr(a, "summary", None) is not None:
+                bounded(a.summary, "记忆摘要", 500)
             for key in ("strategy", "summary", "sort_order"):
                 value = getattr(a, key)
                 if value is not None:
@@ -572,18 +611,24 @@ def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
     if a.operation_id:
         data["operation_id"] = a.operation_id
     if a.action == "create":
-        data.update(content=body(a.file), revision_id=a.revision)
+        data.update(
+            content=bounded(body(a.file), "批注正文", 10000), revision_id=a.revision
+        )
         if (a.quote is None) != (a.start is None):
             raise Failure("划词批注需同时提供 --quote 和 --start")
         if a.quote is not None:
-            data.update(quote=a.quote, start_offset=a.start, anchor_format=1)
+            data.update(
+                quote=bounded(a.quote, "批注摘录", 2000),
+                start_offset=a.start,
+                anchor_format=1,
+            )
         return links(api.call(f"documents/{a.document}/annotations", "POST", data))
     path = "annotations/" + a.id
     data["version"] = a.version
     if a.action == "delete":
         return api.call(path, "DELETE", data)
     if a.action == "update":
-        data["content"] = body(a.file)
+        data["content"] = bounded(body(a.file), "批注正文", 10000)
     else:
         data["status"] = "resolved" if a.action == "resolve" else "pending"
     return links(api.call(path, "PATCH", data))
@@ -592,7 +637,11 @@ def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
 def memo(api, a, base):
     path = base + "memos"
     if a.action == "create":
-        return api.call(path, "POST", {"title": a.title, "content": body(a.file)})
+        return api.call(
+            path,
+            "POST",
+            {"title": single_line(a.title, "备忘标题", 180), "content": body(a.file)},
+        )
     if a.action == "convert":
         if bool(a.document) != bool(a.base) or (a.document and a.folder):
             raise Failure("追加需同时传 --document 和 --base，新建可指定 --folder")
@@ -610,8 +659,8 @@ def memo(api, a, base):
         return row
     data = {k: row[k] for k in ("title", "content", "status")}
     if a.action == "update":
-        if a.title:
-            data["title"] = a.title
+        if a.title is not None:
+            data["title"] = single_line(a.title, "备忘标题", 180)
         if a.file:
             data["content"] = body(a.file)
     else:
@@ -726,12 +775,19 @@ def room_command(api: Client, a: argparse.Namespace, base: str):
     if a.action == "list":
         return api.call(path, name=a.name)
     if a.action == "create":
-        return api.call(path, "POST", {"name": a.name})
+        return api.call(path, "POST", {"name": single_line(a.name, "协作室名称", 80)})
     path += "/" + a.room_id + "/"
     if a.action in ("archive", "unarchive"):
         return api.call(path + a.action, "POST")
     if a.action == "join":
-        return api.call(path + "join", "POST", {"name": a.name, "duty": a.duty})
+        return api.call(
+            path + "join",
+            "POST",
+            {
+                "name": single_line(a.name, "智能体名称", 60),
+                "duty": bounded(a.duty or "", "智能体职责", 200),
+            },
+        )
     data = {"member_id": a.member}
     if a.action == "members":
         return api.call(path + "members", **data)
@@ -785,17 +841,21 @@ def room_command(api: Client, a: argparse.Namespace, base: str):
                 content += marker
                 refs.append({**ref, "start": start, "end": start + len(marker)})
             data.update(content=content, article_refs=refs)
+        bounded(data["content"], "协作室消息", 8000)
         return api.call(
             path + "messages",
             "POST",
             {**data, "mentions": a.mention, "reply_to": a.reply_to},
         )
+    bounded(data["content"], "整理正文", 100000)
     result = api.call(
         path + "knowledge",
         "POST",
         {
             **data,
-            "title": a.title,
+            "title": single_line(a.title, "文章标题", 180)
+            if a.title is not None
+            else None,
             "folder_id": a.folder,
             "document_id": a.document,
             "positions": a.positions,
@@ -844,9 +904,15 @@ def run(a):
     if a.command == "workspace":
         if a.action == "list":
             return info["workspaces"]
-        return api.call("workspaces", "POST", {"name": a.name})
+        return api.call(
+            "workspaces", "POST", {"name": single_line(a.name, "工作空间名称", 64)}
+        )
     if a.command == "project" and a.action == "create":
-        return api.call(f"workspaces/{a.workspace}/projects", "POST", {"name": a.name})
+        return api.call(
+            f"workspaces/{a.workspace}/projects",
+            "POST",
+            {"name": single_line(a.name, "项目名称", 64)},
+        )
     if a.command == "project" and a.action == "list":
         return projects
     if a.command in ("init", "project"):

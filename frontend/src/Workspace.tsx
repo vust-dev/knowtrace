@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "./fieldLimits";
 import { useRoomNotifications } from "./RoomNotifications";
 import { ProjectMemory } from "./ProjectMemory";
 import { DraftInbox } from "./Drafts";
@@ -614,8 +615,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             )
           }
         >
-          <Form.Item label="目录名" name="name" rules={[{ required: true }]}>
-            <Input />
+          <Form.Item label="目录名" name="name" rules={[fieldRule("目录名称")]}>
+            <Input count={fieldCount("目录名称")} />
           </Form.Item>
           <Form.Item name="parent_id" label="上级目录">
             <Select

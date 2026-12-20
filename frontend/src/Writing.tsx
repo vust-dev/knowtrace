@@ -1,3 +1,4 @@
+import { fieldError, fieldCount, points, limits } from "./fieldLimits";
 import { MemoryHint } from "./ProjectMemory";
 import { draftParams } from "./Drafts";
 import { SearchReading, supportsHighlights } from "./SearchHighlight";
@@ -233,6 +234,13 @@ function Writing({
     type: "related",
     document_id: "",
   });
+  const titleError = fieldError("文章标题", v.title);
+  const tagError = v.tags.map((tag) => fieldError("标签", tag)).find(Boolean);
+  const versionError = fieldError("产品版本号", v.product_version);
+  const summaryError = fieldError("变更摘要", v.change_summary);
+  const invalid = titleError || tagError || versionError || summaryError;
+  const resourceError =
+    !link.document_id && link.name && fieldError("资源名称", link.name);
   function update(delta: Partial<Save>) {
     Object.keys(delta).forEach((key) => changed.current.add(key));
     set((old) => ({ ...old, ...delta }));
@@ -269,7 +277,11 @@ function Writing({
       go("doc/" + id);
       return;
     }
-    if (latest || blocked.current || !v.title.trim()) {
+    if (invalid) {
+      message.warning(invalid);
+      return;
+    }
+    if (latest || blocked.current) {
       message.warning("请先核对冲突并填写标题，当前修改尚未保存");
       return;
     }
@@ -295,10 +307,10 @@ function Writing({
       }
       return;
     }
-    if (!v.title.trim()) return;
+    if (invalid) return;
     timer.current = window.setTimeout(() => void flushDraft(), 650);
     return () => clearTimeout(timer.current);
-  }, [dirty, id, v, url, draftKey, latest, saving]);
+  }, [dirty, id, v, url, draftKey, latest, saving, invalid]);
   function clearLocalDraft() {
     sessionStorage.removeItem(draftKey);
     sessionStorage.removeItem(uploadKey);
@@ -423,7 +435,7 @@ function Writing({
           </Modal>
           <Button
             type="primary"
-            disabled={uploading || !v.title.trim() || !!latest}
+            disabled={uploading || !!invalid || !!latest}
             loading={saving}
             onClick={save}
           >
@@ -490,12 +502,24 @@ function Writing({
         </>
       )}
       <Input
+        status={titleError && v.title ? "error" : undefined}
         className="title"
         variant="borderless"
         placeholder="输入知识标题"
         value={v.title}
         onChange={(e) => update({ title: e.target.value })}
       />
+      {titleError && v.title ? (
+        <Typography.Text type="danger" role="alert">
+          {titleError}
+        </Typography.Text>
+      ) : (
+        points(v.title.trim()) >= limits.文章标题 * 0.8 && (
+          <small>
+            {points(v.title.trim())}/{limits.文章标题}
+          </small>
+        )
+      )}
       <div className="actions">
         <Select
           aria-label="知识目录"
@@ -512,6 +536,7 @@ function Writing({
           onChange={(status) => update({ status })}
         />
         <Select
+          status={tagError ? "error" : undefined}
           mode="tags"
           aria-label="标签（选填）"
           placeholder="标签（选填，回车添加）"
@@ -521,6 +546,11 @@ function Writing({
           onChange={(tags) => update({ tags })}
         />
       </div>
+      {tagError && (
+        <Typography.Text type="danger" role="alert">
+          {tagError}
+        </Typography.Text>
+      )}
       <KnowledgeEditor
         source={{ wid: space?.id || "", pid: root.split("/")[1], id }}
         value={v.content}
@@ -529,11 +559,15 @@ function Writing({
       />
       <div className="fields">
         <Input
+          count={fieldCount("变更摘要")}
+          status={summaryError ? "error" : undefined}
           placeholder="本次变更摘要（选填）"
           value={v.change_summary}
           onChange={(e) => update({ change_summary: e.target.value })}
         />
         <Input
+          count={fieldCount("产品版本号")}
+          status={versionError ? "error" : undefined}
           placeholder="产品版本"
           value={v.product_version}
           onChange={(e) => update({ product_version: e.target.value })}
@@ -551,6 +585,11 @@ function Writing({
           }
         />
       </div>
+      {(versionError || summaryError) && (
+        <Typography.Text type="danger" role="alert">
+          {summaryError || versionError}
+        </Typography.Text>
+      )}
       <details>
         <summary>知识与外部资源关联（{v.links.length}）</summary>
         {v.links.map((l, i) => (
@@ -592,10 +631,17 @@ function Writing({
           {!link.document_id && (
             <>
               <Input
+                count={fieldCount("资源名称")}
+                status={resourceError ? "error" : undefined}
                 placeholder="资源名称"
                 value={link.name}
                 onChange={(e) => setLink({ ...link, name: e.target.value })}
               />
+              {resourceError && (
+                <Typography.Text type="danger" role="alert">
+                  {resourceError}
+                </Typography.Text>
+              )}
               <div data-ui="resource-url">
                 <Input
                   placeholder="https://"
@@ -617,7 +663,11 @@ function Writing({
             </>
           )}
           <Button
-            disabled={!link.name.trim() || (!link.url && !link.document_id)}
+            disabled={
+              !!resourceError ||
+              !link.name.trim() ||
+              (!link.url && !link.document_id)
+            }
             onClick={() => {
               // 仅在校验通过后更新文章，避免错误地址进入自动保存的草稿。
               const url = link.url.trim();

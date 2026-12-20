@@ -1,3 +1,4 @@
+import { limits, points } from "./fieldLimits";
 import { clientId } from "./clientId";
 /** 个人批注的汇总、编辑与处理操作。私有查询离开页面后立即释放。 */
 import { useState, type CSSProperties } from "react";
@@ -109,7 +110,7 @@ export function AnnotationForm({
       done();
     }
   }
-  const tooLong = Array.from(content).length > 10000;
+  const tooLong = points(content) > limits.批注正文;
   return (
     <section data-ui="annotation-form">
       <Input.TextArea
@@ -120,7 +121,9 @@ export function AnnotationForm({
         disabled={busy}
         onChange={(e) => setContent(e.target.value)}
       />
-      {tooLong && <small role="alert">批注不能超过 10000 个字符</small>}
+      {tooLong && (
+        <small role="alert">批注不能超过 {limits.批注正文} 个字符</small>
+      )}
       <div className="actions annotation-buttons">
         <Button
           type="primary"

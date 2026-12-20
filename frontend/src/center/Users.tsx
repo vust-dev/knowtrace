@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "../fieldLimits";
 import { UserAvatar } from "../UserAvatar";
 import { useState } from "react";
 import {
@@ -258,9 +259,9 @@ export function Users({ spaces }: { spaces: Item[] }) {
           <Form.Item
             label="用户名"
             name="username"
-            rules={[{ required: true, whitespace: true }]}
+            rules={[fieldRule("用户名")]}
           >
-            <Input autoComplete="off" maxLength={180} />
+            <Input count={fieldCount("用户名")} autoComplete="off" />
           </Form.Item>
           <Form.Item label="初始密码" name="password" {...passwordPolicy}>
             <Input.Password autoComplete="new-password" />

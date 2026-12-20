@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "../fieldLimits";
 import { DATE } from "../datetime";
 import { useState, useRef } from "react";
 import {
@@ -330,11 +331,12 @@ export function Tokens() {
           <Form.Item
             name="name"
             label="令牌名称"
-            rules={[
-              { required: true, whitespace: true, message: "请填写令牌名称" },
-            ]}
+            rules={[fieldRule("访问令牌名称")]}
           >
-            <Input maxLength={180} placeholder="例如，研发知识库助手" />
+            <Input
+              count={fieldCount("访问令牌名称")}
+              placeholder="例如，研发知识库助手"
+            />
           </Form.Item>
           {!!projects.length && (
             <Form.Item

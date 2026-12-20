@@ -1,3 +1,4 @@
+import { fieldRule, fieldCount } from "../fieldLimits";
 import {
   ProjectTransfer,
   resourceLabel,
@@ -55,6 +56,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
   const members = useData<Member[]>(owner ? ws + "/members" : "");
   const users = useData<User[]>(owner && me.is_admin ? "users" : "") || [];
   const [edit, setEdit] = useState<Edit>();
+  const field = edit?.path.includes("projects") ? "项目名称" : "工作空间名称";
   const [adding, add] = useState(false);
   const grant = (username: string, role: string) =>
     act(ws + "/members", "PUT", { username, role }, () => add(false));
@@ -334,11 +336,8 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
               })
             }
           >
-            <Form.Item
-              name="name"
-              rules={[{ required: true, whitespace: true }]}
-            >
-              <Input placeholder="名称" />
+            <Form.Item name="name" rules={[fieldRule(field)]}>
+              <Input count={fieldCount(field)} placeholder="名称" />
             </Form.Item>
             <Button type="primary" htmlType="submit">
               保存
@@ -358,7 +357,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           initialValues={{ role: "viewer" }}
           onFinish={(v) => grant(v.username, v.role)}
         >
-          <Form.Item name="username" label="用户" rules={[{ required: true }]}>
+          <Form.Item name="username" label="用户" rules={[fieldRule("用户名")]}>
             {me.is_admin ? (
               <Select
                 showSearch
@@ -371,7 +370,10 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
                   .map((u) => ({ value: u.username, label: u.username }))}
               />
             ) : (
-              <Input placeholder="输入已有用户名" />
+              <Input
+                count={fieldCount("用户名")}
+                placeholder="输入已有用户名"
+              />
             )}
           </Form.Item>
           <Form.Item label="直接授权" name="role">

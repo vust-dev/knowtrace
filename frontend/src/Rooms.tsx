@@ -1,3 +1,4 @@
+import { fieldError, fieldCount, points, limits } from "./fieldLimits";
 import { useRoomList } from "./RoomNotifications";
 import {
   useState,
@@ -59,6 +60,7 @@ export default function Rooms(props: Props) {
   const positions = new URLSearchParams(search).get("positions");
   const [selected, select] = useState(linked ?? "");
   const [name, setName] = useState("");
+  const nameError = fieldError("协作室名称", name);
   const [creating, create] = useState(false);
   const [busy, setBusy] = useState(false);
   const [expanded, expand] = useState(false);
@@ -178,7 +180,7 @@ export default function Rooms(props: Props) {
         onCancel={() => create(false)}
         onOk={() => enter()}
         confirmLoading={busy}
-        okButtonProps={{ disabled: !name.trim() }}
+        okButtonProps={{ disabled: !!nameError }}
         okText="创建并加入"
       >
         <p>同一项目的用户和获授权的智能体都可以加入。</p>
@@ -186,9 +188,11 @@ export default function Rooms(props: Props) {
           aria-label="协作室名称"
           placeholder="例如，接口联调"
           value={name}
-          maxLength={80}
+          count={fieldCount("协作室名称")}
+          status={name && nameError ? "error" : undefined}
           onChange={(e) => setName(e.target.value)}
         />
+        {name && nameError && <Alert type="error" title={nameError} />}
       </Modal>
     </div>
   );
@@ -1035,8 +1039,8 @@ function Composer({
   }, [text]);
   function insert(value: string, start: number, end: number, m?: InlineToken) {
     const next = text.slice(0, start) + value + text.slice(end);
-    if (next.length > 8000) {
-      message.warning("消息不能超过 8000 个字符");
+    if (points(next.trim()) > limits.协作室消息) {
+      message.warning(`消息不能超过 ${limits.协作室消息} 个字符`);
       return;
     }
     const pos = start + value.length;
@@ -1060,7 +1064,9 @@ function Composer({
     const el = input.current!;
     insert(symbol, el.selectionStart, el.selectionEnd);
   }
+  const tooLong = points(text.trim()) > limits.协作室消息;
   function submit() {
+    if (tooLong) return;
     move(-1);
     void send().then(() => input.current?.focus());
   }
@@ -1142,7 +1148,6 @@ function Composer({
             );
           }}
           rows={2}
-          maxLength={8000}
           readOnly={sending}
           value={text}
           onScroll={(e) => {
@@ -1214,12 +1219,16 @@ function Composer({
           }}
           icon={<FileTextOutlined />}
         />
-        <small>Enter 发送，Shift + Enter 换行</small>
+        <small>
+          {tooLong
+            ? `消息不能超过 ${limits.协作室消息} 个字符`
+            : "Enter 发送，Shift + Enter 换行"}
+        </small>
         <Button
           type="primary"
           icon={<SendOutlined />}
           loading={sending}
-          disabled={!text.trim()}
+          disabled={!text.trim() || tooLong}
           onClick={submit}
         >
           发送
@@ -1327,8 +1336,8 @@ function Publish({
         disabled:
           !agent &&
           (!content.trim() ||
-            content.length > 100000 ||
-            (!target && !title.trim())),
+            points(content) > limits.整理正文 ||
+            (!target && !!fieldError("文章标题", title))),
       }}
     >
       <div className="room-publish" data-ui="room-publish">
@@ -1371,9 +1380,12 @@ function Publish({
             <Input
               aria-label="文章标题"
               value={title}
-              maxLength={180}
+              count={fieldCount("文章标题")}
               onChange={(e) => setTitle(e.target.value)}
             />
+            {title && fieldError("文章标题", title) && (
+              <Alert type="error" title={fieldError("文章标题", title)} />
+            )}
             <Select
               aria-label="目标目录"
               allowClear
@@ -1406,10 +1418,10 @@ function Publish({
               value={content}
               onChange={(e) => setContent(e.target.value)}
             />
-            {content.length > 100000 && (
+            {points(content) > limits.整理正文 && (
               <Alert
                 type="warning"
-                title="正文超过 100000 字符，请删减后保存。"
+                title={`正文超过 ${limits.整理正文} 字符，请删减后保存。`}
               />
             )}
             <small>
