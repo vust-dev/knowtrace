@@ -146,7 +146,9 @@ def repository_binding():
 def binding():
     path = repository_binding()
     if path is None:
-        raise Failure("未找到 Git 仓库，请在仓库内操作或使用 --project")
+        raise Failure(
+            "绑定需要 Git 仓库。在对话中可用 --project 项目ID 指定项目，无需绑定。"
+        )
     return path
 
 
@@ -225,10 +227,9 @@ def account_summary(info, url):
 
 
 def binding_summary(projects):
+    """登录和查看状态时区分可选绑定、可用项目与失效绑定。"""
     path = repository_binding()
-    if not path:
-        return ["当前目录不在 Git 仓库中。进入代码仓库后可运行 init 绑定项目。"]
-    if path.is_file():
+    if path and (path.exists() or path.is_symlink()):
         try:
             project = bound_project(path, projects)
         except Failure as exc:
@@ -236,13 +237,19 @@ def binding_summary(projects):
         except (KeyError, ValueError, TypeError, OSError):
             return ["当前绑定不可用，请核对授权或运行 project use 重新选择项目。"]
         return [f"仓库绑定    {project_label(project)}"]
+    location = "当前仓库尚未绑定。" if path else "当前目录不在 Git 仓库中。"
+    return [location + "在对话中选择项目无需绑定。", project_hint(projects)]
+
+
+def project_hint(projects):
+    """给出本次选择项目的方法，避免暗示必须修改工作目录。"""
     if not projects:
-        return ["当前仓库尚未绑定，请先创建项目或获取项目授权。"]
-    target = project_label(projects[0]) if len(projects) == 1 else "工作空间名 / 项目名"
-    return [
-        "当前仓库尚未绑定。运行 init 选择项目，或直接告诉 AI",
-        f"  将当前仓库绑定到 {target}",
-    ]
+        return "没有可用项目，请核对账号和项目授权。"
+    if len(projects) == 1:
+        return f"可直接选择「{project_label(projects[0])}」，或在命令中使用 --project 项目ID。"
+    return (
+        "请运行 project list 查看可用项目，并用 --project 项目ID 指定本次操作的项目。"
+    )
 
 
 def account_output(info, url: str, login: bool) -> str:
@@ -513,7 +520,7 @@ def context_parser(commands):
 
 
 def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
-    """默认限定绑定项目。显式跨项目仅允许列表读取，写入始终检查版本。"""
+    """默认限定当前选定项目。显式跨项目仅允许列表读取，写入始终检查版本。"""
     try:
         capabilities = api.call("capabilities")
     except Failure as exc:
@@ -545,11 +552,6 @@ def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
         }
 
     if a.action == "list":
-        if a.all_projects:
-            if a.project:
-                raise Failure("--all-projects 和 --project 不能同时使用")
-            api.headers.pop("X-KnowTrace-Project", None)
-            api.headers.pop("X-KnowTrace-Workspace", None)
         data = api.call(
             "annotations",
             q=a.query,
@@ -692,21 +694,31 @@ def run(a):
             f'[project]\nworkspace_id = "{ident(p["workspace_id"])}"\nproject_id = "{ident(p["id"])}"\n',
         )
         return {**p, "git_status": binding_git_status(path, first_binding)}
-    if a.project:
-        p = choose(projects, a.project, False)
-    else:
-        path = binding()
-        if not path.is_file():
-            raise Failure("仓库未绑定，请先运行 init")
+    path = repository_binding()
+    # 损坏的文件或失效的链接仍是已有绑定，不能静默改用其他项目。
+    has_binding = path is not None and (path.exists() or path.is_symlink())
+    p = choose(projects, a.project, False) if a.project else None
+    if p is None and has_binding:
         p = bound_project(path, projects)
     if a.command == "status":
         return {
+            "authenticated": True,
+            "repository": path is not None,
+            "has_binding": has_binding,
+            "available_project_count": len(projects),
             "url": api.url,
             "username": info["username"],
             "project": p,
             "scopes": info["scopes"],
             "expires_at": info["expires_at"],
         }
+    # 明确请求跨项目列表时不附加项目头，也不要求临时选择一个项目。
+    if a.command == "annotation" and a.action == "list" and a.all_projects:
+        if a.project:
+            raise Failure("--all-projects 和 --project 不能同时使用")
+        return annotation(api, a, info["scopes"])
+    if p is None:
+        raise Failure(project_hint(projects), "PROJECT_REQUIRED")
     pid = ident(p["id"])
     api.headers["X-KnowTrace-Project"] = pid
     api.headers["X-KnowTrace-Workspace"] = ident(p["workspace_id"])
@@ -744,7 +756,7 @@ def parse():
     flags, rest = common.parse_known_args()
     root = Parser(
         description="KnowTrace Skill · 支持全局参数 --project ID 和 --json",
-        epilog="首次使用请依次运行 login 服务地址、init、status。智能体调用请添加 --json。",
+        epilog="登录后用 project list 查看项目，使用 --project 项目ID 指定项目。仅需绑定 Git 仓库时运行 init。智能体调用请添加 --json。",
     )
     commands = root.add_subparsers(dest="command", required=True)
     context_parser(commands)
