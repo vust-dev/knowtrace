@@ -194,6 +194,25 @@ nav button {
   font-size: 14px;
   border-radius: 7px;
 }
+.room-counts {
+  display: inline-flex;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.room-counts > span {
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #d4eae1;
+  color: #086f59;
+}
+.room-counts [data-ui="room-mentions"] {
+  background: #b63d30;
+  color: white;
+}
 nav button:hover,
 .active {
   background: #e1f1e9;

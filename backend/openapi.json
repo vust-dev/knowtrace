@@ -6035,6 +6035,45 @@
         }
       }
     },
+    "/api/v1/projects/{id}/room-events": {
+      "get": {
+        "operationId": "ProjectRoomEvents",
+        "description": "网页登录后订阅当前项目协作室列表变更。SSE 只发送刷新信号，首次连接及重连时重新读取列表，不改变成员在线和已读状态。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "协作室列表刷新提示，失权后停止",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/rooms/{room_id}/events": {
       "get": {
         "operationId": "RoomEvents",
@@ -9317,6 +9356,11 @@
             ]
           },
           "unread": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "latest_mention": {
+            "description": "最后一条未读提及的消息序号，无未读提及时为 0",
             "type": "integer",
             "minimum": 0
           },

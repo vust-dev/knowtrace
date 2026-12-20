@@ -58,6 +58,16 @@ pub fn notify(room: &str) {
     let _ = CHANGES.send(room.to_owned());
 }
 
+/// 项目列表与房间使用不同的订阅键，在线状态变化只唤醒房间。
+pub fn notify_project(project: &str) {
+    notify(&format!("project:{project}"));
+}
+
+/// 网页已读只通知本账号的其他窗口，避免每个读者都触发全项目刷新。
+pub fn notify_read(project: &str, user: &str) {
+    notify(&format!("read:{project}:{user}"));
+}
+
 /// 只从当前账号取身份。浏览器使用本人的空名称身份，令牌必须明确选择智能体。
 async fn identity(c: &mut Ctx, i: &Input) -> Result<String> {
     let member = if i.op == Op::PublishRoomKnowledge
@@ -96,7 +106,9 @@ async fn list(c: &mut Ctx, i: &Input) -> Result<V> {
         coalesce((SELECT max(position) FROM room_messages WHERE room_id=r.id),0) AS latest,
         (SELECT count(*) FROM room_messages x WHERE x.room_id=r.id AND x.position>m.last_read AND x.author_id<>m.id) AS unread,
         (SELECT count(*) FROM room_messages x WHERE x.room_id=r.id AND x.position>m.last_read AND x.author_id<>m.id
-         AND m.id IN (SELECT value FROM json_each(x.mentions))) AS mention_count
+         AND m.id IN (SELECT value FROM json_each(x.mentions))) AS mention_count,
+        coalesce((SELECT max(x.position) FROM room_messages x WHERE x.room_id=r.id AND x.position>m.last_read AND x.author_id<>m.id
+         AND m.id IN (SELECT value FROM json_each(x.mentions))),0) AS latest_mention
         FROM rooms r LEFT JOIN room_members m ON m.room_id=r.id AND m.user_id=? AND m.name=? AND m.left_at IS NULL
         WHERE r.project_id=? ORDER BY r.archived_at IS NOT NULL,r.created_at DESC",c.me.s("id"),name,&i.id)
         .into_iter().map(|mut row|{row["mentions"]=row["mention_count"].take();row.without(&["mention_count"])}).collect::<Vec<_>>()))
@@ -341,6 +353,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             false,
         )
         .await?;
+    if i.op == Op::ProjectRoomEvents {
+        return Ok(ok());
+    }
     if i.op == Op::Rooms {
         return list(c, i).await;
     }
@@ -356,6 +371,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         row["last_read"] = json!(0);
         row["unread"] = json!(0);
         row["mentions"] = json!(0);
+        row["latest_mention"] = json!(0);
         row["member_id"] = V::Null;
         row["archived_at"] = V::Null;
         return Ok(row);
@@ -445,11 +461,11 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     }
 }
 
-/// 只等待当前房间，通知缓冲溢出时回库核对，避免漏读。
-async fn changed(rx: &mut broadcast::Receiver<String>, room: &str) {
+/// 按订阅键等待变更，缓冲溢出时回库核对，避免漏读。
+async fn changed(rx: &mut broadcast::Receiver<String>, key: &str, read_key: Option<&str>) {
     loop {
         match rx.recv().await {
-            Ok(id) if id != room => continue,
+            Ok(id) if id != key && Some(id.as_str()) != read_key => continue,
             _ => return,
         }
     }
@@ -469,10 +485,15 @@ async fn events(
     app: App,
     i: Input,
     mut rx: broadcast::Receiver<String>,
-    lease: Presence,
+    lease: Option<Presence>,
+    read_key: Option<String>,
     mut writer: tokio::io::DuplexStream,
 ) {
     let mut stop = STOP.subscribe();
+    // 项目订阅不占用房间在线身份，连接中断时同步释放房间租约。
+    let key = lease
+        .as_ref()
+        .map_or_else(|| format!("project:{}", i.id), |l| l.room.clone());
     let mut update = true;
     while !*stop.borrow_and_update() {
         let frame = if update {
@@ -488,7 +509,7 @@ async fn events(
         }
         update = tokio::select! {
             _=stop.changed()=>break,
-            _=changed(&mut rx,&lease.room)=>true,
+            _=changed(&mut rx,&key,read_key.as_deref())=>true,
             _=tokio::time::sleep(Duration::from_secs(10))=>false,
         };
         if refresh(&app, &i).await.is_err() {
@@ -503,12 +524,19 @@ pub async fn listen(app: App, mut c: Ctx, i: Input) -> Result<Response> {
     let room = i.params.s("room_id");
     let mut rx = CHANGES.subscribe();
     let mut result = handle(&mut c, &i).await?;
-    let member = identity(&mut c, &i).await?;
+    let member = if i.op == Op::ProjectRoomEvents {
+        None
+    } else {
+        Some(identity(&mut c, &i).await?)
+    };
     c.tx.commit().await?;
-    if i.op == Op::RoomEvents {
-        let lease = Presence::enter(room, &member, false);
+    if matches!(i.op, Op::RoomEvents | Op::ProjectRoomEvents) {
+        let lease = member.as_deref().map(|id| Presence::enter(room, id, false));
         let (reader, writer) = tokio::io::duplex(1024);
-        tokio::spawn(events(app, i, rx, lease, writer));
+        let read_key = lease
+            .is_none()
+            .then(|| format!("read:{}:{}", i.id, c.me.s("id")));
+        tokio::spawn(events(app, i, rx, lease, read_key, writer));
         return Ok((
             [
                 ("content-type", "text/event-stream"),
@@ -518,6 +546,7 @@ pub async fn listen(app: App, mut c: Ctx, i: Input) -> Result<Response> {
         )
             .into_response());
     }
+    let member = member.context("缺少协作室成员身份")?;
     let deadline = Instant::now() + Duration::from_secs(i.params["wait"].as_u64().unwrap_or(0));
     let mut lease = None;
     let mut stop = STOP.subscribe();
@@ -530,7 +559,7 @@ pub async fn listen(app: App, mut c: Ctx, i: Input) -> Result<Response> {
         }
         tokio::select! {
             _=stop.changed()=>break,
-            _=tokio::time::timeout_at(next, changed(&mut rx, room))=>()
+            _=tokio::time::timeout_at(next, changed(&mut rx, room, None))=>()
         }
         result = refresh(&app, &i).await?;
     }

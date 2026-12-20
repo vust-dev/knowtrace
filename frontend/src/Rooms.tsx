@@ -1,3 +1,4 @@
+import { useRoomList } from "./RoomNotifications";
 import {
   useState,
   useRef,
@@ -52,12 +53,7 @@ type Props = Context & { heading: ReactNode };
 /** 选择只保存在当前项目页面。加入时由服务端确定用户身份。 */
 export default function Rooms(props: Props) {
   const path = props.root + "rooms";
-  const rooms = useQuery({
-    queryKey: [path],
-    queryFn: () => read<Room[]>(path),
-    refetchInterval: 15000,
-    gcTime: 0,
-  });
+  const rooms = useRoomList(props.root);
   const { pathname, search } = useLocation();
   const linked = pathname.split("/")[2];
   const positions = new URLSearchParams(search).get("positions");
@@ -384,7 +380,12 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
       />
     );
   return (
-    <section className="rooms-chat" data-ui="conversation">
+    <section
+      className="rooms-chat"
+      data-ui="conversation"
+      data-room={room.id}
+      data-reading={atEnd && !missing && connected}
+    >
       <div className="rooms-bar row">
         <div>
           <strong>{room.name}</strong>{" "}

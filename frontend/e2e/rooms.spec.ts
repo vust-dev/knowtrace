@@ -253,6 +253,64 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
       page.locator(".room-message .ant-avatar").first(),
     ).toBeVisible();
     await expect(other.locator(".room-message.mentioned")).toHaveCount(1);
+    // 在当前房间阅读时不弹窗，切回知识库后按提及对象实时提醒。
+    const toast = other.locator('[data-ui="room-mention-notice"]');
+    const count = other.locator('[data-ui="room-unread"]');
+    const mentions = other.locator('[data-ui="room-mentions"]');
+    await expect(toast).toHaveCount(0);
+    await expect(count).toHaveCount(0);
+    await other.goto("/#/library");
+    await expect(other.locator(".shell")).toBeVisible();
+    // 模拟浏览器隐藏页签，并在恢复可见时触发列表补读。
+    await other.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await speak(page, "普通消息只计未读");
+    await expect(count).toHaveText("1");
+    await expect(mentions).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
+    await input.fill("@联调");
+    await input.press("Enter");
+    await input.pressSequentially("请复测");
+    await input.press("Enter");
+    await expect(toast).toContainText(name);
+    await expect(count).toHaveText("2");
+    await expect(mentions).toHaveText("@1");
+    await expect(other).toHaveTitle(/^\(2\) KnowTrace/);
+    await other.evaluate(() => {
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(other).toHaveTitle(/^KnowTrace/);
+    await expect(toast).toHaveCount(1);
+    await expect(page.locator('[data-ui="room-mention-notice"]')).toHaveCount(
+      0,
+    );
+    await other.getByText("查看消息", { exact: true }).click();
+    await expect(other.locator('[data-ui="conversation"]')).toContainText(
+      "请复测",
+    );
+    await expect(count).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
+    await other.goto("/#/library");
+    await expect(other.locator('[data-ui="conversation"]')).toHaveCount(0);
+    await input.fill("@联调");
+    await input.press("Enter");
+    await input.pressSequentially("离线补读");
+    await input.press("Enter");
+    await expect(toast).toContainText(name);
+    await other.reload();
+    await expect(count).toHaveText("1");
+    await expect(mentions).toHaveText("@1");
+    await expect(toast).toHaveCount(0);
+    await other.goto("/#/rooms/" + room.id);
+    await expect(other.getByText("实时连接")).toBeVisible();
+    await expect(count).toHaveCount(0);
+    await expect(mentions).toHaveCount(0);
     await grant("remove");
     await speak(page, "仅授权成员可见");
     await expect(other.locator('[data-ui="conversation"]')).toHaveCount(0);

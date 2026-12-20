@@ -1,3 +1,4 @@
+import { useRoomNotifications } from "./RoomNotifications";
 import { ProjectMemory } from "./ProjectMemory";
 import { DraftInbox } from "./Drafts";
 import { AnnotationInbox, PendingCount } from "./Annotations";
@@ -171,6 +172,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     setMenu(false);
     open(path);
   }
+  const notices = useRoomNotifications(root, go);
   const context = {
     space,
     userId: me.id,
@@ -230,6 +232,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
         });
   return (
     <Layout className="shell">
+      {notices.holder}
       {about && (
         <Suspense fallback={null}>
           <About close={() => setAbout(false)} />
@@ -317,6 +320,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                   {t.icon}
                   {t.name}
                   {t.id === "annotations" && <PendingCount />}
+                  {t.id === "rooms" && notices.badge}
                 </button>
               ))}
           </nav>

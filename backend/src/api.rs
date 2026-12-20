@@ -540,7 +540,7 @@ async fn run(
     let mut c = context(&app, write).await?;
     c.source = Some(source);
     auth::authenticate(&mut c, &i, true).await?;
-    if op == Op::RoomEvents
+    if matches!(op, Op::RoomEvents | Op::ProjectRoomEvents)
         || (op == Op::RoomMessages && i.params["wait"].as_i64().unwrap_or(0) > 0)
     {
         return Box::pin(rooms::listen(app, c, i)).await;
@@ -558,6 +558,7 @@ async fn run(
         | Op::PublishRoomKnowledge
         | Op::SendRoomMessage
         | Op::ReadRoomThrough
+        | Op::ProjectRoomEvents
         | Op::RoomEvents => Box::pin(rooms::handle(&mut c, &i)).await,
         Op::Health | Op::Capabilities => unreachable!("handled without a transaction"),
         Op::ContributionProfile
@@ -696,6 +697,11 @@ async fn run(
             | Op::LeaveRoom
     ) {
         rooms::notify(i.params.s("room_id"));
+        rooms::notify_project(&i.id);
+    } else if op == Op::CreateRoom {
+        rooms::notify_project(&i.id);
+    } else if op == Op::ReadRoomThrough && !c.token.is_object() {
+        rooms::notify_read(&i.id, c.me.s("id"));
     }
     if op == Op::RunCleanup {
         cleanup::log_completed(&value);
@@ -728,6 +734,7 @@ pub enum Op {
     SendRoomMessage,
     ReadRoomThrough,
     RoomEvents,
+    ProjectRoomEvents,
     PublishRoomKnowledge,
     ReadContext,
     ContextChanges,
@@ -848,6 +855,7 @@ pub enum Op {
 
 fn operation(method: &str, path: &str) -> Op {
     match (method, path) {
+        ("get", "/api/v1/projects/{id}/room-events") => Op::ProjectRoomEvents,
         ("get", "/api/v1/projects/{id}/rooms") => Op::Rooms,
         ("post", "/api/v1/projects/{id}/rooms") => Op::CreateRoom,
         ("post", "/api/v1/projects/{id}/rooms/{room_id}/join") => Op::JoinRoom,

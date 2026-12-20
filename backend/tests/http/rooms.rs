@@ -33,6 +33,12 @@ fn rooms_collaboration() {
     changed["content"] = json!("变更");
     agent.error("POST", &url, changed, 409);
     assert_eq!(agent.get(format!("{root}?name=Web"))[0]["mentions"], 1);
+    assert_eq!(
+        agent.get(format!("{root}?name=Web"))[0]["latest_mention"],
+        1
+    );
+    assert_eq!(c.get(&root)[0]["latest_mention"], 0);
+    agent.error("GET", format!("projects/{p}/room-events"), V::Null, 403);
     assert_eq!(agent.get(format!("{root}?name=SDK"))[0]["unread"], 0);
     assert_eq!(c.get(&root)[0]["unread"], 1);
     agent.error("GET", format!("{url}?member_id={user}"), V::Null, 403);
@@ -41,6 +47,10 @@ fn rooms_collaboration() {
     assert_eq!(page["items"][0], m);
     agent.post(format!("{r}/read"), json!({"member_id":b,"position":1}));
     assert_eq!(agent.get(&q)["items"], json!([]));
+    assert_eq!(
+        agent.get(format!("{root}?name=Web"))[0]["latest_mention"],
+        0
+    );
     assert_eq!(c.get(&root)[0]["unread"], 1);
     let mut reply =
         json!({"content":"收到","reply_to":id(&m),"operation_id":uuid::Uuid::new_v4().to_string()});

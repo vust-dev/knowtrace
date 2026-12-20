@@ -1659,6 +1659,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/room-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 网页登录后订阅当前项目协作室列表变更。SSE 只发送刷新信号，首次连接及重连时重新读取列表，不改变成员在线和已读状态。 */
+        get: operations["ProjectRoomEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/rooms/{room_id}/events": {
         parameters: {
             query?: never;
@@ -2574,6 +2591,8 @@ export interface components {
             last_read: number;
             member_id: string | null;
             unread: number;
+            /** @description 最后一条未读提及的消息序号，无未读提及时为 0 */
+            latest_mention?: number;
             mentions: number;
         };
         RoomMember: {
@@ -6832,6 +6851,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomOK"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ProjectRoomEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 协作室列表刷新提示，失权后停止 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
