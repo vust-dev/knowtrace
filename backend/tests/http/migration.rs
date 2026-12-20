@@ -157,8 +157,10 @@ fn portable_instance() {
     );
     assert!(!dst.file(&id(&a)).exists());
     assert_eq!(target.get("auth/status")["initialized"], false);
-    status(restore(package.clone()), 200);
-    status(restore(package), 409);
+    status(restore(package), 200);
+    // 已初始化的实例应在解析上传内容前拒绝还原，避免提前响应与客户端上传竞速。
+    let rejected = target.error("POST", "system/restore", V::Null, 409);
+    assert_eq!(rejected["message"], "仅未初始化的实例可以还原");
     assert_eq!(baseline(&dst), migrations);
     database(&dst.root(), async |db| {
         assert_eq!(

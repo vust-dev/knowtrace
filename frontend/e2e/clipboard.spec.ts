@@ -26,11 +26,16 @@ test("局域网 HTTP 下复制弹窗链接并粘贴，浏览器未触发复制�
       data: { title: "复制分享测试" },
     })
   ).json();
-  // Keep all requests on the isolated test server while exercising an insecure HTTP origin.
+  // 模拟局域网 HTTP 来源，普通请求仍交给隔离测试服务。
   const origin = "http://192.168.1.100:18763";
   await page.route(origin + "/**", async (route) => {
     const req = route.request();
-    const response = await page.request.fetch(new URL(req.url()).pathname, {
+    const { pathname, search } = new URL(req.url());
+    // 剪贴板测试不需要实时通知。204 让 EventSource 停止重连，避免转发挂起到下一条用例。
+    if (pathname === `/api/v1/projects/${project.id}/room-events`) {
+      return route.fulfill({ status: 204 });
+    }
+    const response = await page.request.fetch(pathname + search, {
       method: req.method(),
       headers: { "X-KnowTrace": "1", "Content-Type": "application/json" },
       data: req.postDataBuffer() ?? undefined,
