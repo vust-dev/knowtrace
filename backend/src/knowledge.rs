@@ -102,7 +102,7 @@ async fn describe(c: &mut Ctx, id: &str) -> Result<V> {
     ))
 }
 
-async fn new_doc(c: &mut Ctx, p: &str) -> Result<V> {
+pub(super) async fn new_doc(c: &mut Ctx, p: &str) -> Result<V> {
     c.insert(
         "documents",
         json!({
@@ -146,7 +146,7 @@ fn check_revision(d: &V, b: &V) -> Result<()> {
     Ok(())
 }
 
-async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>) -> Result<V> {
+pub(super) async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>) -> Result<V> {
     check_revision(&d, b)?;
     let before = d.clone();
     for k in ["folder_id", "links", "status", "tags"] {

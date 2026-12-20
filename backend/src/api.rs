@@ -348,14 +348,15 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
     let fields = &CONTRACT["components"]["schemas"][name]["properties"];
     if let Some(obj) = body.as_object_mut() {
         // Dart 生成客户端会显式传递可选字段的空值。批注和记忆配置均不使用 null 清空字段。
-        let omit_null = matches!(
-            name,
-            "ContextEdit"
-                | "ContextAdd"
-                | "CreateAnnotation"
-                | "EditAnnotation"
-                | "DeleteAnnotation"
-        );
+        let omit_null = name.starts_with("Room")
+            || matches!(
+                name,
+                "ContextEdit"
+                    | "ContextAdd"
+                    | "CreateAnnotation"
+                    | "EditAnnotation"
+                    | "DeleteAnnotation"
+            );
         obj.retain(|k, v| fields.get(k).is_some() && !(omit_null && v.is_null()));
         if matches!(name, "Note" | "Save") && obj.get("status").is_some_and(V::is_null) {
             obj.remove("status");
@@ -428,7 +429,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
+            "rooms":true,"project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
     }
@@ -539,7 +540,25 @@ async fn run(
     let mut c = context(&app, write).await?;
     c.source = Some(source);
     auth::authenticate(&mut c, &i, true).await?;
+    if op == Op::RoomEvents
+        || (op == Op::RoomMessages && i.params["wait"].as_i64().unwrap_or(0) > 0)
+    {
+        return Box::pin(rooms::listen(app, c, i)).await;
+    }
     let result = match op {
+        Op::Rooms
+        | Op::CreateRoom
+        | Op::JoinRoom
+        | Op::LeaveRoom
+        | Op::ArchiveRoom
+        | Op::UnarchiveRoom
+        | Op::DeleteRoom
+        | Op::RoomMembers
+        | Op::RoomMessages
+        | Op::PublishRoomKnowledge
+        | Op::SendRoomMessage
+        | Op::ReadRoomThrough
+        | Op::RoomEvents => Box::pin(rooms::handle(&mut c, &i)).await,
         Op::Health | Op::Capabilities => unreachable!("handled without a transaction"),
         Op::ContributionProfile
         | Op::ProfileSummary
@@ -666,6 +685,18 @@ async fn run(
         c.files.finish();
     }
     let value = result?;
+    if matches!(
+        op,
+        Op::PublishRoomKnowledge
+            | Op::SendRoomMessage
+            | Op::ArchiveRoom
+            | Op::UnarchiveRoom
+            | Op::DeleteRoom
+            | Op::JoinRoom
+            | Op::LeaveRoom
+    ) {
+        rooms::notify(i.params.s("room_id"));
+    }
     if op == Op::RunCleanup {
         cleanup::log_completed(&value);
     }
@@ -685,6 +716,19 @@ async fn run(
 pub enum Op {
     Health,
     Capabilities,
+    Rooms,
+    CreateRoom,
+    JoinRoom,
+    LeaveRoom,
+    ArchiveRoom,
+    UnarchiveRoom,
+    DeleteRoom,
+    RoomMembers,
+    RoomMessages,
+    SendRoomMessage,
+    ReadRoomThrough,
+    RoomEvents,
+    PublishRoomKnowledge,
     ReadContext,
     ContextChanges,
     ContextHistory,
@@ -804,6 +848,19 @@ pub enum Op {
 
 fn operation(method: &str, path: &str) -> Op {
     match (method, path) {
+        ("get", "/api/v1/projects/{id}/rooms") => Op::Rooms,
+        ("post", "/api/v1/projects/{id}/rooms") => Op::CreateRoom,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/join") => Op::JoinRoom,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/leave") => Op::LeaveRoom,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/unarchive") => Op::UnarchiveRoom,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/delete") => Op::DeleteRoom,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/archive") => Op::ArchiveRoom,
+        ("get", "/api/v1/projects/{id}/rooms/{room_id}/members") => Op::RoomMembers,
+        ("get", "/api/v1/projects/{id}/rooms/{room_id}/messages") => Op::RoomMessages,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/messages") => Op::SendRoomMessage,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/knowledge") => Op::PublishRoomKnowledge,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/read") => Op::ReadRoomThrough,
+        ("get", "/api/v1/projects/{id}/rooms/{room_id}/events") => Op::RoomEvents,
         ("get", "/api/v1/projects/{id}/context") => Op::ReadContext,
         ("get", "/api/v1/projects/{id}/context/changes") => Op::ContextChanges,
         ("get", "/api/v1/projects/{id}/context/history") => Op::ContextHistory,

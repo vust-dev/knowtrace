@@ -40,6 +40,7 @@ import {
   TagsOutlined,
   DeleteOutlined,
   InboxOutlined,
+  CommentOutlined,
   FormOutlined,
   PaperClipOutlined,
   SearchOutlined,
@@ -79,8 +80,10 @@ const History = lazy(() =>
   import("./Writing").then((m) => ({ default: m.History })),
 );
 
+const Rooms = lazy(() => import("./Rooms"));
 const tabs = [
   { id: "library", name: "知识库", icon: <BookOutlined /> },
+  { id: "rooms", name: "协作室", icon: <CommentOutlined /> },
   { id: "memory", name: "项目记忆", icon: <BulbOutlined /> },
   { id: "memos", name: "工作备忘", icon: <InboxOutlined /> },
   { id: "annotations", name: "我的批注", icon: <FormOutlined /> },
@@ -363,6 +366,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               wid={space.id}
               navigate={open}
             />
+          ) : view === "rooms" ? (
+            <Rooms key={root} {...context} heading={heading} />
           ) : view === "memory" ? (
             <ProjectMemory
               {...context}

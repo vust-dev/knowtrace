@@ -46,6 +46,9 @@ const scopes: Record<Token["scopes"][number], string> = {
   "doc:delete": "删除文章",
   "folder:manage": "管理目录",
   "memo:manage": "管理备忘",
+  "room:read": "查看协作室",
+  "room:send": "协作室发言",
+  "room:manage": "管理协作室",
   "context:manage": "管理项目记忆",
   "annotation:read": "读取个人批注",
   "annotation:manage": "管理个人批注",
@@ -377,7 +380,14 @@ export function Tokens() {
             name="scopes"
             label="操作范围"
             normalize={(values: string[], previous: string[] = []) => {
-              // 勾选管理时带上读取，主动取消读取时一并取消管理。
+              // 发言和管理依赖查看，取消查看时同步去掉依赖项。
+              const needsRoom = (v: string) =>
+                v === "room:send" || v === "room:manage";
+              if (values.some(needsRoom) && !values.includes("room:read")) {
+                values = previous.includes("room:read")
+                  ? values.filter((v) => !needsRoom(v))
+                  : [...values, "room:read"];
+              }
               if (
                 !values.includes("annotation:manage") ||
                 values.includes("annotation:read")

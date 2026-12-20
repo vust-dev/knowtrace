@@ -1538,6 +1538,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 列出项目协作室。令牌可按智能体名称获取独立未读数。 */
+        get: operations["Rooms"];
+        put?: never;
+        /** @description 项目编辑者创建协作室。 */
+        post: operations["CreateRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 用户以本人身份加入。令牌须指定智能体名称，同账号同名称复用身份。 */
+        post: operations["JoinRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 退出当前身份。令牌须明确 member_id。 */
+        post: operations["LeaveRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 创建者或空间所有者归档为只读。 */
+        post: operations["ArchiveRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 列出成员及在线状态。保留退出者署名。 */
+        get: operations["RoomMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 按位置升序读取，每页最多 50 条。省略 after 从已读位置开始，before 向前翻页。wait 为长轮询秒数。读取不推进已读位置。 */
+        get: operations["RoomMessages"];
+        put?: never;
+        /** @description 令牌传 member_id。同一身份重试必须沿用 operation_id 和消息内容。 */
+        post: operations["SendRoomMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 确认已处理到指定位置，游标只前进。 */
+        post: operations["ReadRoomThrough"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description SSE 发送刷新提示。断线后通过消息接口补读，令牌传 member_id。 */
+        get: operations["RoomEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 用户审核后新建文章或追加至指定基准修订，原子写入房间回执。令牌另需文章创建或更新权限。 */
+        post: operations["PublishRoomKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 恢复协作室讨论，权限与归档相同。 */
+        post: operations["UnarchiveRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 仅网页登录的空间所有者可输入完整名称永久删除已归档协作室，保留知识文章。 */
+        post: operations["DeleteRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2090,6 +2279,7 @@ export interface components {
             anchor_format: number;
             project_context?: boolean;
             personal_drafts?: boolean;
+            rooms?: boolean;
         };
         ProfileSummary: {
             id: string;
@@ -2331,7 +2521,7 @@ export interface components {
             events: components["schemas"]["AnnotationChange"][];
         };
         /** @enum {string} */
-        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage";
+        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage" | "room:read" | "room:send" | "room:manage";
         /** @description summary=true 仅返回 pending。其余请求返回 items、sources、page 和 total。 */
         AnnotationResult: {
             items?: components["schemas"]["PersonalAnnotation"][];
@@ -2369,6 +2559,131 @@ export interface components {
             project_id: string;
             project_name: string;
             needs_review: boolean;
+        };
+        Room: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            project_id: string;
+            name: string;
+            /** Format: uuid */
+            created_by: string;
+            created_at: string;
+            archived_at: string | null;
+            latest: number;
+            last_read: number;
+            member_id: string | null;
+            unread: number;
+            mentions: number;
+        };
+        RoomMember: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            username: string;
+            name: string;
+            duty: string;
+            created_at: string;
+            left_at: string | null;
+            active: boolean;
+            online: boolean;
+            waiting: boolean;
+            avatar?: string | null;
+        };
+        RoomMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            room_id: string;
+            position: number;
+            /** Format: uuid */
+            author_id: string;
+            content: string;
+            mentions: string[];
+            reply_to: string | null;
+            reply_content: string | null;
+            created_at: string;
+            document_id?: string | null;
+            revision_id?: string | null;
+            reply_author_id?: string | null;
+            /** @enum {string} */
+            kind: "message" | "receipt";
+            article_refs: components["schemas"]["RoomReference"][];
+        };
+        RoomPage: {
+            items: components["schemas"]["RoomMessage"][];
+            next_cursor: number;
+            has_more: boolean;
+            archived: boolean;
+        };
+        RoomCreate: {
+            name: string;
+        };
+        RoomJoin: {
+            name?: string;
+            duty?: string;
+        };
+        RoomIdentity: {
+            /** Format: uuid */
+            member_id?: string;
+        };
+        RoomReceipt: {
+            /** Format: uuid */
+            member_id?: string;
+            position: number;
+        };
+        RoomPost: {
+            /** Format: uuid */
+            member_id?: string;
+            /** Format: uuid */
+            operation_id: string;
+            content: string;
+            mentions?: string[];
+            /** Format: uuid */
+            reply_to?: string;
+            article_refs?: components["schemas"]["RoomReferenceInput"][];
+        };
+        RoomOK: {
+            ok: boolean;
+        };
+        RoomPublish: {
+            /** Format: uuid */
+            member_id?: string;
+            /** Format: uuid */
+            operation_id: string;
+            /** @description 仅允许本室普通消息，保存时自动附加来源链接。 */
+            positions: number[];
+            title?: string;
+            content: string;
+            /** Format: uuid */
+            folder_id?: string;
+            /** Format: uuid */
+            document_id?: string;
+            /** Format: uuid */
+            base_revision_id?: string;
+        };
+        /** @description 正文去除首尾空白后的 UTF-16 区间，起点包含，终点不包含。省略修订时由服务端在发送时固定。 */
+        RoomReferenceInput: {
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            revision_id?: string;
+            start: number;
+            end: number;
+        };
+        /** @description 正文去除首尾空白后的 UTF-16 区间，起点包含，终点不包含。省略修订时由服务端在发送时固定。 */
+        RoomReference: {
+            /** Format: uuid */
+            document_id: string;
+            /** Format: uuid */
+            revision_id: string;
+            start: number;
+            end: number;
+            title: string;
+            revision_number: number;
+            /** @description 发送者是否显式指定了修订。 */
+            fixed: boolean;
         };
     };
     responses: never;
@@ -4039,7 +4354,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "document" | "folder";
+                kind: "document" | "folder" | "room";
                 id: string;
             };
             cookie?: never;
@@ -6204,6 +6519,461 @@ export interface operations {
             };
             /** @description 输入无效 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Rooms: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"][];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    CreateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomCreate"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    JoinRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomJoin"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMember"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    LeaveRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomIdentity"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomOK"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ArchiveRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomOK"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RoomMembers: {
+        parameters: {
+            query?: {
+                member_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMember"][];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RoomMessages: {
+        parameters: {
+            query?: {
+                member_id?: string;
+                after?: number;
+                before?: number;
+                wait?: number;
+                /** @description 精确回查普通消息序号，不与分页或等待参数共用。 */
+                positions?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomPage"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SendRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPost"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessage"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReadRoomThrough: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomReceipt"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomOK"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RoomEvents: {
+        parameters: {
+            query?: {
+                member_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 仅变更通知，重连后重新读取消息 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PublishRoomKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPublish"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessage"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UnarchiveRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomOK"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    DeleteRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomCreate"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomOK"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -13,6 +13,7 @@ import tempfile
 import tomllib
 from datetime import datetime
 from pathlib import Path
+from time import monotonic
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
@@ -128,6 +129,9 @@ SCOPES = {
     "doc:delete": "删除文章",
     "folder:manage": "管理目录",
     "memo:manage": "管理备忘",
+    "room:read": "查看协作室",
+    "room:send": "协作室发言",
+    "room:manage": "管理协作室",
     "context:manage": "管理项目记忆",
     "annotation:read": "读取个人批注",
     "annotation:manage": "管理个人批注",
@@ -648,6 +652,166 @@ def bound_project(path, projects):
     raise Failure("当前绑定不可用，请核对项目授权或使用 project use 重新绑定")
 
 
+def room_parser(commands):
+    """房间操作显式指定身份，多个仓库无需共享本地状态。"""
+    room = commands.add_parser("room", help="项目协作室与跨仓库联调")
+    actions = room.add_subparsers(dest="action", required=True)
+    for name in (
+        "list",
+        "create",
+        "join",
+        "members",
+        "read",
+        "wait",
+        "ack",
+        "send",
+        "leave",
+        "archive",
+        "unarchive",
+        "publish",
+    ):
+        cmd = actions.add_parser(name)
+        if name not in ("list", "create"):
+            cmd.add_argument("room_id", type=ident)
+        if name in ("list", "create", "join"):
+            cmd.add_argument("--name", required=name != "list")
+        if name == "join":
+            cmd.add_argument("--duty", default="")
+        if name not in ("list", "create", "join", "archive", "unarchive"):
+            cmd.add_argument("--member", type=ident, required=True)
+        if name in ("read", "wait"):
+            cmd.add_argument("--after", type=int)
+            if name == "wait":
+                cmd.add_argument(
+                    "--timeout", type=int, default=60, help="总等待秒数，1 至 1800"
+                )
+            else:
+                cmd.add_argument("--before", type=int)
+                cmd.add_argument(
+                    "--positions", type=int, nargs="+", help="按序号回查普通消息"
+                )
+        if name == "ack":
+            cmd.add_argument("--position", type=int, required=True)
+        if name in ("send", "publish"):
+            cmd.add_argument(
+                "--operation-id",
+                type=ident,
+                required=True,
+                help="本次操作 UUID，重试时复用",
+            )
+            cmd.add_argument("--file", required=True, help="正文文件或 - 读取标准输入")
+        if name == "send":
+            cmd.add_argument("--mention", type=ident, action="append", default=[])
+            cmd.add_argument("--reply-to", type=ident)
+            cmd.add_argument(
+                "--reference",
+                action="append",
+                default=[],
+                metavar="文章ID[:修订ID]",
+                help="在末尾引用文章，可重复。默认锁定发送时的版本",
+            )
+        if name == "publish":
+            cmd.add_argument("--positions", type=int, nargs="+", required=True)
+            cmd.add_argument("--title")
+            cmd.add_argument("--folder", type=ident)
+            cmd.add_argument("--document", type=ident)
+            cmd.add_argument("--base", type=ident)
+
+
+def room_command(api: Client, a: argparse.Namespace, base: str):
+    """等待按总时限分段，读取与已读确认分离，超时不隐式推进游标。"""
+    if not api.call("capabilities").get("rooms"):
+        raise Failure("当前服务不支持协作室，可继续使用文章联调", "UNSUPPORTED")
+    path = base + "rooms"
+    if a.action == "list":
+        return api.call(path, name=a.name)
+    if a.action == "create":
+        return api.call(path, "POST", {"name": a.name})
+    path += "/" + a.room_id + "/"
+    if a.action in ("archive", "unarchive"):
+        return api.call(path + a.action, "POST")
+    if a.action == "join":
+        return api.call(path + "join", "POST", {"name": a.name, "duty": a.duty})
+    data = {"member_id": a.member}
+    if a.action == "members":
+        return api.call(path + "members", **data)
+    if a.action == "leave":
+        return api.call(path + "leave", "POST", data)
+    if a.action == "ack":
+        return api.call(path + "read", "POST", {**data, "position": a.position})
+    if a.action == "read":
+        if a.positions:
+            if a.after is not None or a.before is not None:
+                raise Failure("按序号回查不能同时指定分页游标")
+            return api.call(
+                path + "messages", positions=",".join(map(str, a.positions)), **data
+            )
+        return api.call(path + "messages", after=a.after, before=a.before, **data)
+    if a.action == "wait":
+        if not 1 <= a.timeout <= 1800:
+            raise Failure("等待时限应为 1 至 1800 秒")
+        end = monotonic() + a.timeout
+        while True:
+            remaining = end - monotonic()
+            result = api.call(
+                path + "messages",
+                after=a.after,
+                wait=min(20, max(0, int(remaining + 0.5))),
+                **data,
+            )
+            if result["items"] or result["archived"] or end - monotonic() < 0.5:
+                return {
+                    **result,
+                    "timed_out": not result["items"] and not result["archived"],
+                }
+    data.update(operation_id=a.operation_id, content=body(a.file))
+    if a.action == "send":
+        if a.reference:
+            # 使用 UTF-16 位置与 Web 文本框对齐，补充平面字符占两个单元。
+            refs = []
+            content = data["content"].strip()
+            for number, value in enumerate(a.reference, 1):
+                doc, sep, rid = value.partition(":")
+                try:
+                    ref = {"document_id": ident(doc)}
+                    if sep:
+                        ref["revision_id"] = ident(rid)
+                except ValueError as exc:
+                    raise Failure("请使用 文章ID 或 文章ID:修订ID 引用文章") from exc
+                if content:
+                    content += " "
+                start = len(content.encode("utf-16-le")) // 2
+                marker = f"#文章{number}"
+                content += marker
+                refs.append({**ref, "start": start, "end": start + len(marker)})
+            data.update(content=content, article_refs=refs)
+        return api.call(
+            path + "messages",
+            "POST",
+            {**data, "mentions": a.mention, "reply_to": a.reply_to},
+        )
+    result = api.call(
+        path + "knowledge",
+        "POST",
+        {
+            **data,
+            "title": a.title,
+            "folder_id": a.folder,
+            "document_id": a.document,
+            "positions": a.positions,
+            "base_revision_id": a.base,
+        },
+    )
+    result["url"] = (
+        api.url
+        + "/#/doc/"
+        + ident(result["document_id"])
+        + "?revision="
+        + ident(result["revision_id"])
+    )
+    return result
+
+
 def run(a):
     env = os.getenv("KNOWTRACE_TOKEN")
     if a.command == "logout":
@@ -723,6 +887,8 @@ def run(a):
     api.headers["X-KnowTrace-Project"] = pid
     api.headers["X-KnowTrace-Workspace"] = ident(p["workspace_id"])
     base = "projects/" + pid + "/"
+    if a.command == "room":
+        return room_command(api, a, base)
     if a.command == "context":
         return project_context(api, a, base, info["scopes"])
     if a.command == "annotation":
@@ -760,6 +926,7 @@ def parse():
     )
     commands = root.add_subparsers(dest="command", required=True)
     context_parser(commands)
+    room_parser(commands)
     login = commands.add_parser("login", help="登录服务并保存登录信息")
     login.add_argument("url", metavar="服务地址")
     login.add_argument(

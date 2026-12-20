@@ -35,6 +35,7 @@ mod contributions;
 mod files;
 mod knowledge;
 mod memory;
+mod rooms;
 mod security;
 mod shares;
 mod spaces;
@@ -270,6 +271,7 @@ async fn shutdown() {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
+    rooms::shutdown();
 }
 
 #[tokio::main]

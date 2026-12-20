@@ -1,0 +1,505 @@
+.rooms-page {
+  container-type: inline-size;
+}
+.rooms-layout {
+  display: grid;
+  grid-template-columns: clamp(178px, 22%, 296px) minmax(0, 1fr);
+  height: max(510px, calc(100dvh - 245px));
+  border: 1px solid #dfe9e5;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.rooms-layout nav {
+  overflow: auto;
+  background: #f6f9f8;
+  padding: 10px;
+  border-right: 1px solid #dfe9e5;
+}
+.rooms-layout nav button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  text-align: left;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.rooms-layout nav button:hover {
+  background: #edf4f1;
+}
+.rooms-layout nav button[aria-current="true"] {
+  background: #e0f1ea;
+  color: #057760;
+}
+.rooms-layout small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.rooms-layout nav small {
+  grid-column: 1/-1;
+}
+.rooms-enter {
+  align-self: center;
+  text-align: center;
+  padding: 24px;
+}
+.rooms-enter > .anticon {
+  font-size: 42px;
+  color: #15806a;
+}
+.rooms-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.rooms-bar {
+  padding: 15px 20px;
+  border-bottom: 1px solid #e6edea;
+  flex-wrap: wrap;
+}
+.rooms-feed {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px;
+}
+
+.room-day {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #6a817b;
+  font-size: 12px;
+  margin: 14px 0;
+}
+.room-day::before,
+.room-day::after {
+  content: "";
+  height: 1px;
+  background: #e8efec;
+  flex: 1;
+}
+.room-message {
+  position: relative;
+  padding: 6px 10px 5px 54px;
+  margin-top: 12px;
+  border-radius: 8px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.room-message.grouped {
+  margin-top: 0;
+  padding-block: 3px;
+}
+.room-message:hover,
+.room-message:focus-within {
+  background: #f7faf9;
+}
+.room-message.mentioned,
+.room-message.checked {
+  background: #edf8f3;
+}
+.room-byline,
+.room-identity,
+.room-footer,
+.room-tools,
+.room-options button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.room-identity {
+  display: inline-flex;
+  font-weight: 600;
+  vertical-align: middle;
+  min-width: 0;
+}
+.room-identity .author-link {
+  white-space: normal;
+}
+.room-byline {
+  padding-right: 54px;
+  flex-wrap: wrap;
+}
+.room-byline .ant-avatar,
+.room-byline .room-avatar {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+}
+.room-tools {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  opacity: 0;
+  background: white;
+  box-shadow: 0 1px 5px #16382a1a;
+  border-radius: 6px;
+  padding: 3px 8px;
+  z-index: 1;
+}
+.room-message:hover .room-tools,
+.room-tools:focus-within,
+.room-tools:has(.ant-checkbox-wrapper) {
+  opacity: 1;
+}
+.room-tools button {
+  font-size: 13px;
+  color: #08735f;
+}
+.room-tools button[aria-label="消息操作"] {
+  display: none;
+}
+.room-message mark,
+.room-input mark {
+  background: #d5f0e6;
+  color: #086853;
+  border-radius: 3px;
+}
+.room-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e5f3ed;
+  font:
+    20px/1 "Apple Color Emoji",
+    "Segoe UI Emoji",
+    "Noto Color Emoji",
+    emoji;
+}
+.room-options .room-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 16px;
+}
+.room-body blockquote {
+  margin: 6px 0;
+  padding: 4px 12px;
+  color: #5b746d;
+  border-left: 3px solid #b6d9cf;
+  background: #f7f9f8;
+}
+.room-text,
+.room-excerpts {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.room-text {
+  margin-top: 2px;
+}
+.rooms-compose {
+  margin: 10px 18px 16px;
+  position: relative;
+  padding: 12px 14px;
+  border: 1px solid #d5e1dc;
+  border-radius: 10px;
+}
+.rooms-compose:focus-within {
+  border-color: #16856e;
+}
+
+.room-footer {
+  margin-top: 10px;
+  gap: 14px;
+}
+.room-footer small {
+  margin-left: auto;
+}
+.room-footer button:first-child {
+  font-size: 18px;
+  color: #087965;
+}
+.room-input {
+  position: relative;
+}
+.room-input textarea,
+.room-input > div {
+  display: block;
+  width: 100%;
+  font: inherit;
+  line-height: 23px;
+  padding: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+  border: none;
+  background: transparent;
+}
+.room-input textarea {
+  position: relative;
+  resize: none;
+  outline: none;
+  min-height: 46px;
+  max-height: 115px;
+  field-sizing: content;
+}
+.room-input > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+.room-input mark {
+  color: transparent;
+}
+.room-input textarea::placeholder {
+  color: #788e88;
+}
+.room-options {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 3;
+  width: min(310px, 100%);
+  max-height: 200px;
+  overflow: auto;
+  padding: 5px;
+  background: white;
+  border: 1px solid #deeae5;
+  border-radius: 10px;
+  box-shadow: 0 4px 20px #103f3020;
+}
+.room-options button {
+  padding: 8px 10px;
+  width: 100%;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+}
+.room-options button[aria-selected="true"],
+.room-options button:hover {
+  background: #e6f5ef;
+}
+.rooms-compose .ant-tag {
+  max-width: 100%;
+  white-space: normal;
+}
+.rooms-readonly {
+  text-align: center;
+}
+.room-person {
+  border-bottom: 1px solid #e6edea;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.room-person p {
+  margin: 8px 0 0 41px;
+}
+.room-publish {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.room-excerpts {
+  background: #f5f9f7;
+  padding: 12px;
+  max-height: 18vh;
+  overflow: auto;
+  border-radius: 8px;
+}
+@container (max-width:700px) {
+  .rooms-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: max(540px, calc(100dvh - 215px));
+  }
+  .rooms-layout nav {
+    display: flex;
+    overflow-x: auto;
+    padding: 5px;
+  }
+  .rooms-layout nav button {
+    width: fit-content;
+    white-space: nowrap;
+    padding: 6px 10px;
+  }
+  .rooms-bar {
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .rooms-feed {
+    padding: 4px;
+  }
+  .rooms-compose {
+    margin: 6px;
+  }
+  .rooms-page h1 {
+    font-size: 24px;
+  }
+}
+
+@container (max-width:700px) {
+  .room-tools {
+    opacity: 1;
+    box-shadow: none;
+    background: transparent;
+    padding: 0;
+  }
+  .room-tools small,
+  .room-tools button:not([aria-label]),
+  .room-footer small {
+    display: none;
+  }
+  .room-tools button[aria-label="消息操作"] {
+    display: block;
+    font-size: 18px;
+    width: 32px;
+  }
+  .room-footer {
+    justify-content: space-between;
+  }
+  .room-message {
+    padding-right: 32px;
+  }
+  .room-byline {
+    padding-right: 0;
+  }
+  .room-message.grouped {
+    min-height: 32px;
+  }
+}
+@media (hover: none) {
+  .room-tools {
+    opacity: 1;
+  }
+  .room-tools button:not([aria-label]) {
+    display: none;
+  }
+  .room-tools button[aria-label="消息操作"] {
+    display: block;
+  }
+}
+
+.room-receipt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 12px;
+  margin: 12px auto;
+  color: #617972;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.room-receipt a {
+  color: #08735f;
+  overflow-wrap: anywhere;
+}
+.room-receipt a:hover {
+  text-decoration: underline;
+}
+.room-receipt time {
+  font-size: 12px;
+}
+.room-receipt span:first-child {
+  background: #f0f5f3;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.room-source {
+  padding: 14px 10px;
+  border-bottom: 1px solid #e6edea;
+}
+.room-publish summary {
+  cursor: pointer;
+  color: #08735f;
+}
+.room-task {
+  border: 1px solid #d5e1dc;
+  border-radius: 8px;
+  padding: 12px;
+  resize: vertical;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.room-reference {
+  display: inline;
+  padding: 2px 6px;
+  color: #056953;
+  background: #e2f4ec;
+  border-radius: 5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.room-reference:hover {
+  text-decoration: underline;
+}
+.room-options small {
+  margin-left: auto;
+}
+.room-footer button[aria-label="引用文章"] {
+  color: #08735f;
+  margin-left: -10px;
+}
+
+.room-articles {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 3;
+  width: min(560px, 100%);
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid #deeae5;
+  border-radius: 10px;
+  box-shadow: 0 4px 20px #103f3020;
+  overflow: hidden;
+}
+.room-article-search {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding: 12px 15px;
+  color: #08735f;
+  border-bottom: 1px solid #e6edea;
+}
+.room-article-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  padding: 0;
+  outline: none;
+  font: inherit;
+  color: #213934;
+}
+.room-article-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+}
+.room-article-list button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.room-article-list span[title] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-article-list button[aria-selected="true"],
+.room-article-list button:hover {
+  background: #e6f5ef;
+}
+.room-article-list p {
+  text-align: center;
+  color: #617972;
+}

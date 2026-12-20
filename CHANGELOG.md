@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **协作室**　与团队和智能体实时讨论，提及成员、引用文章的固定版本，并将讨论整理为知识。跨仓库联调无需更改项目绑定。[#20](https://github.com/vust-dev/knowtrace/issues/20)
+
+### Fixed
+
+- **AI 接入**　在对话中可直接选择知识库项目，无需绑定 Git 仓库。临时查询其他项目不改变原有绑定。[#19](https://github.com/vust-dev/knowtrace/issues/19)
+
 ## [0.2.0](https://github.com/vust-dev/knowtrace/compare/v0.1.0...v0.2.0) - 2026-12-20
 
 ### Added

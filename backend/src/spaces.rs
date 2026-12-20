@@ -221,6 +221,8 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                     "SELECT project_id FROM documents WHERE id=? AND deleted_at IS NULL",
                     id
                 )
+            } else if i.params["kind"] == "room" {
+                one!(c, "SELECT project_id FROM rooms WHERE id=?", id)
             } else {
                 one!(c, "SELECT project_id FROM knowledge_folders WHERE id=?", id)
             };

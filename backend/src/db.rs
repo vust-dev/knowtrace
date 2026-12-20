@@ -13,6 +13,8 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
             "attachment_extensions"
                 | "changes"
                 | "tags"
+                | "mentions"
+                | "article_refs"
                 | "links"
                 | "body"
                 | "context"

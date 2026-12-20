@@ -1,4 +1,4 @@
 interface:
   display_name: "KnowTrace"
-  short_description: "在对话中选择 KnowTrace 项目，检索和维护知识、记忆、个人批注、备忘及附件"
+  short_description: "在对话中选择 KnowTrace 项目，检索知识、维护记忆并通过协作室跨仓库联调"
   default_prompt: "使用 $knowtrace 查找当前项目的版本日志，列出与本次改动有关的文章。"

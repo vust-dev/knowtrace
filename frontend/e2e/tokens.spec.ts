@@ -43,7 +43,10 @@ test("个人令牌只显示一次，可撤销", async ({ page }) => {
   await page.reload();
   await expect(page.getByText("开发机")).toBeVisible();
   await expect(page.getByLabel("新令牌")).toHaveCount(0);
-  await page.getByRole("button", { name: /^撤\s*销$/ }).click();
+  await page
+    .getByRole("row", { name: /开发机/ })
+    .getByRole("button", { name: /^撤\s*销$/ })
+    .click();
   await page.getByText("确认撤销").click();
   await expect(page.getByText("开发机")).toHaveCount(0);
   await expect(page.getByText("失效记录")).toHaveCount(0);
@@ -277,6 +280,12 @@ test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入�
     ),
   ).toBeCloseTo(4);
   await expect(guide.getByText(/请将示例地址替换/)).toBeVisible();
+  await expect(guide.locator('[data-slot="chat-project"]')).toContainText(
+    "在对话中选择项目无需 Git",
+  );
+  await expect(guide.locator('[data-slot="optional-binding"]')).toContainText(
+    "绑定 Git 仓库（可选）",
+  );
   await expect(guide.getByText(/--allow-http/)).not.toBeVisible();
   const command = "python3 knowtrace.py login https://knowtrace.example.com";
   await expect(guide.locator('[data-slot="login-command"]')).toHaveText(

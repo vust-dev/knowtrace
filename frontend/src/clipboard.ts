@@ -1,6 +1,6 @@
 export async function copyReference(
   text: string,
-  input?: HTMLInputElement | null,
+  input?: HTMLInputElement | HTMLTextAreaElement | null,
 ) {
   if (navigator.clipboard?.writeText) {
     try {

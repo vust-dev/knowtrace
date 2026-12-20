@@ -1,3 +1,4 @@
+import { clientId } from "./clientId";
 /** 个人批注的汇总、编辑与处理操作。私有查询离开页面后立即释放。 */
 import { useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -75,18 +76,6 @@ async function save(path: string, method: string, body: unknown) {
   } finally {
     await query.invalidateQueries({ queryKey: ["annotations"] });
   }
-}
-
-/** 在内网 HTTP 下也可生成 UUID，失败重试时复用同一标识。 */
-function clientId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  return Array.from(
-    bytes,
-    (v, i) =>
-      ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0"),
-  ).join("");
 }
 
 /** 编辑期间固定基准版本，防止后台刷新后用旧草稿覆盖其他设备的新内容。 */

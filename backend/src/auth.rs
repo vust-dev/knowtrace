@@ -81,6 +81,15 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
     }
     if i.headers.contains_key("authorization") {
         let scope = match i.op {
+            Op::Rooms
+            | Op::JoinRoom
+            | Op::LeaveRoom
+            | Op::RoomMembers
+            | Op::RoomMessages
+            | Op::RoomEvents
+            | Op::ReadRoomThrough => "room:read",
+            Op::SendRoomMessage | Op::PublishRoomKnowledge => "room:send",
+            Op::CreateRoom | Op::ArchiveRoom | Op::UnarchiveRoom => "room:manage",
             Op::AddContext | Op::EditContext | Op::RemoveContext | Op::ContextHistory => {
                 "context:manage"
             }
@@ -166,6 +175,9 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
         }
         c.token = token;
         c.require(scope)?;
+        if scope.starts_with("room:") {
+            c.require("room:read")?;
+        }
         if scope.starts_with("annotation:") {
             c.require("read")?;
             c.require("annotation:read")?;
@@ -357,6 +369,12 @@ async fn tokens(c: &mut Ctx, i: &Input) -> Result<V> {
         !b.has("scopes", "annotation:manage") || b.has("scopes", "annotation:read"),
         422,
         "管理个人批注需要同时授权读取个人批注",
+    )?;
+    check(
+        !(b.has("scopes", "room:manage") || b.has("scopes", "room:send"))
+            || b.has("scopes", "room:read"),
+        422,
+        "发言和管理协作室需要同时授权查看协作室",
     )?;
     let create = b.has("scopes", "workspace:create");
     let project = b.has("scopes", "project:create");

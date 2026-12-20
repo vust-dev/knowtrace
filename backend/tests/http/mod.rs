@@ -28,6 +28,7 @@ mod documents;
 mod memory;
 mod migration;
 mod permissions;
+mod rooms;
 mod shares;
 mod skill;
 mod tokens;

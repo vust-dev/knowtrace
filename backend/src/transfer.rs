@@ -20,6 +20,9 @@ const TABLES: &[&str] = &[
     "document_activity",
     "context_entries",
     "context_history",
+    "rooms",
+    "room_members",
+    "room_messages",
     "annotations",
     "document_feedback",
     "attachments",
@@ -251,6 +254,9 @@ async fn export(c: &mut Ctx) -> Result<V> {
 fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
     let obj = row.as_object_mut().context("row")?;
     match table {
+        "room_messages" => {
+            obj.entry("article_refs").or_insert(json!([]));
+        }
         "memos" => {
             obj.entry("converted_by").or_insert(V::Null);
         }
@@ -390,6 +396,9 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         "document_activity",
         "context_entries",
         "context_history",
+        "rooms",
+        "room_members",
+        "room_messages",
         "annotations",
         "document_feedback",
         "cleanup_policies",

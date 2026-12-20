@@ -1,7 +1,7 @@
 use super::*;
 use std::io::Write;
 
-// Exercise the standalone Skill in a disposable repository and home directory.
+/// 在临时目录中验证对话中的项目选择、仓库绑定和各项令牌操作。
 #[test]
 #[ignore = "requires Python 3.11+ to run the standalone Skill"]
 fn skill_http() {
@@ -12,7 +12,7 @@ fn skill_http() {
             "name": "Skill",
             "scopes": [
                 "workspace:create", "project:create", "doc:create", "doc:update",
-                "doc:delete", "memo:manage","annotation:read","annotation:manage","context:manage", "folder:manage", "attachment:upload"
+                "doc:delete", "memo:manage","annotation:read","annotation:manage","context:manage","room:read","room:send","room:manage", "folder:manage", "attachment:upload"
             ]
         }),
     );
@@ -29,12 +29,11 @@ fn skill_http() {
                 .success()
         );
     };
-    git(&["init", "-q"]);
     let cwd = home.join("src");
     fs::create_dir(&cwd).unwrap();
     let script =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills/knowtrace/scripts/knowtrace.py");
-    let invoke = |args: &[&str], input: &str, fails: bool| -> V {
+    let invoke_at = |directory: &Path, args: &[&str], input: &str, fails: bool| -> V {
         let mut child = Command::new("python3")
             .arg(&script)
             .args(args)
@@ -43,7 +42,7 @@ fn skill_http() {
             .env("USERPROFILE", home)
             .env("KNOWTRACE_TOKEN", token)
             .env("NO_PROXY", "127.0.0.1")
-            .current_dir(&cwd)
+            .current_dir(directory)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -72,6 +71,7 @@ fn skill_http() {
         })
         .unwrap()
     };
+    let invoke = |args: &[&str], input: &str, fails: bool| invoke_at(&cwd, args, input, fails);
     let human = |args: &[&str]| {
         let result = Command::new("python3")
             .arg(&script)
@@ -91,13 +91,19 @@ fn skill_http() {
     let fail = |args: &[&str]| invoke(args, "", true);
     fail(&["login", "http://192.168.1.1"]);
     run(&["login", &s.base]);
-    fail(&["status"]);
-    assert!(human(&["status"]).contains("尚未绑定"));
+    let status = run(&["status"]);
+    assert_eq!(status["authenticated"], true);
+    assert_eq!(status["repository"], false);
+    assert_eq!(status["has_binding"], false);
+    assert_eq!(status["available_project_count"], 0);
+    assert!(status["project"].is_null());
+    assert!(human(&["status"]).contains("在对话中选择项目无需绑定"));
+    assert_eq!(fail(&["doc", "list"])["code"], "PROJECT_REQUIRED");
     assert!(human(&["whoami"]).contains("已授权项目（0）"));
     assert_eq!(run(&["project", "list"]), json!([]));
     let w = id(&run(&["workspace", "create", "--name", "演示"]));
     assert_eq!(run(&["workspace", "list"])[0]["id"], w);
-    let [p, other] = ["项目1", "项目2"].map(|name| {
+    let create_project = |name: &str| {
         id(&run(&[
             "project",
             "create",
@@ -106,7 +112,25 @@ fn skill_http() {
             "--name",
             name,
         ]))
-    });
+    };
+    let p = create_project("项目1");
+    assert_eq!(run(&["status"])["available_project_count"], 1);
+    assert_eq!(run(&["status", "--project", &p])["project"]["id"], p);
+    assert!(run(&["--project", &p, "doc", "list"]).is_array());
+    assert_eq!(run(&["annotation", "list", "--all-projects"])["total"], 0);
+    fail(&["init", "--project", &p]);
+    assert!(!home.join(".git").exists());
+    assert!(!cwd.join(".knowtrace.toml").exists());
+    git(&["init", "-q"]);
+    let other = create_project("项目2");
+    let unbound = run(&["status"]);
+    assert_eq!(unbound["repository"], true);
+    assert_eq!(unbound["has_binding"], false);
+    assert_eq!(unbound["available_project_count"], 2);
+    assert!(unbound["project"].is_null());
+    assert!(human(&["status"]).contains("尚未绑定"));
+    assert_eq!(fail(&["doc", "list"])["code"], "PROJECT_REQUIRED");
+    assert!(run(&["--project", &other, "doc", "list"]).is_array());
     let greeting = human(&["login", &s.base]);
     for text in [
         "登录成功",
@@ -123,11 +147,18 @@ fn skill_http() {
     assert!(human(&["workspace", "list"]).contains(&w));
     let ignore = home.join(".gitignore");
     let binding = home.join(".knowtrace.toml");
+    assert!(!binding.exists());
+    fs::write(&binding, "broken").unwrap();
+    fail(&["status"]);
+    fs::remove_file(&binding).unwrap();
     let first = human(&["init", "--project", &other]);
     assert!(first.contains("项目2") && first.contains("未找到 .gitignore"));
     assert!(!ignore.exists());
     fs::write(&ignore, "*.log").unwrap();
     assert!(human(&["status", "--project", &p]).contains("本次指定"));
+    assert_eq!(run(&["status"])["has_binding"], true);
+    assert_eq!(run(&["status", "--project", &p])["project"]["id"], p);
+    assert_eq!(run(&["status"])["project"]["id"], other);
     assert!(human(&["status"]).contains("项目2"));
     assert!(human(&["project", "use", "--project", &p]).contains("项目1"));
     assert_eq!(fs::read_to_string(&ignore).unwrap(), "*.log");
@@ -182,6 +213,100 @@ fn skill_http() {
         );
     }
     assert_eq!(run(&["status"])["project"]["id"], p);
+    // 附属仓库临时加入主项目，所有操作完成后仍沿用本地项目。
+    let original = fs::read(&binding).unwrap();
+    let web_project = create_project("前端工程");
+    let master = home.join("main-repo");
+    let frontend = home.join("web-repo");
+    for (repo, project) in [(&master, &other), (&frontend, &web_project)] {
+        git(&["init", "-q", repo.to_str().unwrap()]);
+        invoke_at(repo, &["init", "--project", project], "", false);
+    }
+    let room = |repo: &Path, args: &[&str]| {
+        invoke_at(
+            repo,
+            &[&["--project", other.as_str(), "room"][..], args].concat(),
+            "",
+            false,
+        )
+    };
+    let room_id = id(&room(&master, &["create", "--name", "多仓库联调"]));
+    room(&master, &["join", &room_id, "--name", "主工程"]);
+    let sdk = id(&room(
+        &cwd,
+        &["join", &room_id, "--name", "SDK", "--duty", "检查契约"],
+    ));
+    let web = id(&room(&frontend, &["join", &room_id, "--name", "前端"]));
+    let key = uuid::Uuid::new_v4().to_string();
+    let article = c.doc(&other, json!({"title":"联调依据","content":"确认"}));
+    let sent = invoke(
+        &[
+            "--project",
+            &other,
+            "room",
+            "send",
+            &room_id,
+            "--member",
+            &sdk,
+            "--mention",
+            &web,
+            "--reference",
+            &id(&article),
+            "--reference",
+            &format!("{}:{}", id(&article), revision(&article)),
+            "--file",
+            "-",
+            "--operation-id",
+            &key,
+        ],
+        "请验证😀",
+        false,
+    );
+    assert_eq!(sent["article_refs"][0]["start"], 6);
+    assert_eq!(sent["article_refs"][1]["fixed"], true);
+    assert_eq!(
+        room(&frontend, &["list", "--name", "前端"])[0]["mentions"],
+        1
+    );
+    assert_eq!(
+        room(
+            &frontend,
+            &["wait", &room_id, "--member", &web, "--timeout", "1"]
+        )["items"][0],
+        sent
+    );
+    room(
+        &frontend,
+        &["ack", &room_id, "--member", &web, "--position", "1"],
+    );
+    assert_eq!(
+        room(
+            &frontend,
+            &["wait", &room_id, "--member", &web, "--timeout", "1"]
+        )["timed_out"],
+        true
+    );
+    assert_eq!(run(&["status"])["project"]["id"], p);
+    assert_eq!(fs::read(&binding).unwrap(), original);
+    assert_eq!(
+        room(
+            &frontend,
+            &["read", &room_id, "--member", &web, "--positions", "1"]
+        )["items"][0],
+        sent
+    );
+    room(&master, &["archive", &room_id]);
+    room(&master, &["unarchive", &room_id]);
+    for (repo, project) in [(&master, &other), (&frontend, &web_project), (&cwd, &p)] {
+        assert_eq!(
+            invoke_at(repo, &["status"], "", false)["project"]["id"],
+            *project
+        );
+        assert_eq!(
+            invoke_at(repo, &["context"], "", false)["project_id"],
+            *project
+        );
+    }
     let folder = id(&run(&["folder", "create", "--name", "设计"]));
     assert_eq!(run(&["folder", "tree"])[0]["id"], folder);
     fs::write(cwd.join("附件.txt"), "测试").unwrap();

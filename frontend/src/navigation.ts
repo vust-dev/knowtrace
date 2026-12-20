@@ -5,7 +5,7 @@ import { read, useDataQuery, type Item } from "./api";
 
 type Selection = { wid: string; pid: string };
 const workbench =
-  /^\/(?:(?:library|memory|memos|annotations|drafts|recent|tags|files|trash|search)|new(?:\/[a-f0-9-]{36})?|(?:doc|edit|folder|history)\/[a-f0-9-]{36})(?:\?|$)/;
+  /^\/(?:(?:library|rooms|memory|memos|annotations|drafts|recent|tags|files|trash|search)|new(?:\/[a-f0-9-]{36})?|(?:doc|edit|folder|history|rooms)\/[a-f0-9-]{36})(?:\?|$)/;
 export function workbenchPath(path: string) {
   return workbench.test(path) ? path : "/library";
 }
@@ -17,11 +17,14 @@ export function useWorkbench(userId: string) {
   const key = "knowtrace:" + userId + ":workbench:";
   const requested = workbenchPath(pathname);
   const [, view, id] = requested.split("/");
-  const kind = ["doc", "edit", "history"].includes(view)
-    ? "document"
-    : ["folder", "new"].includes(view)
-      ? "folder"
-      : null;
+  const kind =
+    view === "rooms" && id
+      ? "room"
+      : ["doc", "edit", "history"].includes(view)
+        ? "document"
+        : ["folder", "new"].includes(view)
+          ? "folder"
+          : null;
   const resource =
     kind && id ? "locations/" + kind + "/" + encodeURIComponent(id) : "";
   const location = useQuery({

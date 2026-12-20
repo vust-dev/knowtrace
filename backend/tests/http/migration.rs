@@ -109,6 +109,13 @@ fn portable_instance() {
     );
     let audit = c.get("system/audit?action=share_failed");
     assert_eq!(audit[0]["context"]["title"], "迁移测试文章");
+    let room = id(&c.post(format!("projects/{p}/rooms"), json!({"name":"迁移联调"})));
+    let room_path = format!("projects/{p}/rooms/{room}");
+    c.post(format!("{room_path}/join"), json!({}));
+    c.post(
+        format!("{room_path}/messages"),
+        json!({"content":"迁移讨论","article_refs":[{"document_id":id(&d),"start":0,"end":4}],"operation_id":uuid::Uuid::new_v4().to_string()}),
+    );
     let mut z = zip(c.send("POST", "system/export", V::Null));
     let records = String::from_utf8(member(&mut z, "records.jsonl")).unwrap();
     assert!(!records.contains("_sqlx_migrations") && !records.contains("[\"sessions\","));
@@ -165,6 +172,14 @@ fn portable_instance() {
     );
     assert_eq!(user.get("search?q=迁移标签")[0]["id"], d["id"]);
     let admin = dst.login("admin");
+    assert_eq!(
+        admin.get(format!("{room_path}/messages"))["items"][0]["content"],
+        "迁移讨论"
+    );
+    assert_eq!(
+        admin.get(format!("{room_path}/messages"))["items"][0]["article_refs"][0]["revision_id"],
+        revision(&d)
+    );
     let restored_context = admin.get(&context);
     assert_eq!(restored_context["entries"], baseline_context["entries"]);
     assert_eq!(restored_context["memory_version"], 1);
