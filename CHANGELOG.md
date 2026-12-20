@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **工作台**　工作空间和项目名称较长时，顶部会利用可用空间显示名称，展开列表即可查看完整名称。[#24](https://github.com/vust-dev/knowtrace/issues/24)
+
 ## [0.3.0](https://github.com/vust-dev/knowtrace/compare/v0.2.0...v0.3.0) - 2026-12-20
 
 ### Added

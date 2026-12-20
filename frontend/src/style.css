@@ -147,9 +147,19 @@ header b {
   color: #bbc6c3;
 }
 header .ant-select {
-  max-width: 170px;
+  min-width: 0;
+}
+.scope-options.ant-select-dropdown {
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+.scope-options .ant-select-item-option-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .search {
+  flex: 1 1 160px;
+  min-width: 120px;
   margin-left: auto;
   max-width: 380px;
   background: #f6f8f7;
@@ -514,6 +524,7 @@ pre {
   }
   .search {
     order: 5;
+    flex-basis: 100%;
     max-width: none;
     margin-top: 5px;
   }

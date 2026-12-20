@@ -70,6 +70,16 @@ import {
 import { PurgeDocument } from "./PurgeDocument";
 import { Memos, Files, Search } from "./Panels";
 
+/** 长名称按内容撑开列表，空间不足时平移到视口内，保留垂直翻转能力。 */
+const scopePopup = {
+  popupMatchSelectWidth: false,
+  popupAlign: {
+    overflow: { shiftX: true, adjustY: true },
+    htmlRegion: "visible",
+  },
+  classNames: { popup: { root: "scope-options" } },
+} as const;
+
 const Editor = lazy(() =>
   import("./Writing").then((m) => ({ default: m.Editor })),
 );
@@ -259,7 +269,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
         <Decoration slot="trim" />
         <Select
           aria-label="工作空间"
-          popupMatchSelectWidth={192}
+          {...scopePopup}
           variant="borderless"
           value={space?.id}
           placeholder="工作空间"
@@ -269,7 +279,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
         <b>/</b>
         <Select
           aria-label="项目"
-          popupMatchSelectWidth={192}
+          {...scopePopup}
           variant="borderless"
           value={project?.id}
           placeholder="选择项目"
