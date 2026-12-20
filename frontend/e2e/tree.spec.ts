@@ -50,6 +50,14 @@ test("目录按项目记忆，搜索和引用自动定位深层文章", async ({
   await expect(tree.getByText("设计")).toBeHidden();
   await toggle("全部展开");
   await expect(nested).toBeVisible();
+  // 模拟其他客户端写入，刷新后保留展开分支和当前文章。
+  await post(root + "folders", { name: "其他端目录" });
+  await post(root + "documents", { title: "其他端文章", folder_id: child.id });
+  await toggle("刷新知识目录");
+  await expect(tree.getByText("其他端目录")).toBeVisible();
+  await expect(tree.getByText("其他端文章")).toBeVisible();
+  await expect(nested).toBeVisible();
+  await expect(page.locator("article a")).toHaveText("查看详情");
   const choose = async (name: string) => {
     await page.getByRole("combobox", { name: "项目", exact: true }).click();
     await page
@@ -91,4 +99,32 @@ test("目录按项目记忆，搜索和引用自动定位深层文章", async ({
   await expect(nested).toBeInViewport();
   await toggle("全部折叠");
   await expect(nested).toBeHidden();
+
+  // 最近更新与目录共用文章列表，无需切换页面或刷新浏览器。
+  await page.getByRole("button", { name: /最近更新/ }).click();
+  await post(root + "documents", { title: "跨端最近更新" });
+  await toggle("刷新知识目录");
+  await expect(page.locator("main .entryRow").first()).toContainText(
+    "跨端最近更新",
+  );
+  await expect(tree.getByText("跨端最近更新")).toBeVisible();
+  await expect(nested).toBeHidden();
+
+  await page.getByRole("button", { name: /新建知识/ }).click();
+  const title = page.getByPlaceholder("输入知识标题");
+  await title.fill("尚未提交的知识");
+  await page.locator("textarea").fill("编辑中的内容");
+  await post(root + "folders", { name: "编辑期间新增的目录" });
+  await toggle("刷新知识目录");
+  await expect(tree.getByText("编辑期间新增的目录")).toBeVisible();
+  await expect(title).toHaveValue("尚未提交的知识");
+  await expect(page.locator("textarea")).toHaveValue("编辑中的内容");
+
+  await page.route("**/" + root + "documents", (route) =>
+    route.fulfill({ status: 503, json: { message: "文章列表刷新失败" } }),
+  );
+  await toggle("刷新知识目录");
+  await expect(page.getByText("文章列表刷新失败")).toBeVisible();
+  await expect(tree.getByText("跨端最近更新")).toBeVisible();
+  await expect(page.locator("textarea")).toHaveValue("编辑中的内容");
 });

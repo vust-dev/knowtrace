@@ -10,6 +10,7 @@ import {
   FolderOutlined,
   NodeCollapseOutlined,
   NodeExpandOutlined,
+  ReloadOutlined,
 } from "@ant-design/icons";
 import type { Doc, Item } from "./api";
 
@@ -30,6 +31,8 @@ type Props = {
   id?: string;
   menuOpen: boolean;
   go: (path: string) => void;
+  refresh?: () => void;
+  refreshing: boolean;
   manage?: (folder: Partial<Item>) => void;
 };
 
@@ -42,6 +45,8 @@ export function KnowledgeTree({
   menuOpen,
   go,
   manage,
+  refresh,
+  refreshing,
 }: Props) {
   const location = useLocation();
   const [preferences, setPreferences] = useState(() => ({
@@ -157,6 +162,17 @@ export function KnowledgeTree({
       <div className="row muted">
         知识目录
         <div className="actions">
+          {refresh && (
+            <Button
+              data-ui="refresh-knowledge-tree"
+              aria-label="刷新知识目录"
+              title="刷新知识目录"
+              type="text"
+              icon={<ReloadOutlined spin={refreshing} />}
+              disabled={refreshing}
+              onClick={refresh}
+            />
+          )}
           {branches.size > 0 && (
             <Button
               aria-label={toggleLabel}

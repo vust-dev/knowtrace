@@ -57,6 +57,7 @@ import {
   api,
   date,
   options,
+  report,
   folderOptions,
   statuses,
   useData,
@@ -157,6 +158,15 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
       root && view === "trash" ? root + "documents?trash=true" : "",
     ) || [];
   const directory = useDataQuery<Item[]>(root && root + "folders");
+  /** 只刷新项目列表，保留正在阅读的正文、目录展开状态和编辑草稿。 */
+  async function refreshTree() {
+    const results = await Promise.all([
+      directory.refetch({ cancelRefetch: false }),
+      documents.refetch({ cancelRefetch: false }),
+    ]);
+    const failed = results.find((result) => result.isError);
+    if (failed) report(failed.error);
+  }
   const folders = directory.data || [];
   const tags = Array.from(new Set(docs.flatMap((d) => d.tags)));
   const [selectedTag, setTag] = useState("");
@@ -330,6 +340,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             folders={folders}
             docs={docs}
             go={go}
+            refresh={project ? refreshTree : undefined}
+            refreshing={directory.isFetching || documents.isFetching}
             manage={canEdit && project ? setFolder : undefined}
             view={view}
             id={id}
