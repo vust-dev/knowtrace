@@ -256,10 +256,11 @@ impl Manager {
                 &id,
             )
             .await;
+            let start = std::time::Instant::now();
             let outcome = m.run(&app, &id, &cfg, kind).await;
             let (status, msg) = match &outcome {
-                Ok(true) => ("success", "备份成功"),
-                Ok(false) => ("warning", "备份成功，清理异常，请检查权限和强 ETag 支持"),
+                Ok((true, _)) => ("success", "备份成功"),
+                Ok((false, _)) => ("warning", "备份成功，清理异常，请检查权限和强 ETag 支持"),
                 Err(e) => (
                     "failed",
                     e.downcast_ref::<Failure>()
@@ -276,7 +277,17 @@ impl Manager {
                 .await
                 .is_err()
             {
-                tracing::error!("无法保存备份任务结果");
+                tracing::error!(jobId = id.as_str(), "Failed to save backup result");
+            }
+            let duration = logging::duration(start.elapsed());
+            match outcome {
+                Ok((true, bytes)) => {
+                    tracing::info!(jobId = id.as_str(), size = %logging::size(bytes), duration, "Backup completed")
+                }
+                Ok((false, bytes)) => {
+                    tracing::warn!(jobId = id.as_str(), size = %logging::size(bytes), duration, "Backup completed but pruning failed")
+                }
+                Err(err) => log_failure(&err, Some(&id), &duration, actor.1.as_ref()),
             }
             let _ = audit(&app, &actor, &format!("backup_{status}"), &id).await;
         });
@@ -292,7 +303,7 @@ impl Manager {
         Ok(())
     }
     /// 传输重试复用同一份本机快照，每次重新打开文件从头上传。
-    async fn run(&self, app: &App, id: &str, cfg: &V, kind: &str) -> Result<bool> {
+    async fn run(&self, app: &App, id: &str, cfg: &V, kind: &str) -> Result<(bool, u64)> {
         let work = tempfile::Builder::new()
             .prefix(&format!("{}-", self.instance))
             .tempdir_in(self.dir.join("work"))?;
@@ -306,6 +317,7 @@ impl Manager {
         );
         for (attempt, delay) in [0, 1, 5, 15].into_iter().enumerate() {
             if delay > 0 {
+                tracing::debug!(jobId = id, attempt = attempt + 1, delay = %logging::duration(Duration::from_secs(delay * 60)), "Retrying WebDAV backup");
                 self.stage(id, &format!("网络异常，{delay} 分钟后重试"))
                     .await?;
                 tokio::time::sleep(Duration::from_secs(delay * 60)).await;
@@ -359,9 +371,9 @@ impl Manager {
                             id,
                         )
                         .await;
-                        return Ok(result.is_ok());
+                        return Ok((result.is_ok(), size));
                     }
-                    return Ok(true);
+                    return Ok((true, size));
                 }
             }
         }
@@ -393,6 +405,33 @@ impl Manager {
             }
         }
         check(!skipped, 409, "部分历史备份未清理")
+    }
+}
+
+/// 仅在探测结束或任务放弃时记录一次结果，避免逐次重试产生告警。
+fn log_failure(
+    err: &anyhow::Error,
+    job: Option<&str>,
+    duration: &str,
+    source: Option<&RequestSource>,
+) {
+    let request = source.map(|s| s.request_id.as_str());
+    if let Some(incident) = err.downcast_ref::<dav::Incident>() {
+        tracing::warn!(
+            requestId = request,
+            jobId = job,
+            remoteStatus = incident.remote,
+            duration,
+            "{incident}"
+        );
+    } else {
+        tracing::warn!(
+            requestId = request,
+            jobId = job,
+            reason = logging::reason(err),
+            duration,
+            "WebDAV backup operation failed"
+        );
     }
 }
 
@@ -445,7 +484,17 @@ pub async fn handle(app: &App, i: &Input, me: V, source: Option<RequestSource>) 
         drop(guard);
         return m.status(strict).await;
     }
-    dav::Dav::connect(&cfg).await?.probe().await?;
+    let start = std::time::Instant::now();
+    async { dav::Dav::connect(&cfg).await?.probe().await }
+        .await
+        .inspect_err(|err| {
+            log_failure(
+                err,
+                None,
+                &logging::duration(start.elapsed()),
+                actor.1.as_ref(),
+            )
+        })?;
     if i.op == Op::TestBackup {
         return Ok(ok());
     }
@@ -498,9 +547,12 @@ async fn tick(app: &App) -> Result<()> {
 
 /// 独立后台任务，单次调度异常不终止后续检查。
 pub async fn schedule(app: App) {
+    let mut monitor = logging::Monitor::default();
     loop {
-        if tick(&app).await.is_err() {
-            tracing::warn!("无法检查 WebDAV 备份计划");
+        match monitor.change(tick(&app).await) {
+            Some(Err(reason)) => tracing::warn!("Backup schedule check failed: {reason}"),
+            Some(Ok(())) => tracing::info!("Backup schedule check recovered"),
+            None => {}
         }
         tokio::time::sleep(Duration::from_secs(30)).await;
     }

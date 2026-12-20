@@ -53,9 +53,38 @@ pub(super) fn normalize(cfg: &V) -> Result<Url> {
     Ok(u)
 }
 
-/// 仅记录服务端定义的阶段、状态和原因，不输出地址、凭证或远端响应正文。
-fn failure(step: &str, remote: Option<u16>, reason: &str, retry: bool) -> anyhow::Error {
-    tracing::warn!(step, remote, reason, retry, "WebDAV 操作失败");
+/// 供决定重试或放弃的调用层使用，原有 Failure 继续提供用户可见的诊断。
+#[derive(Debug)]
+pub(super) struct Incident {
+    stage: &'static str,
+    pub remote: Option<u16>,
+    cause: &'static str,
+}
+
+impl std::fmt::Display for Incident {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "WebDAV {} failed: {}", self.stage, self.cause)
+    }
+}
+
+/// 只保留固定阶段和分类，不带入远端地址、凭据或响应正文。
+fn failure(
+    step: &str,
+    remote: Option<u16>,
+    reason: &str,
+    cause: &'static str,
+    retry: bool,
+) -> anyhow::Error {
+    let stage = match step.split_whitespace().next_back() {
+        Some("PUT") => "upload",
+        Some("MOVE") => "rename",
+        Some("DELETE") => "deletion",
+        Some("HEAD") => "verification",
+        Some("MKCOL") => "directory creation",
+        Some("PROPFIND") => "directory check",
+        Some("解析主机名") => "DNS lookup",
+        _ => "operation",
+    };
     let status = remote
         .map(|code| format!("（远端 HTTP {code}）"))
         .unwrap_or_default();
@@ -63,6 +92,11 @@ fn failure(step: &str, remote: Option<u16>, reason: &str, retry: bool) -> anyhow
         if retry { 503 } else { 422 },
         &format!("WebDAV {step} 失败{status}，{reason}"),
     )
+    .context(Incident {
+        stage,
+        remote,
+        cause,
+    })
 }
 
 /// 保留原始 HTTP 状态，同时独立判断后台任务是否应退避重试。
@@ -79,6 +113,7 @@ fn rejected(step: &str, code: u16) -> anyhow::Error {
         step,
         Some(code),
         reason,
+        "Unexpected HTTP status",
         matches!(code, 408 | 429 | 500 | 502..=504),
     )
 }
@@ -89,18 +124,24 @@ async fn send(step: &str, req: RequestBuilder, expected: &[u16]) -> Result<Respo
         let mut cause: Option<&dyn std::error::Error> = Some(&e);
         while let Some(c) = cause {
             if c.to_string().to_ascii_lowercase().contains("certificate") {
-                return failure(step, None, "TLS 证书验证失败，请检查证书链和域名", false);
+                return failure(
+                    step,
+                    None,
+                    "TLS 证书验证失败，请检查证书链和域名",
+                    "Certificate validation failed",
+                    false,
+                );
             }
             cause = c.source();
         }
-        let reason = if e.is_timeout() {
-            "请求超时"
+        let (reason, cause) = if e.is_timeout() {
+            ("请求超时", "Request timed out")
         } else if e.is_connect() {
-            "无法建立连接"
+            ("无法建立连接", "Connection failed")
         } else {
-            "传输中断或响应格式无效"
+            ("传输中断或响应格式无效", "Invalid or interrupted response")
         };
-        failure(step, None, reason, true)
+        failure(step, None, reason, cause, true)
     })?;
     let code = res.status().as_u16();
     if !expected.contains(&code) {
@@ -118,8 +159,24 @@ impl<'a> Dav<'a> {
             tokio::net::lookup_host((host, root.port_or_known_default().unwrap())),
         )
         .await
-        .map_err(|_| failure("解析主机名", None, "DNS 查询超时", true))?
-        .map_err(|_| failure("解析主机名", None, "请检查域名和 DNS 设置", true))?
+        .map_err(|_| {
+            failure(
+                "解析主机名",
+                None,
+                "DNS 查询超时",
+                "Request timed out",
+                true,
+            )
+        })?
+        .map_err(|_| {
+            failure(
+                "解析主机名",
+                None,
+                "请检查域名和 DNS 设置",
+                "DNS lookup failed",
+                true,
+            )
+        })?
         .collect();
         check(
             !addresses.is_empty() && addresses.iter().all(|a| permitted(a.ip())),
@@ -254,9 +311,9 @@ impl<'a> Dav<'a> {
                 )
                 .await?;
                 let res = if matches!(first.status().as_u16(), 400 | 409 | 422 | 502) {
-                    tracing::info!(
-                        remote = first.status().as_u16(),
-                        "WebDAV MOVE 改用完整地址重试"
+                    tracing::debug!(
+                        remoteStatus = first.status().as_u16(),
+                        "Retrying WebDAV MOVE with absolute destination"
                     );
                     send(step, rename(destination.as_str()), &[201, 412]).await?
                 } else {
@@ -271,6 +328,7 @@ impl<'a> Dav<'a> {
                 "重命名文件 MOVE",
                 Some(412),
                 "多次尝试后仍存在文件名冲突",
+                "File name conflict",
                 false,
             ))
         }

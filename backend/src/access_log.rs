@@ -1,4 +1,4 @@
-//! Runs on the tracing worker. Only this writer should manage the access files.
+//! 访问文件和归档只由同一个后台写入线程管理。
 use chrono::{Local, NaiveDate};
 use flate2::{Compression, write::GzEncoder};
 use std::{
@@ -7,14 +7,6 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
 };
-
-pub struct LocalTime;
-
-impl tracing_subscriber::fmt::time::FormatTime for LocalTime {
-    fn format_time(&self, w: &mut tracing_subscriber::fmt::format::Writer<'_>) -> std::fmt::Result {
-        write!(w, "{}", Local::now().format("%Y-%m-%d %H:%M:%S%.3f %:z"))
-    }
-}
 
 #[derive(Clone, Copy)]
 struct Limits {
@@ -184,10 +176,10 @@ impl Write for AccessLog {
 
     // The worker uses write_all, including for empty midnight messages.
     fn write_all(&mut self, line: &[u8]) -> io::Result<()> {
-        self.append(Local::now().date_naive(), line)
-            .inspect_err(|err| {
-                eprintln!("Could not write access log: {err}");
-            })
+        static WRITE: std::sync::Mutex<Option<io::ErrorKind>> = std::sync::Mutex::new(None);
+        let result = self.append(Local::now().date_naive(), line);
+        crate::logging::report_io(&WRITE, "Access log write", &result);
+        result
     }
 
     fn flush(&mut self) -> io::Result<()> {

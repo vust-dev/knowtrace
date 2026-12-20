@@ -105,12 +105,11 @@ fn manual_cleanup_logs_committed_counts() {
     server.process.kill().unwrap();
     let mut log = String::new();
     output.read_to_string(&mut log).unwrap();
+    assert!(!log.contains("Cleanup started"), "{log}");
     assert!(
-        log.contains("Cleanup started automatic=false token_days=30 share_days=30"),
-        "{log}"
-    );
-    assert!(
-        log.contains("Cleanup completed automatic=false tokens=0 shares=0 elapsed_ms="),
+        log.contains(
+            "INFO  [cleanup] Cleanup completed (automatic=false, tokens=0, shares=0, duration="
+        ),
         "{log}"
     );
 }

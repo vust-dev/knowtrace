@@ -148,10 +148,10 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
 
 async fn run(c: &mut Ctx, policy: &Policy, at: DateTime<Utc>, automatic: bool) -> Result<V> {
     let start = std::time::Instant::now();
-    tracing::info!(
+    tracing::debug!(
         automatic,
-        token_days = policy.token_days,
-        share_days = policy.share_days,
+        tokenDays = policy.token_days,
+        shareDays = policy.share_days,
         "Cleanup started"
     );
     // Roll back both deletions together on failure, but retain the failed attempt in the outer transaction.
@@ -206,10 +206,12 @@ async fn run(c: &mut Ctx, policy: &Policy, at: DateTime<Utc>, automatic: bool) -
     Ok(result)
 }
 
-pub fn log_completed(result: &V) {
+/// 事务提交后才报告已删除的数量，保留 API 中原有的整数毫秒值。
+pub fn log_completed(result: &V, source: Option<&RequestSource>) {
     tracing::info!(
         automatic=%result["automatic"], tokens=%result["deleted"]["tokens"],
-        shares=%result["deleted"]["shares"], elapsed_ms=%result["elapsed_ms"],
+        shares=%result["deleted"]["shares"], duration=%logging::duration(Duration::from_millis(result["elapsed_ms"].as_u64().unwrap_or_default())),
+        requestId = source.map(|s| s.request_id.as_str()),
         "Cleanup completed"
     );
 }
@@ -261,14 +263,17 @@ async fn tick(app: &App, at: DateTime<Utc>) -> Result<()> {
     if result.is_ok() || c.commit_failure {
         c.tx.commit().await?;
     }
-    log_completed(&result?);
+    log_completed(&result?, None);
     Ok(())
 }
 
 pub async fn schedule(app: App) {
+    let mut monitor = logging::Monitor::default();
     loop {
-        if let Err(err) = tick(&app, Utc::now()).await {
-            tracing::error!(error=?err,"Scheduled cleanup failed");
+        match monitor.change(tick(&app, Utc::now()).await) {
+            Some(Err(reason)) => tracing::error!("Scheduled cleanup failed: {reason}"),
+            Some(Ok(())) => tracing::info!("Scheduled cleanup recovered"),
+            None => {}
         }
         tokio::time::sleep(Duration::from_secs(30)).await;
     }

@@ -34,6 +34,7 @@ mod cli;
 mod contributions;
 mod files;
 mod knowledge;
+mod logging;
 mod memory;
 mod migrations;
 mod personal;
@@ -203,6 +204,8 @@ struct App {
 struct RequestSource {
     client_ip: String,
     request_id: String,
+    /// 认证完成后回传账号，仅用于本次请求的访问日志。
+    user_id: Arc<std::sync::OnceLock<String>>,
 }
 
 struct Ctx {
@@ -277,76 +280,87 @@ async fn shutdown() {
     rooms::shutdown();
 }
 
+/// 服务和命令行失败时只输出安全的阶段与原因，避免 anyhow 打印配置、路径或调用栈。
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> std::process::ExitCode {
     use clap::Parser;
-    use cli::{Cli, Command};
-    use tracing_subscriber::{
-        EnvFilter,
-        fmt::writer::{BoxMakeWriter, MakeWriterExt},
-    };
+    let cli = cli::Cli::parse();
+    match run(cli).await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(err) => {
+            logging::fatal(&err);
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
 
-    let cli = Cli::parse();
-    let cfg = Config::load()?;
-    let console = std::io::stderr
-        .with_max_level(tracing::Level::WARN)
-        .or_else(std::io::stdout);
+/// 仅常驻服务持有访问文件和后台写入线程。
+async fn run(cli: cli::Cli) -> Result<()> {
+    use cli::Command;
+    use logging::Stage;
+    let cfg = Config::load().context(Stage("server", "Cannot load configuration"))?;
     let _guard;
     let writer = if cli.command.is_none() {
-        let file = access_log::AccessLog::open(cfg.data.join("logs")).with_context(|| {
-            format!(
-                "无法打开访问日志目录 {}，请检查服务用户的读写权限及挂载状态",
-                cfg.data.join("logs").display()
-            )
-        })?;
+        let file = access_log::AccessLog::open(cfg.data.join("logs")).context(Stage(
+            "storage",
+            "Cannot open access log: Check permissions and volume mount",
+        ))?;
         let (access, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default()
             .lossy(false)
             .finish(file);
         _guard = guard;
         tokio::spawn(access_log::rotate_at_midnight(access.clone()));
-        BoxMakeWriter::new(console.and(access.with_filter(|meta| meta.target() == api::ACCESS_LOG)))
+        Some(access)
     } else {
-        BoxMakeWriter::new(console)
+        None
     };
-    tracing_subscriber::fmt()
-        .with_timer(access_log::LocalTime)
-        .with_writer(writer)
-        .with_ansi(false)
-        .with_env_filter(
-            EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| EnvFilter::new("warn,knowtrace=info")),
-        )
-        .init();
+    logging::init(writer);
     match cli.command {
         Some(Command::Backup { directory }) => {
-            transfer::snapshot(&cfg, &directory, false).await?;
-            tracing::info!("Backup complete");
+            transfer::snapshot(&cfg, &directory, false)
+                .await
+                .context(Stage("backup", "Backup failed"))?;
+            tracing::info!(target: "knowtrace::backup", "Backup completed");
             return Ok(());
         }
         Some(Command::Restore { directory }) => {
-            transfer::snapshot(&cfg, &directory, true).await?;
-            tracing::info!("Restore complete");
+            transfer::snapshot(&cfg, &directory, true)
+                .await
+                .context(Stage("backup", "Restore failed"))?;
+            tracing::info!(target: "knowtrace::backup", "Restore completed");
             return Ok(());
         }
         Some(Command::Migrate) => {
-            connect(&cfg).await?.close().await;
-            tracing::info!("Database migrations complete");
+            connect(&cfg)
+                .await
+                .context(Stage("database", "Database migration failed"))?
+                .close()
+                .await;
+            tracing::info!(target: "knowtrace::database", "Database migrations completed");
             return Ok(());
         }
-        Some(Command::Health) => return api::health().await,
+        Some(Command::Health) => {
+            return api::health()
+                .await
+                .context(Stage("server", "Health check failed"));
+        }
         None => {}
     }
-    let pool = connect(&cfg).await?;
+    let pool = connect(&cfg)
+        .await
+        .context(Stage("database", "Cannot initialize database"))?;
     let state = App {
         backup: Default::default(),
         pool,
         cfg: Arc::new(cfg),
     };
-    let listener = tokio::net::TcpListener::bind(bind_address()).await?;
+    let listener = tokio::net::TcpListener::bind(bind_address())
+        .await
+        .context(Stage("server", "Cannot bind listener"))?;
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
-        address = %listener.local_addr()?,
-        "KnowTrace listening"
+        "Listening on {}",
+        listener.local_addr()?
     );
     let backups = tokio::spawn(backup::schedule(state.clone()));
     let cleanup = tokio::spawn(cleanup::schedule(state.clone()));

@@ -133,9 +133,12 @@ pub async fn rebuild(c: &mut Ctx) -> Result<()> {
 
 // Long-running sessions should not need a new edit or sign-in on their anniversary.
 pub async fn check_anniversaries(app: App) {
+    let mut monitor = logging::Monitor::default();
     loop {
-        if let Err(err) = grant_anniversaries(&app).await {
-            tracing::warn!(error=%err, "Could not update anniversary badges");
+        match monitor.change(grant_anniversaries(&app).await) {
+            Some(Err(reason)) => tracing::warn!("Anniversary badge update failed: {reason}"),
+            Some(Ok(())) => tracing::info!("Anniversary badge update recovered"),
+            None => {}
         }
         let local_seconds = (Utc::now().timestamp() + 8 * 3600).rem_euclid(86400);
         tokio::time::sleep(Duration::from_secs((86400 - local_seconds) as u64)).await;

@@ -195,10 +195,13 @@ impl Changes {
 
 impl Drop for Changes {
     fn drop(&mut self) {
-        for path in &self.added {
-            if let Err(e) = std::fs::remove_file(path) {
-                tracing::warn!(error = %e, "Attachment cleanup failed");
-            }
+        let failed = self
+            .added
+            .iter()
+            .filter(|path| std::fs::remove_file(path).is_err())
+            .count();
+        if failed > 0 {
+            tracing::warn!(failed, "Attachment cleanup failed");
         }
     }
 }

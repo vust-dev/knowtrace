@@ -84,8 +84,9 @@ impl Server {
         let mut stdout = BufReader::new(server.process.stdout.take().unwrap());
         stdout.read_line(&mut line).unwrap();
         let address = line
-            .split_whitespace()
-            .find_map(|field| field.strip_prefix("address="))
+            .split_once(" INFO  [server] Listening on ")
+            .and_then(|(_, tail)| tail.split_once(" (version="))
+            .map(|(address, _)| address)
             .expect("server did not report a listening address");
         server.base = format!("http://{address}");
         (server, stdout)
@@ -536,7 +537,7 @@ fn access_logs_match_console_and_omit_sensitive_values() {
             .collect::<String>()
     };
     for _ in 0..200 {
-        if read_logs().contains("status=404") {
+        if read_logs().contains("returned 404 Not Found") {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -551,13 +552,23 @@ fn access_logs_match_console_and_omit_sensitive_values() {
             timestamp.with_timezone(&chrono::Local).offset()
         );
     }
-    assert_eq!(logs.matches("client_ip=127.0.0.1").count(), 2);
-    assert!(!logs.contains("192.0.2.42") && !logs.contains("user_id="));
-    assert!(logs.contains("route=\"/api/v1/openapi.json\"") && logs.contains("status=200"));
-    assert!(logs.contains("status=404") && !logs.contains("secret-"));
+    assert_eq!(logs.matches("clientIp=127.0.0.1").count(), 2);
+    assert!(!logs.contains("192.0.2.42") && !logs.contains("userId="));
+    assert!(logs.contains(" INFO  [http] GET /api/v1/openapi.json returned 200 OK (duration="));
+    assert!(logs.contains("returned 404 Not Found") && !logs.contains("secret-"));
     assert!(
-        logs.contains("method=GET") && logs.contains("request_id=") && logs.contains("elapsed_ms=")
+        logs.contains("GET /api/{*rest} returned 404 Not Found")
+            && logs.matches(", requestId=").count() == 2
     );
+    for line in logs.lines() {
+        let (_, id) = line
+            .strip_suffix(')')
+            .unwrap()
+            .rsplit_once(", requestId=")
+            .unwrap();
+        assert!(uuid::Uuid::parse_str(id).is_ok());
+        assert!(!line.contains(char::is_control));
+    }
     let mut console = String::new();
     s.process.kill().unwrap();
     stdout.read_to_string(&mut console).unwrap();
@@ -594,12 +605,133 @@ fn access_log_records_trusted_client_and_authenticated_user() {
     let mut console = String::new();
     stdout.read_to_string(&mut console).unwrap();
     assert!(console.lines().any(|line| line.contains("/auth/login")
-        && line.contains("client_ip=2001:db8::12")
-        && line.contains(&format!("request_id={request_id}"))));
+        && line.contains("clientIp=2001:db8::12")
+        && line.contains(&format!("requestId={request_id}"))));
     let line = console
         .lines()
         .find(|line| line.contains("/auth/me"))
         .unwrap();
-    assert!(line.contains("client_ip=203.0.113.7"), "{line}");
-    assert!(line.contains(&format!("user_id={}", user["id"])), "{line}");
+    assert!(line.contains("clientIp=203.0.113.7"), "{line}");
+    assert!(
+        line.contains(&format!("userId={}", user["id"].as_str().unwrap())),
+        "{line}"
+    );
+}
+
+/// 无法打开访问目录时保留启动失败条件，同时防止路径及控制字符进入诊断。
+#[test]
+fn access_log_startup_failure_is_safe() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("secret-path\nforged");
+    fs::create_dir(&data).unwrap();
+    fs::write(data.join("logs"), "occupied").unwrap();
+    let output = Command::new(BIN)
+        .current_dir(dir.path())
+        .env_clear()
+        .env("KNOWTRACE_DATA", data)
+        .output()
+        .unwrap();
+    let err = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(err.lines().count(), 1);
+    assert!(err.contains("ERROR [storage] Cannot open access log"));
+    assert!(!err.contains("secret-path"));
+}
+
+/// 个人页沿用审计记录编号，登录失败只留安全审计。移走旧访问文件后仍可关联数据库中的事件。
+#[test]
+fn audit_and_activity_survive_access_log_removal() {
+    let (mut server, mut stdout) = Server::with_output("");
+    let client = server.client();
+    client.post("auth/setup", credentials("admin"));
+    server.client().error(
+        "POST",
+        "auth/login",
+        json!({"username":"admin","password":"secret-wrong-password"}),
+        401,
+    );
+    let admin = server.login("admin");
+    let login = admin.get("system/audit?action=login");
+    let failed = admin.get("system/audit?action=login_failed");
+    assert_eq!(list(&failed).len(), 1);
+    let personal = admin.get("auth/me/activity?scope=login");
+    assert!(
+        list(&personal)
+            .iter()
+            .any(|row| row["id"] == login[0]["id"])
+    );
+    assert!(
+        !list(&personal)
+            .iter()
+            .any(|row| row["id"] == failed[0]["id"])
+    );
+    let mut console = String::new();
+    server.process.kill().unwrap();
+    stdout.read_to_string(&mut console).unwrap();
+    let dir = std::mem::replace(&mut server.dir, tempfile::tempdir().unwrap());
+    drop(server);
+    assert!(!console.contains("secret-wrong-password"));
+    for (event, status) in [(&login[0], "200 OK"), (&failed[0], "401 Unauthorized")] {
+        let id = event["request_id"].as_str().unwrap();
+        assert!(
+            console.lines().any(|line| line
+                .contains(&format!("POST /api/v1/auth/login returned {status}"))
+                && line.ends_with(&format!("requestId={id})"))),
+            "{console}"
+        );
+    }
+    fs::remove_dir_all(dir.path().join("data/logs")).unwrap();
+    let (server, _stdout) = Server::start_in(dir, "");
+    let admin = server.login("admin");
+    for event in [&login[0], &failed[0]] {
+        assert_eq!(
+            admin.get(format!(
+                "system/audit?q={}",
+                event["request_id"].as_str().unwrap()
+            ))[0],
+            *event
+        );
+    }
+    assert!(
+        list(&admin.get("auth/me/activity?scope=login"))
+            .iter()
+            .any(|row| row["id"] == login[0]["id"])
+    );
+}
+
+/// 一个请求可以产生多条独立审计事件，不能按请求编号合并或补写普通读取。
+#[test]
+fn access_log_links_a_compound_update_to_both_events() {
+    let (mut server, mut stdout) = Server::with_output("");
+    let admin = server.client();
+    admin.post("auth/setup", credentials("admin"));
+    let workspace = admin.workspace();
+    let project = admin.project(&workspace);
+    admin.patch(
+        format!("projects/{project}"),
+        json!({"name":"secret-name","description":"secret-description"}),
+    );
+    let renamed = admin.get("system/audit?action=project_renamed");
+    let request = renamed[0]["request_id"].as_str().unwrap();
+    let events = admin.get(format!("system/audit?q={request}"));
+    assert_eq!(list(&events).len(), 2);
+    assert_ne!(events[0]["id"], events[1]["id"]);
+    assert!(
+        list(&events)
+            .iter()
+            .any(|e| e["action"] == "project_description_updated")
+    );
+    let before = admin.get("system/audit");
+    admin.get(format!("workspaces/{workspace}/projects"));
+    assert_eq!(admin.get("system/audit"), before);
+    server.process.kill().unwrap();
+    let mut console = String::new();
+    stdout.read_to_string(&mut console).unwrap();
+    let lines: Vec<_> = console
+        .lines()
+        .filter(|line| line.contains(request))
+        .collect();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("PATCH /api/v1/projects/{id} returned 200 OK"));
+    assert!(!console.contains("secret-") && !console.contains(&project));
 }

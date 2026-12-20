@@ -255,35 +255,40 @@ async fn frontend(uri: axum::http::Uri, headers: HeaderMap) -> Response {
 
 pub const ACCESS_LOG: &str = "knowtrace::access";
 
-#[tracing::instrument(
-    name = "request",
-    target = "knowtrace::access",
-    skip_all,
-    fields(
-        request_id = tracing::field::Empty,
-        client_ip = tracing::field::Empty,
-        user_id = tracing::field::Empty,
-        method = %req.method(),
-        route = req.extensions().get::<MatchedPath>().map_or("static", MatchedPath::as_str),
+/// 扩展方法可能包含调用方提供的任意文本，无标准短语的状态码只显示数字。
+fn access_message(method: &axum::http::Method, route: &str, status: StatusCode) -> String {
+    let method = match method.as_str() {
+        m @ ("GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD" | "OPTIONS" | "CONNECT"
+        | "TRACE") => m,
+        _ => "OTHER",
+    };
+    let reason = status.canonical_reason().unwrap_or_default();
+    format!(
+        "{method} {route} returned {}{}{}",
+        status.as_u16(),
+        if reason.is_empty() { "" } else { " " },
+        reason
     )
-)]
+}
+
+/// 只保留路由模板和服务端生成的标识，响应就绪后记录一次访问结果。
 async fn protect(
     State(cfg): State<Arc<Config>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     mut req: Request,
     next: Next,
 ) -> Response {
-    let client_ip = cfg.proxies.client(peer.ip(), req.headers());
-    tracing::Span::current().record("client_ip", tracing::field::display(client_ip));
-    let request_id = uid();
-    tracing::Span::current().record("request_id", tracing::field::display(&request_id));
-    req.extensions_mut().insert(RequestSource {
-        client_ip: client_ip.to_string(),
-        request_id,
-    });
-    let api = req.uri().path().starts_with("/api/");
     let start = std::time::Instant::now();
+    let source = RequestSource {
+        client_ip: cfg.proxies.client(peer.ip(), req.headers()).to_string(),
+        request_id: uid(),
+        user_id: Default::default(),
+    };
+    req.extensions_mut().insert(source.clone());
+    let api = req.uri().path().starts_with("/api/");
     let health = req.uri().path() == "/api/v1/health";
+    let route = req.extensions().get::<MatchedPath>().cloned();
+    let method = req.method().clone();
     let mut res = if !matches!(req.method().as_str(), "GET" | "HEAD" | "OPTIONS")
         && (req.headers().get("x-knowtrace").is_none_or(|h| h != "1")
             || req
@@ -295,12 +300,25 @@ async fn protect(
     } else {
         next.run(req).await
     };
-    let status = res.status().as_u16();
-    let elapsed_ms = start.elapsed().as_millis() as u64;
-    if status >= 500 {
-        tracing::error!(target: ACCESS_LOG, status, elapsed_ms, "Request failed");
-    } else if !health || status >= 400 {
-        tracing::info!(target: ACCESS_LOG, status, elapsed_ms, "Request completed");
+    let status = res.status();
+    if !health || status.as_u16() >= 400 {
+        let elapsed = start.elapsed();
+        let route = route.as_ref().map_or("static", MatchedPath::as_str);
+        macro_rules! access {
+            ($level:expr) => {
+                tracing::event!(target: ACCESS_LOG, $level,
+                    duration = %logging::duration(elapsed),
+                    clientIp = source.client_ip.as_str(),
+                    userId = source.user_id.get().map(String::as_str),
+                    requestId = source.request_id.as_str(),
+                    "{}", access_message(&method, route, status))
+            };
+        }
+        if status.is_server_error() {
+            access!(tracing::Level::ERROR);
+        } else {
+            access!(tracing::Level::INFO);
+        }
     }
     let headers = res.headers_mut();
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
@@ -324,7 +342,6 @@ fn problem(err: anyhow::Error) -> Response {
     {
         return problem(error(409, "资源已存在或仍被引用"));
     }
-    tracing::error!(error = %err, "Internal request error");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(json!({"message": "服务内部错误"})),
@@ -339,9 +356,22 @@ async fn handle(
     axum::extract::Path(params): axum::extract::Path<HashMap<String, String>>,
     req: Request,
 ) -> Response {
+    let id = source.request_id.clone();
     run(app, source, path.as_str(), params, req)
         .await
-        .unwrap_or_else(problem)
+        .unwrap_or_else(|err| {
+            let reason = logging::reason(&err);
+            let response = problem(err);
+            if response.status().is_server_error()
+                && let Some(reason) = reason
+            {
+                tracing::error!(
+                    requestId = id.as_str(),
+                    "Request processing failed: {reason}"
+                );
+            }
+            response
+        })
 }
 
 fn normalize(name: &str, body: &mut V) -> Result<()> {
@@ -567,8 +597,12 @@ async fn run(
         || i.headers.contains_key("authorization")
         || matches!(op, Op::ExportProject | Op::ReadContext | Op::ContextChanges);
     let mut c = context(&app, write).await?;
+    let account = source.user_id.clone();
     c.source = Some(source);
     auth::authenticate(&mut c, &i, true).await?;
+    if let Some(id) = c.me["id"].as_str() {
+        account.get_or_init(|| id.to_owned());
+    }
     if matches!(op, Op::RoomEvents | Op::ProjectRoomEvents)
         || (op == Op::RoomMessages && i.params["wait"].as_i64().unwrap_or(0) > 0)
     {
@@ -717,7 +751,8 @@ async fn run(
         | Op::ExportProject => Box::pin(files::handle(&mut c, &i)).await,
     };
     if let Some(user_id) = c.me["id"].as_str() {
-        tracing::Span::current().record("user_id", user_id);
+        // 登录、初始化等操作到此时才确定账号。
+        account.get_or_init(|| user_id.to_owned());
     }
     if result.is_ok() || c.commit_failure {
         c.tx.commit().await?;
@@ -742,7 +777,7 @@ async fn run(
         rooms::notify_read(&i.id, c.me.s("id"));
     }
     if op == Op::RunCleanup {
-        cleanup::log_completed(&value);
+        cleanup::log_completed(&value, c.source.as_ref());
     }
     let status = if spec["responses"].get("201").is_some() {
         StatusCode::CREATED
@@ -1054,6 +1089,24 @@ fn operation(method: &str, path: &str) -> Op {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 补充实际静态文件路由暂时不会返回的 304，以及无标准短语的响应。
+    #[test]
+    fn access_status_and_untrusted_method() {
+        use axum::http::Method;
+        assert_eq!(
+            access_message(&Method::GET, "static", StatusCode::NOT_MODIFIED),
+            "GET static returned 304 Not Modified"
+        );
+        assert_eq!(
+            access_message(
+                &Method::from_bytes(b"secret-method").unwrap(),
+                "static",
+                StatusCode::from_u16(599).unwrap()
+            ),
+            "OTHER static returned 599"
+        );
+    }
 
     #[test]
     fn each_operation_has_a_distinct_handler() {
