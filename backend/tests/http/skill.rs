@@ -558,7 +558,39 @@ fn skill_http() {
     );
     let sharing = format!("projects/{p}/knowledge-sharing");
     let public=c.post(&sharing,json!({"source_id":future,"kind":"public","audience":"all","project_ids":[],"priority":20,"sort_order":1,"strategy":"on_demand"}));
-    assert_eq!(run(&["search", "跨库查询示例"])[0]["id"], id(&contract));
+    c.doc(
+        &future,
+        json!({"title":"跨库查询示例旧版","status":"deprecated"}),
+    );
+    for scope in ["auto", "workspace", "public", "related"] {
+        let results = run(&["search", "跨库查询示例", "--scope", scope]);
+        assert_eq!(list(&results).len(), 1);
+        assert_eq!(results[0]["id"], id(&contract));
+    }
+    assert_eq!(
+        list(&run(&[
+            "search",
+            "跨库查询示例",
+            "--scope",
+            "workspace",
+            "--status",
+            "all"
+        ]))
+        .len(),
+        2
+    );
+    assert_eq!(
+        list(&run(&[
+            "search",
+            "跨库查询示例",
+            "--scope",
+            "public",
+            "--status",
+            "all"
+        ]))
+        .len(),
+        1
+    );
     assert_eq!(
         run(&["search", "跨库查询示例", "--scope", "current"]),
         json!([])
@@ -595,6 +627,46 @@ fn skill_http() {
     run(&["project", "use", "--project", &p]);
     assert_eq!(run(&["status"])["project"]["workspace_id"], target);
     assert_eq!(run(&["doc", "list"])[0]["id"], src["id"]);
+    // 使用独立关键词，验证 Skill 默认只排除非有效文章，混合搜索仍保留备忘和附件。
+    let keyword = "检索状态示例";
+    let active = c.doc(&p, json!({"title":keyword}));
+    let memo = c.post(
+        format!("projects/{p}/memos"),
+        json!({"title":keyword,"content":keyword}),
+    );
+    let file = c.file(&p, "检索状态示例.txt");
+    for state in ["deprecated", "archived", "draft"] {
+        let d = c.doc(
+            &p,
+            json!({"title":format!("{keyword}-{state}"),"status":state}),
+        );
+        let filtered = run(&["search", keyword, "--status", state]);
+        assert_eq!(list(&filtered).len(), 1);
+        assert_eq!(filtered[0]["id"], id(&d));
+        assert_eq!(filtered[0]["status"], state);
+        assert!(run(&["doc", "get", &id(&d)])["warning"].is_string());
+    }
+    let hits = run(&["search", keyword]);
+    assert_eq!(list(&hits).len(), 3);
+    for item in [&active, &memo, &file] {
+        find(&hits, "id", &id(item));
+    }
+    let articles = run(&["search", keyword, "--kind", "document"]);
+    assert_eq!(list(&articles).len(), 1);
+    assert_eq!(articles[0]["id"], id(&active));
+    assert_eq!(run(&["search", keyword, "--status", "active"]), articles);
+    assert_eq!(list(&run(&["search", keyword, "--status", "all"])).len(), 6);
+    assert_eq!(
+        list(&run(&["search", keyword, "--kind", "revision"])).len(),
+        1
+    );
+    assert_eq!(
+        list(&run(&[
+            "search", keyword, "--kind", "revision", "--status", "all"
+        ]))
+        .len(),
+        4
+    );
     assert!(human(&["logout"]).contains("已退出登录"));
     fail(&["status"]);
     run(&["logout"]);

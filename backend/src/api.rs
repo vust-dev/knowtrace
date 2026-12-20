@@ -437,7 +437,8 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "rooms":true,"room_images":true,"workspace_knowledge":true,"project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
+            "rooms":true,"room_images":true,"workspace_knowledge":true,"active_documents_only":true,
+            "project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
     }

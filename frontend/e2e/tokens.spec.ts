@@ -311,6 +311,9 @@ test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入�
     "aria-selected",
     "true",
   );
+  await expect(sharing.locator('[data-slot="search-status"]')).toContainText(
+    "默认只搜索有效文章",
+  );
   await expect(sharing.locator('[data-slot="search-scopes"] p')).toHaveCount(4);
   await expect(sharing.locator('[data-ui="copy-example"]')).toHaveCount(5);
   await sharing.getByRole("button", { name: "复制查询关联知识" }).click();

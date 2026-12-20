@@ -2475,6 +2475,8 @@ export interface components {
             rooms?: boolean;
             room_images?: boolean;
             workspace_knowledge?: boolean;
+            /** @description 检索可单独过滤文章状态，同时保留备忘和附件。 */
+            active_documents_only?: boolean;
         };
         ProfileSummary: {
             id: string;
@@ -2667,6 +2669,8 @@ export interface components {
             folder_path?: string;
             product_version?: string | null;
             sources?: components["schemas"]["KnowledgeSource"][];
+            /** @description 文章及历史修订所属文章的当前状态，备忘和附件为 null。 */
+            status?: string | null;
         };
         AttachmentEntry: {
             id: string;
@@ -5475,7 +5479,10 @@ export interface operations {
                 project_id?: string | null;
                 kind?: ("document" | "memo" | "revision" | "attachment") | null;
                 tag?: string | null;
+                /** @description 按文章当前状态精确筛选，仅匹配文章及其修订。省略时不指定状态。 */
                 status?: string | null;
+                /** @description 仅保留当前状态为 active 的文章及其修订，不影响备忘和附件。分页前应用，与 status 同时指定时取交集。 */
+                active_documents_only?: boolean;
                 offset?: number;
                 /** @description 提供 project_id，auto 在有配置时检索关联知识，否则沿用原项目范围。 */
                 scope?: "current" | "related" | "public" | "workspace" | "auto";

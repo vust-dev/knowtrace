@@ -462,3 +462,31 @@ fn tree_move() {
     c.error("POST",format!("folders/{}/move",id(&a)),json!({"project_id":p,"from_id":null,"parent_id":id(&b),"source":[id(&a)],"target":[],"index":0}),400);
     c.error("PATCH",path(&d),json!({"title":"旧表单","base_revision_id":revision(&d),"base_folder_id":null,"folder_id":id(&a)}),409);
 }
+
+/// 未启用过滤的客户端沿用原范围，启用后先过滤再分页，短词与全文检索结果一致。
+#[test]
+fn active_document_search() {
+    let (_s, c, _, p) = owner();
+    for n in 0..24 {
+        let status = if n % 2 == 0 { "active" } else { "deprecated" };
+        c.doc(&p, json!({"title":format!("条款筛选 {n}"),"status":status}));
+    }
+    for q in ["条款", "条款筛选"] {
+        let path = format!("search?project_id={p}&q={q}");
+        let all = c.get(&path);
+        assert_eq!(list(&all).len(), 24);
+        assert_eq!(c.get(format!("{path}&active_documents_only=false")), all);
+        let expected = list(&all)
+            .iter()
+            .filter(|hit| hit["status"] == "active")
+            .collect::<Vec<_>>();
+        assert_eq!(expected.len(), 12);
+        let filtered = format!("{path}&scope=current&active_documents_only=true");
+        assert_eq!(c.get(&filtered), json!(&expected[..10]));
+        assert_eq!(
+            c.get(format!("{filtered}&offset=10")),
+            json!(&expected[10..])
+        );
+        assert_eq!(c.get(format!("{filtered}&status=deprecated")), json!([]));
+    }
+}

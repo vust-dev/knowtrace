@@ -1,6 +1,6 @@
 SELECT s.kind,s.resource AS id,p.id AS project_id,p.name AS project,p.workspace_id,
  coalesce(r.title,m.title,a.original_filename) AS title,d.id AS document_id,
- r.product_version,d.folder_id,r.revision_number,substr(s.body,max(1,instr(lower(s.body),lower(?1))-35),120) AS excerpt
+ r.product_version,d.folder_id,d.status,r.revision_number,substr(s.body,max(1,instr(lower(s.body),lower(?1))-35),120) AS excerpt
  FROM search_index s
  LEFT JOIN document_revisions h ON s.kind='revision' AND h.id=s.resource
  LEFT JOIN documents d ON d.id=coalesce(h.document_id,CASE WHEN s.kind='document' THEN s.resource END)
@@ -14,6 +14,7 @@ SELECT s.kind,s.resource AS id,p.id AS project_id,p.name AS project,p.workspace_
  AND (?4 IS NULL OR p.workspace_id=?4) AND (?5 IS NULL OR p.id=?5)
  AND ((?6 IS NULL AND s.kind!='revision') OR s.kind=?6)
  AND (?7 IS NULL OR d.status=?7)
+ AND (NOT ?14 OR s.kind IN ('memo','attachment') OR d.status='active')
  AND (?8 IS NULL OR EXISTS (SELECT 1 FROM json_each(d.tags) WHERE value=?8))
  AND (?11 IS NULL OR (p.id=?12 OR (s.kind='document' AND d.id IN (SELECT value FROM json_each(?11)))))
  ORDER BY p.id,s.resource

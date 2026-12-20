@@ -132,7 +132,8 @@ async fn search(c: &mut Ctx, p: &V) -> Result<V> {
     stmt = stmt
         .bind(ids)
         .bind((scope == "related").then(|| p.s("project_id")))
-        .bind(if scope.is_empty() { 100 } else { 10 });
+        .bind(if scope.is_empty() { 100 } else { 10 })
+        .bind(p["active_documents_only"] == true);
     let mut hits = stmt
         .fetch_all(&mut *c.tx)
         .await?

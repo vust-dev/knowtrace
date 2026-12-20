@@ -3751,6 +3751,17 @@
                 }
               ],
               "title": "Status"
+            },
+            "description": "按文章当前状态精确筛选，仅匹配文章及其修订。省略时不指定状态。"
+          },
+          {
+            "name": "active_documents_only",
+            "in": "query",
+            "required": false,
+            "description": "仅保留当前状态为 active 的文章及其修订，不影响备忘和附件。分页前应用，与 status 同时指定时取交集。",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           },
           {
@@ -8867,6 +8878,10 @@
           },
           "workspace_knowledge": {
             "type": "boolean"
+          },
+          "active_documents_only": {
+            "type": "boolean",
+            "description": "检索可单独过滤文章状态，同时保留备忘和附件。"
           }
         },
         "required": [
@@ -9669,6 +9684,13 @@
             "items": {
               "$ref": "#/components/schemas/KnowledgeSource"
             }
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "文章及历史修订所属文章的当前状态，备忘和附件为 null。"
           }
         },
         "required": [

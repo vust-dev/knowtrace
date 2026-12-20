@@ -15,6 +15,7 @@ import tomllib
 from datetime import datetime
 from pathlib import Path
 from time import monotonic
+from typing import TypedDict, TypeGuard
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
@@ -140,7 +141,20 @@ class Client:
         finally:
             conn.close()
 
+    def get_records(self, path: str, **params) -> list[dict[str, object]]:
+        """校验列表接口的响应，避免将对象的键误当成记录。"""
+        result = self.call(path, **params)
+        if not isinstance(result, list) or not all(isinstance(x, dict) for x in result):
+            raise Failure("服务返回的记录列表无效")
+        return result
 
+
+DOCUMENT_STATUSES = {
+    "active": "有效",
+    "deprecated": "已废弃",
+    "archived": "已归档",
+    "draft": "草稿",
+}
 ROLES = {"owner": "所有者", "editor": "编辑者", "viewer": "只读"}
 SCOPES = {
     "read": "读取知识库",
@@ -448,7 +462,11 @@ def document(api: Client, a: argparse.Namespace, base: str):
         path = base + "shared/" + a.id
     row = api.call(path)
     if op == "get":
-        return article(api, row)
+        result = article(api, row)
+        if row.get("status") in ("deprecated", "archived", "draft"):
+            label = DOCUMENT_STATUSES[row["status"]]
+            result["warning"] = f"文章状态为「{label}」，请核对现行规范后再采用。"
+        return result
     if op == "link":
         title = row["title"]
         link = "/#/doc/" + a.id
@@ -806,6 +824,27 @@ def room_parser(commands):
             cmd.add_argument("--base", type=ident)
 
 
+class RoomImage(TypedDict):
+    """统计和定位协作室图片所需的元数据。"""
+
+    id: str
+    size: int
+    width: int
+    height: int
+    position: int
+    ordinal: int
+
+
+def valid_room_images(images: list[dict[str, object]]) -> TypeGuard[list[RoomImage]]:
+    """校验统计字段，同时保留快照摘要所需的完整原始记录。"""
+    fields = ("size", "width", "height", "position", "ordinal")
+    return all(
+        isinstance(image.get("id"), str)
+        and all(type(image.get(field)) is int for field in fields)
+        for image in images
+    )
+
+
 def room_command(api: Client, a: argparse.Namespace, base: str):
     """等待按总时限分段，读取与已读确认分离，超时不隐式推进游标。"""
     capabilities = api.call("capabilities")
@@ -838,7 +877,9 @@ def room_command(api: Client, a: argparse.Namespace, base: str):
         scope = a.position
         if a.action == "image" and a.snapshot and a.snapshot.startswith("room-"):
             scope = None
-        images = api.call(path + "images", position=scope, **data)
+        images = api.get_records(path + "images", position=scope, **data)
+        if not valid_room_images(images):
+            raise Failure("协作室图片元数据无效")
         snapshot = ("room-" if scope is None else "message-") + hashlib.sha256(
             json.dumps([path, a.member, scope, images], sort_keys=True).encode()
         ).hexdigest()
@@ -957,6 +998,43 @@ def room_command(api: Client, a: argparse.Namespace, base: str):
     return result
 
 
+def search_knowledge(
+    api: Client, a: argparse.Namespace, pid: str
+) -> list[dict[str, object]]:
+    """默认只检索有效文章，精确状态和全部状态都须由调用方显式选择。"""
+    capabilities = api.call("capabilities")
+    scoped = capabilities.get("workspace_knowledge")
+    if not scoped and a.scope not in ("auto", "current"):
+        raise Failure("服务不支持跨项目检索，未扩大查询范围", "UNSUPPORTED")
+    params = {
+        "q": a.query,
+        "scope": a.scope if scoped else None,
+        "project_id": pid,
+        "offset": a.offset,
+        "tag": a.tag,
+    }
+    if a.status is not None or a.kind in ("memo", "attachment"):
+        return api.get_records(
+            "search",
+            **params,
+            kind=a.kind,
+            status=None if a.status == "all" else a.status,
+        )
+    if capabilities.get("active_documents_only"):
+        return api.get_records(
+            "search", **params, kind=a.kind, active_documents_only="true"
+        )
+
+    # 旧服务会忽略未知参数，按类型分别查询，避免先下载非有效文章再过滤。
+    hits = api.get_records(
+        "search", **params, kind=a.kind or "document", status="active"
+    )
+    if a.kind is None and not a.tag:
+        for kind in ("memo", "attachment"):
+            hits.extend(api.get_records("search", **params, kind=kind))
+    return hits
+
+
 def run(a):
     env = os.getenv("KNOWTRACE_TOKEN")
     if a.command == "logout":
@@ -1045,19 +1123,7 @@ def run(a):
     if a.command == "annotation":
         return annotation(api, a, info["scopes"])
     if a.command == "search":
-        supported = api.call("capabilities").get("workspace_knowledge")
-        if not supported and a.scope not in ("auto", "current"):
-            raise Failure("服务不支持跨项目检索，未扩大查询范围", "UNSUPPORTED")
-        return api.call(
-            "search",
-            q=a.query,
-            scope=a.scope if supported else None,
-            project_id=pid,
-            kind=a.kind,
-            offset=a.offset,
-            tag=a.tag,
-            status=a.status,
-        )
+        return search_knowledge(api, a, pid)
     if a.command == "tags":
         return api.call(base + "tags")
     return {"doc": document, "memo": memo, "folder": folders, "attachment": attachment}[
@@ -1108,7 +1174,11 @@ def parse():
     )
     search.add_argument("--offset", type=int, default=0)
     search.add_argument("--tag")
-    search.add_argument("--status")
+    search.add_argument(
+        "--status",
+        choices=[*DOCUMENT_STATUSES, "all"],
+        help="默认只查有效文章，保留备忘和附件。指定状态只查该状态的文章，all 取消状态限制。",
+    )
     labels = {
         "annotation": "个人批注",
         "workspace": "工作空间",
@@ -1180,7 +1250,7 @@ def parse():
                     parser.add_argument("--tags", nargs="*")
                     parser.add_argument(
                         "--status",
-                        choices=["active", "deprecated", "archived", "draft"],
+                        choices=list(DOCUMENT_STATUSES),
                     )
             if group == "doc":
                 if action in ("update", "delete"):

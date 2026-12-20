@@ -12,6 +12,10 @@
 - **协作室**　支持发送、预览和转存原图，整理知识时可选图。Skill 按明确指定的范围读写图片。[#26](https://github.com/vust-dev/knowtrace/issues/26)
 - **知识共享**　空间所有者可配置公共知识、项目关联和共享记忆。检索支持按范围查看来源，智能体按授权同步变更。[#27](https://github.com/vust-dev/knowtrace/issues/27)
 
+### Changed
+
+- **Skill 检索**　默认只搜索有效文章，保留备忘和附件。追溯旧方案时可指定文章状态或查询全部状态。
+
 ### Fixed
 
 - **工作台**　工作空间和项目名称较长时，顶部会利用可用空间显示名称，展开列表即可查看完整名称。[#24](https://github.com/vust-dev/knowtrace/issues/24)
