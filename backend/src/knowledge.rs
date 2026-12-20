@@ -1,5 +1,6 @@
 mod activity;
 mod drafts;
+mod tree;
 use super::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use regex::Regex;
@@ -159,6 +160,13 @@ pub(super) async fn save_as(
     action: Option<&str>,
 ) -> Result<V> {
     check_revision(&d, b)?;
+    if let Some(base) = b.get("base_folder_id") {
+        check(
+            b.get("folder_id").is_none() || base == &d["folder_id"],
+            409,
+            "文章已移动，请核对最新目录",
+        )?;
+    }
     let before = d.clone();
     for k in ["folder_id", "links", "status", "tags"] {
         if let Some(v) = b.get(k) {
@@ -241,6 +249,16 @@ pub(super) async fn save_as(
     } else {
         d.s("current_revision_id").to_owned()
     };
+    if old.is_null() || before["folder_id"] != d["folder_id"] {
+        exec!(
+            c,
+            "UPDATE documents SET sort_order=(SELECT COALESCE(MAX(sort_order),0)+1 FROM documents WHERE project_id=? AND folder_id IS ? AND id<>?) WHERE id=?",
+            pid,
+            d["folder_id"].as_str(),
+            id,
+            id
+        );
+    }
     let changes = activity::diff(c, &before, &d, revision).await?;
     if changes.is_empty() {
         return describe(c, id).await;
@@ -503,6 +521,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     let b = &i.body;
     let p = &i.params;
     match i.op {
+        Op::MoveDocument | Op::MoveFolder => tree::relocate(c, i).await,
         Op::Documents => {
             let trash = p["trash"] == true;
             c.project(id, if trash { "editor" } else { "viewer" }, false)

@@ -110,9 +110,11 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
             Op::Annotations | Op::Annotation | Op::DocumentAnnotations => "annotation:read",
             Op::CreateAnnotation | Op::EditAnnotation | Op::DeleteAnnotation => "annotation:manage",
             Op::CreateDocument => "doc:create",
-            Op::UpdateDocument => "doc:update",
+            Op::MoveDocument | Op::UpdateDocument => "doc:update",
             Op::TrashDocument => "doc:delete",
-            Op::CreateFolder | Op::EditFolder | Op::RemoveFolder => "folder:manage",
+            Op::MoveFolder | Op::CreateFolder | Op::EditFolder | Op::RemoveFolder => {
+                "folder:manage"
+            }
             Op::NewNote | Op::EditNote | Op::Convert => "memo:manage",
             Op::Upload => "attachment:upload",
             Op::CreateSpace => "workspace:create",

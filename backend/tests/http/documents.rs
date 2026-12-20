@@ -426,3 +426,39 @@ fn personal_draft_scope() {
     owner.assign(&w, "draft-user", "editor");
     user.delete(format!("{draft}{q}"));
 }
+
+/// 同一修订允许移动，但同位置的过期请求、循环和跨项目移动都不能覆盖现状。
+#[test]
+fn tree_move() {
+    let (_s, c, _, p) = owner();
+    let folders = format!("projects/{p}/folders");
+    let a = c.post(&folders, json!({"name":"目录甲"}));
+    let b = c.post(&folders, json!({"name":"目录乙","parent_id":id(&a)}));
+    let d = c.doc(&p, json!({"title":"移动测试"}));
+    let url = format!("{}/move", path(&d));
+    let body = json!({"project_id":p,"source":[id(&d)],"target":[],"parent_id":id(&b),"from_id":null,"base_revision_id":revision(&d),"index":0});
+    let draft = c.put(
+        format!("{}/draft", path(&d)),
+        json!({"title":"个人草稿","folder_id":id(&a),"base_revision_id":revision(&d)}),
+    );
+    c.post(&url, body.clone());
+    assert_eq!(c.get("drafts")[0]["needs_review"], true);
+    let edit = format!("{}?draft_id={}&draft_version=1", path(&d), id(&draft));
+    c.error(
+        "PATCH",
+        &edit,
+        json!({"title":"个人草稿","base_revision_id":revision(&d)}),
+        409,
+    );
+    c.delete(format!(
+        "{}/draft?draft_id={}&draft_version=1",
+        path(&d),
+        id(&draft)
+    ));
+    c.error("POST", &url, body, 409);
+    let moved = c.get(path(&d));
+    assert_eq!(moved["folder_id"], id(&b));
+    assert_eq!(revision(&moved), revision(&d));
+    c.error("POST",format!("folders/{}/move",id(&a)),json!({"project_id":p,"from_id":null,"parent_id":id(&b),"source":[id(&a)],"target":[],"index":0}),400);
+    c.error("PATCH",path(&d),json!({"title":"旧表单","base_revision_id":revision(&d),"base_folder_id":null,"folder_id":id(&a)}),409);
+}

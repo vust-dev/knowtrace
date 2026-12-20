@@ -924,3 +924,35 @@ pre.diff {
   color: #526963;
   font-variant-numeric: tabular-nums;
 }
+.tree [data-ui="tree-node"][draggable="true"] {
+  cursor: grab;
+}
+.tree-drop,
+.tree-hint {
+  padding: 5px 8px;
+  color: #086f59;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tree-drop {
+  border: 1px dashed #6eafa0;
+  border-radius: 6px;
+  text-align: center;
+}
+.tree-drop[data-drop],
+.tree .ant-tree-treenode:has([data-drop="inside"]) {
+  background: #d5efe7;
+  border-radius: 5px;
+}
+.tree .ant-tree-treenode:has([data-drop="before"]) {
+  box-shadow: 0 -2px #087c67;
+}
+.tree .ant-tree-treenode:has([data-drop="after"]) {
+  box-shadow: 0 2px #087c67;
+}
+.tree-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #f7f9f8;
+}

@@ -660,7 +660,9 @@ async fn run(
         | Op::EditFolder
         | Op::RemoveFolder
         | Op::Locate => Box::pin(spaces::handle(&mut c, &i)).await,
-        Op::Documents
+        Op::MoveDocument
+        | Op::MoveFolder
+        | Op::Documents
         | Op::CreateDocument
         | Op::Tags
         | Op::ReadDocument
@@ -827,6 +829,8 @@ pub enum Op {
     Folders,
     CreateFolder,
     EditFolder,
+    MoveFolder,
+    MoveDocument,
     RemoveFolder,
     Locate,
     Documents,
@@ -962,6 +966,8 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/projects/{id}/recover") => Op::RecoverProject,
         ("get", "/api/v1/projects/{id}/folders") => Op::Folders,
         ("post", "/api/v1/projects/{id}/folders") => Op::CreateFolder,
+        ("post", "/api/v1/folders/{id}/move") => Op::MoveFolder,
+        ("post", "/api/v1/documents/{id}/move") => Op::MoveDocument,
         ("patch", "/api/v1/folders/{id}") => Op::EditFolder,
         ("delete", "/api/v1/folders/{id}") => Op::RemoveFolder,
         ("get", "/api/v1/locations/{kind}/{id}") => Op::Locate,

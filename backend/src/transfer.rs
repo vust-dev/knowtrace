@@ -254,6 +254,9 @@ async fn export(c: &mut Ctx) -> Result<V> {
 fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
     let obj = row.as_object_mut().context("row")?;
     match table {
+        "documents" => {
+            obj.entry("sort_order").or_insert(json!(0));
+        }
         "room_messages" => {
             obj.entry("article_refs").or_insert(json!([]));
         }

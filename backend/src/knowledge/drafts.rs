@@ -26,6 +26,7 @@ pub(super) async fn attach(c: &mut Ctx, d: &mut V) -> Result<()> {
 async fn list(c: &mut Ctx) -> Result<V> {
     let mut rows = rows!(c, "SELECT a.id,a.version,a.updated_at,a.document_id,
             json_extract(a.body,'$.title') AS title,json_extract(a.body,'$.base_revision_id') AS base_revision_id,
+            (json_type(a.body,'$.base_folder_id') IS NOT NULL AND json_extract(a.body,'$.base_folder_id') IS NOT d.folder_id) AS moved,
             d.current_revision_id,r.revision_number,base.revision_number AS base_revision_number,
             w.id AS workspace_id,w.name AS workspace_name,p.id AS project_id,p.name AS project_name
             FROM drafts a JOIN documents d ON d.id=a.document_id
@@ -36,7 +37,8 @@ async fn list(c: &mut Ctx) -> Result<V> {
             WHERE a.created_by=? AND m.role IN ('editor','owner') AND d.deleted_at IS NULL AND p.deleted_at IS NULL
             ORDER BY a.updated_at DESC,a.id DESC", c.me.s("id"));
     for row in &mut rows {
-        row["needs_review"] = json!(row["base_revision_id"] != row["current_revision_id"]);
+        let moved = row.as_object_mut().unwrap().remove("moved") == Some(json!(1));
+        row["needs_review"] = json!(moved || row["base_revision_id"] != row["current_revision_id"]);
     }
     Ok(V::Array(rows))
 }

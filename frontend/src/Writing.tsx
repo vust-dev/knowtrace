@@ -116,6 +116,7 @@ function initialForm(d: Doc, draft = d.draft): Save {
     content: d.content,
     status: d.status,
     folder_id: d.folder_id,
+    base_folder_id: d.folder_id,
     tags: d.tags,
     links: d.links,
     product_version: d.product_version,
@@ -124,6 +125,17 @@ function initialForm(d: Doc, draft = d.draft): Save {
     base_revision_id: d.current_revision_id,
     ...draft,
   };
+}
+
+/** 目录变化不会增加正文修订，需要独立核对草稿中已有的目录选择。 */
+function staleDraft(doc: Doc) {
+  const draft = doc.draft;
+  return (
+    draft &&
+    (draft.base_revision_id !== doc.current_revision_id ||
+      (draft.base_folder_id !== undefined &&
+        draft.base_folder_id !== doc.folder_id))
+  );
 }
 
 /** Chromium 会将主机名中的空格保留为 %20，服务端不接受这种主机名。 */
@@ -185,7 +197,8 @@ function Writing({
       Object.entries(value).filter(
         ([key]) =>
           ["title", "content", "base_revision_id"].includes(key) ||
-          changed.current.has(key),
+          changed.current.has(key) ||
+          (key === "base_folder_id" && changed.current.has("folder_id")),
       ),
     );
   }
@@ -202,9 +215,7 @@ function Writing({
   const [dirty, mark] = useState(false);
   const [saving, busy] = useState(false);
   const [latest, compare] = useState<Doc | undefined>(
-    d?.draft && d.draft.base_revision_id !== d.current_revision_id
-      ? d
-      : undefined,
+    d && staleDraft(d) ? d : undefined,
   );
   /** 同一会话中的后续排队写入也要暂停，避免读取冲突后再次覆盖。 */
   async function handleFailure(error: unknown) {
@@ -450,9 +461,12 @@ function Writing({
             type="warning"
             data-ui="draft-conflict"
             title={
-              latest.current_revision_id !== v.base_revision_id
-                ? "文档已更新，请核对最新正文与本机内容。"
-                : "个人草稿已在其他设备更新、提交或放弃，请核对差异。"
+              v.base_folder_id !== undefined &&
+              latest.folder_id !== v.base_folder_id
+                ? "文章已移动，请核对目录选择。确认后仍可调整目标目录。"
+                : latest.current_revision_id !== v.base_revision_id
+                  ? "文档已更新，请核对最新正文与本机内容。"
+                  : "个人草稿已在其他设备更新、提交或放弃，请核对差异。"
             }
           />
           <Diff metadata a={initialForm(latest, null)} b={v} />
@@ -470,12 +484,7 @@ function Writing({
               set(initialForm(latest));
               mark(false);
               noteSet(latest.draft ? "已载入个人草稿" : "已载入最新正文");
-              compare(
-                latest.draft &&
-                  latest.draft.base_revision_id !== latest.current_revision_id
-                  ? latest
-                  : undefined,
-              );
+              compare(staleDraft(latest) ? latest : undefined);
             }}
           >
             采用服务器内容
@@ -486,10 +495,17 @@ function Writing({
               blocked.current = false;
               // 未在本机修改的元数据沿用另一端的选择，不把过期关联带回新修订。
               const remote = initialForm(latest);
+              if (
+                remote.base_folder_id !== latest.folder_id ||
+                changed.current.has("folder_id")
+              ) {
+                changed.current.add("folder_id");
+              }
               const merged = {
                 ...remote,
                 ...payload(v),
                 base_revision_id: latest.current_revision_id,
+                base_folder_id: latest.folder_id,
               };
               set(merged);
               mark(true);

@@ -242,7 +242,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             c.project(id, "viewer", false).await?;
             Ok(V::Array(rows!(
                 c,
-                "SELECT * FROM knowledge_folders WHERE project_id=? ORDER BY sort_order,name",
+                "SELECT * FROM knowledge_folders WHERE project_id=? ORDER BY sort_order,name,id",
                 id
             )))
         }
@@ -293,15 +293,25 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 check(f["project_id"] == p, 400, "不能跨项目移动")?;
                 parent = f["parent_id"].as_str().map(String::from);
             }
-            let sort = b["sort_order"].as_i64().unwrap_or(0);
-            if !create {
-                let old = one!(c, "SELECT * FROM knowledge_folders WHERE id=?", id);
-                if old["name"] == name
-                    && old["parent_id"] == b["parent_id"]
-                    && old["sort_order"] == sort
-                {
-                    return Ok(old);
-                }
+            let old = if create {
+                V::Null
+            } else {
+                one!(c, "SELECT * FROM knowledge_folders WHERE id=?", id)
+            };
+            let sort = if let Some(sort) = b["sort_order"].as_i64() {
+                sort
+            } else if !create && old["parent_id"] == b["parent_id"] {
+                old["sort_order"].as_i64().context("目录排序无效")?
+            } else {
+                sqlx::query_scalar::<_,i64>("SELECT COALESCE(MAX(sort_order),0)+1 FROM knowledge_folders WHERE project_id=? AND parent_id IS ?")
+                .bind(&p).bind(b["parent_id"].as_str()).fetch_one(&mut *c.tx).await?
+            };
+            if !create
+                && old["name"] == name
+                && old["parent_id"] == b["parent_id"]
+                && old["sort_order"] == sort
+            {
+                return Ok(old);
             }
             let row = if create {
                 c.insert("knowledge_folders",json!({"project_id": p,"parent_id": b["parent_id"],"name": name,"sort_order": sort})).await?

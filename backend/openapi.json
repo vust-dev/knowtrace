@@ -6427,6 +6427,110 @@
           }
         }
       }
+    },
+    "/api/v1/folders/{id}/move": {
+      "post": {
+        "summary": "移动并排序目录",
+        "operationId": "move_folder",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TreeMove"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{id}/move": {
+      "post": {
+        "summary": "移动并排序文章",
+        "operationId": "move_document",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TreeMove"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7778,6 +7882,12 @@
             "type": "array",
             "title": "Links",
             "default": []
+          },
+          "base_folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object",
@@ -8665,6 +8775,9 @@
               "string",
               "null"
             ]
+          },
+          "sort_order": {
+            "type": "integer"
           }
         },
         "required": [
@@ -10010,6 +10123,56 @@
           "fixed"
         ],
         "additionalProperties": false
+      },
+      "TreeMove": {
+        "type": "object",
+        "description": "按原目录和目标目录同组 ID 快照校验。index 为去掉自身后的零基位置，文章必须传 base_revision_id。",
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "base_revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project_id",
+          "from_id",
+          "parent_id",
+          "source",
+          "index"
+        ]
       }
     },
     "securitySchemes": {

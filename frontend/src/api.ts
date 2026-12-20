@@ -20,6 +20,7 @@ export type Item = {
   username: string;
 };
 export type Doc = Save & {
+  sort_order?: number;
   status: NonNullable<Save["status"]>;
   last_action?: string | null;
   last_actor?: string | null;

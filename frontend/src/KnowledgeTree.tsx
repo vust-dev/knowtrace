@@ -1,3 +1,4 @@
+import { useTreeMove } from "./useTreeMove";
 import { useCallback, useState } from "react";
 import { useLocation } from "react-router";
 import { Button, Tree, type TreeDataNode } from "antd";
@@ -24,6 +25,7 @@ function loadExpanded(key: string): string[] {
 }
 
 type Props = {
+  project?: string;
   storageKey: string;
   docs: Doc[];
   folders: Item[];
@@ -37,6 +39,7 @@ type Props = {
 };
 
 export function KnowledgeTree({
+  project,
   storageKey,
   folders,
   docs,
@@ -49,6 +52,17 @@ export function KnowledgeTree({
   refreshing,
 }: Props) {
   const location = useLocation();
+  docs = [...docs].sort(
+    (a, b) =>
+      (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id),
+  );
+  const drag = useTreeMove(
+    project,
+    folders,
+    docs,
+    view === "edit" ? id : undefined,
+    !!manage,
+  );
   const [preferences, setPreferences] = useState(() => ({
     ids: loadExpanded(storageKey),
     manualAt: "",
@@ -76,7 +90,9 @@ export function KnowledgeTree({
       parent = parents.get(parent);
     }
   }
+  for (const key of drag.opened) expanded.add(key);
   function remember(ids: string[]) {
+    drag.clearOpened();
     setPreferences({ ids, manualAt: location.key });
     try {
       localStorage.setItem(storageKey, JSON.stringify(ids));
@@ -107,7 +123,15 @@ export function KnowledgeTree({
           return {
             key,
             title: (
-              <span className="tree-folder">
+              <span
+                className="tree-folder"
+                {...drag.bind({
+                  id: f.id,
+                  parent: f.parent_id,
+                  folder: true,
+                  name: f.name,
+                })}
+              >
                 <span
                   ref={selected === key ? reveal : undefined}
                   className="tree-label"
@@ -145,6 +169,13 @@ export function KnowledgeTree({
           key: "doc/" + d.id,
           title: (
             <span
+              {...drag.bind({
+                id: d.id,
+                parent: d.folder_id ?? null,
+                folder: false,
+                name: d.title,
+                revision: d.current_revision_id,
+              })}
               ref={selected === "doc/" + d.id ? reveal : undefined}
               className="tree-label"
               title={d.title}
@@ -159,7 +190,12 @@ export function KnowledgeTree({
 
   return (
     <>
-      <div className="row muted">
+      <div className="row muted" style={{ position: "relative" }}>
+        {drag.dragging && (
+          <div className="tree-drop" {...drag.bind()}>
+            移到根目录
+          </div>
+        )}
         知识目录
         <div className="actions">
           {refresh && (
@@ -194,7 +230,20 @@ export function KnowledgeTree({
           )}
         </div>
       </div>
-      <div className="tree">
+      <div
+        className="tree"
+        onDragOver={(e) => {
+          if (
+            !drag.dragging ||
+            e.currentTarget.scrollHeight <= e.currentTarget.clientHeight
+          )
+            return;
+          const el = e.currentTarget,
+            r = el.getBoundingClientRect();
+          if (e.clientY < r.top + 24) el.scrollTop -= 14;
+          if (e.clientY > r.bottom - 24) el.scrollTop += 14;
+        }}
+      >
         {folders.length + docs.length ? (
           <Tree
             showIcon
@@ -212,6 +261,7 @@ export function KnowledgeTree({
           <p>暂无目录和文档</p>
         )}
       </div>
+      {drag.hint && <small className="tree-hint">目标 · {drag.hint}</small>}
     </>
   );
 }

@@ -347,6 +347,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
           </nav>
           <KnowledgeTree
             key={treeKey}
+            project={project?.id}
             storageKey={treeKey}
             folders={folders}
             docs={docs}

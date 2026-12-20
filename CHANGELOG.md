@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **知识目录**　可拖动目录和文章调整层级与同组顺序，项目成员共享排序。[#25](https://github.com/vust-dev/knowtrace/issues/25)
+
 ### Fixed
 
 - **工作台**　工作空间和项目名称较长时，顶部会利用可用空间显示名称，展开列表即可查看完整名称。[#24](https://github.com/vust-dev/knowtrace/issues/24)

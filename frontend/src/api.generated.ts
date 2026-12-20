@@ -1761,6 +1761,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/folders/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 移动并排序目录 */
+        post: operations["move_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 移动并排序文章 */
+        post: operations["move_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2185,6 +2219,7 @@ export interface components {
              * @default []
              */
             links: components["schemas"]["Link"][];
+            base_folder_id?: string | null;
         };
         /** Sharing */
         Sharing: {
@@ -2426,6 +2461,7 @@ export interface components {
             last_actor: string | null;
             last_actor_avatar: string | null;
             last_actor_id: string | null;
+            sort_order?: number;
         };
         ArticleDetail: {
             id: string;
@@ -2736,6 +2772,16 @@ export interface components {
             revision_number: number;
             /** @description 发送者是否显式指定了修订。 */
             fixed: boolean;
+        };
+        /** @description 按原目录和目标目录同组 ID 快照校验。index 为去掉自身后的零基位置，文章必须传 base_revision_id。 */
+        TreeMove: {
+            project_id: string;
+            base_revision_id?: string | null;
+            from_id: string | null;
+            parent_id: string | null;
+            source: string[];
+            target?: string[];
+            index: number;
         };
     };
     responses: never;
@@ -7099,6 +7145,76 @@ export interface operations {
             };
             /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    move_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TreeMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description 输入无效 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    move_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TreeMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description 输入无效 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
