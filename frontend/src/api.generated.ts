@@ -1803,14 +1803,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * RoomImages
-         * @description 列出成员及在线状态。保留退出者署名。
+         * 列出已发送的图片
+         * @description 按消息和图片顺序返回元数据，可按消息序号筛选。不返回图片内容。
          */
         get: operations["RoomImages"];
         put?: never;
         /**
-         * UploadRoomImage
-         * @description 列出成员及在线状态。保留退出者署名。
+         * 上传协作室待发图片
+         * @description 上传一张原图。待发图片仅可由上传成员在当前协作室发送，超过 24 小时未发送会过期。
          */
         post: operations["UploadRoomImage"];
         delete?: never;
@@ -1827,8 +1827,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * ReadRoomImage
-         * @description 列出成员及在线状态。保留退出者署名。
+         * 读取协作室图片
+         * @description 核验协作室成员身份后返回原图。preview 为 true 时只返回预览图。
          */
         get: operations["ReadRoomImage"];
         put?: never;
@@ -1849,10 +1849,45 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * SaveRoomImage
-         * @description 列出成员及在线状态。保留退出者署名。
+         * 转存到项目附件
+         * @description 为当前协作室中的已发图片建立独立项目附件，需具备附件上传权限。
          */
         post: operations["SaveRoomImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/knowledge-sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 查看适用来源与待复核提醒，空间所有者另可查看配置。 */
+        get: operations["Sharing"];
+        put?: never;
+        /** @description 空间所有者配置共享或按版本取消。all 的项目列表为排除项，selected 为指定对象。 */
+        post: operations["SetSharing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/shared/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 在消费项目上下文中读取仍然适用的关联文章。 */
+        get: operations["SharedDocument"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1885,6 +1920,14 @@ export interface components {
             /** Format: int64 */
             characters: number;
             content?: string;
+            source_project_id?: string;
+            source_project?: string;
+            sources?: components["schemas"]["KnowledgeSource"][];
+            priority?: number;
+            conflicts?: string[];
+            strategy_conflict?: boolean;
+            /** @description 仍可见的跨项目引用在上次复核后发生修订。 */
+            dependency_changed?: boolean;
         };
         ProjectContext: {
             project_id: string;
@@ -1898,6 +1941,7 @@ export interface components {
             complete: boolean;
             omitted: string[];
             next_cursor?: string;
+            shared?: boolean;
         };
         ContextEvent: {
             id: string;
@@ -2430,6 +2474,7 @@ export interface components {
             personal_drafts?: boolean;
             rooms?: boolean;
             room_images?: boolean;
+            workspace_knowledge?: boolean;
         };
         ProfileSummary: {
             id: string;
@@ -2527,6 +2572,19 @@ export interface components {
             last_actor_avatar: string | null;
             last_actor_id: string | null;
             sort_order?: number;
+            reference_impact?: {
+                id?: string;
+                project?: string;
+                project_id?: string;
+                revision_number?: number;
+                title?: string;
+                latest?: boolean;
+                fixed_revisions?: string[];
+                fixed_numbers?: {
+                    [key: string]: number;
+                };
+            }[];
+            sharing_impact?: components["schemas"]["KnowledgeSource"][];
         };
         ArticleDetail: {
             id: string;
@@ -2606,6 +2664,9 @@ export interface components {
             document_id: string | null;
             /** Format: int64 */
             revision_number: number | null;
+            folder_path?: string;
+            product_version?: string | null;
+            sources?: components["schemas"]["KnowledgeSource"][];
         };
         AttachmentEntry: {
             id: string;
@@ -2860,6 +2921,44 @@ export interface components {
             size: number;
             position?: number;
             ordinal?: number;
+        };
+        SharingRule: {
+            id?: string;
+            version?: number;
+            remove?: boolean;
+            source_id?: string;
+            /** @enum {string} */
+            kind?: "public" | "project" | "folder" | "document" | "entry" | "memory";
+            resource_id?: string | null;
+            project_ids?: string[];
+            /** @enum {string} */
+            audience?: "all" | "selected";
+            summary?: string;
+            /** @enum {string} */
+            strategy?: "always" | "on_demand";
+            priority?: number;
+            sort_order?: number;
+            reviewed_revision_id?: string | null;
+            conflict_id?: string | null;
+        };
+        KnowledgeSource: {
+            id?: string;
+            project?: string;
+            kind?: string;
+            audience?: string;
+            strategy?: string;
+            priority?: number;
+        };
+        SharingState: {
+            rules?: components["schemas"]["SharingRule"][];
+            effective?: components["schemas"]["KnowledgeSource"][];
+            notices?: {
+                id?: string;
+                title?: string;
+                project?: string;
+                revision_number?: number;
+                kind?: string;
+            }[];
         };
     };
     responses: never;
@@ -5378,6 +5477,8 @@ export interface operations {
                 tag?: string | null;
                 status?: string | null;
                 offset?: number;
+                /** @description 提供 project_id，auto 在有配置时检索关联知识，否则沿用原项目范围。 */
+                scope?: "current" | "related" | "public" | "workspace" | "auto";
             };
             header?: never;
             path?: never;
@@ -7436,6 +7537,104 @@ export interface operations {
                 };
             };
             /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    Sharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharingState"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SetSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharingRule"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SharedDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEntry"];
+                };
+            };
+            /** @description 401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效 */
             default: {
                 headers: {
                     [name: string]: unknown;

@@ -437,7 +437,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "rooms":true,"room_images":true,"project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
+            "rooms":true,"room_images":true,"workspace_knowledge":true,"project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
     }
@@ -561,8 +561,9 @@ async fn run(
             .await?,
         );
     }
-    let write =
-        method != "get" || i.headers.contains_key("authorization") || op == Op::ExportProject;
+    let write = method != "get"
+        || i.headers.contains_key("authorization")
+        || matches!(op, Op::ExportProject | Op::ReadContext | Op::ContextChanges);
     let mut c = context(&app, write).await?;
     c.source = Some(source);
     auth::authenticate(&mut c, &i, true).await?;
@@ -639,6 +640,7 @@ async fn run(
         | Op::AssignRoles
         | Op::SpaceRoles
         | Op::RevokeSpaceRole => Box::pin(admin::handle(&mut c, &i)).await,
+        Op::Sharing | Op::SetSharing => Box::pin(sharing::handle(&mut c, &i)).await,
         Op::ReadContext
         | Op::ContextChanges
         | Op::ContextHistory
@@ -674,6 +676,7 @@ async fn run(
         | Op::Locate => Box::pin(spaces::handle(&mut c, &i)).await,
         Op::MoveDocument
         | Op::MoveFolder
+        | Op::SharedDocument
         | Op::Documents
         | Op::CreateDocument
         | Op::Tags
@@ -774,6 +777,9 @@ pub enum Op {
     RoomEvents,
     ProjectRoomEvents,
     PublishRoomKnowledge,
+    Sharing,
+    SetSharing,
+    SharedDocument,
     ReadContext,
     ContextChanges,
     ContextHistory,
@@ -916,6 +922,9 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/projects/{id}/rooms/{room_id}/knowledge") => Op::PublishRoomKnowledge,
         ("post", "/api/v1/projects/{id}/rooms/{room_id}/read") => Op::ReadRoomThrough,
         ("get", "/api/v1/projects/{id}/rooms/{room_id}/events") => Op::RoomEvents,
+        ("get", "/api/v1/projects/{id}/knowledge-sharing") => Op::Sharing,
+        ("post", "/api/v1/projects/{id}/knowledge-sharing") => Op::SetSharing,
+        ("get", "/api/v1/projects/{id}/shared/{document_id}") => Op::SharedDocument,
         ("get", "/api/v1/projects/{id}/context") => Op::ReadContext,
         ("get", "/api/v1/projects/{id}/context/changes") => Op::ContextChanges,
         ("get", "/api/v1/projects/{id}/context/history") => Op::ContextHistory,

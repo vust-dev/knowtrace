@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { useResultHighlights } from "./SearchHighlight";
 import { copyReference } from "./clipboard";
@@ -21,6 +22,7 @@ import {
   act,
   date,
   useData,
+  useSharedQuery,
   useAttachmentRules,
   statuses,
   type Doc,
@@ -338,6 +340,9 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
 }
 
 type Hit = {
+  folder_path?: string;
+  product_version?: string;
+  sources?: { kind: string }[];
   id: string;
   title: string;
   excerpt: string;
@@ -350,24 +355,31 @@ type Hit = {
 };
 export function Search({
   pid,
-  wid,
   q,
   navigate,
 }: {
   pid: string;
-  wid: string;
   q: string;
   navigate: (
     s: string,
     target: { wid: string; pid: string; searchTerm?: string },
   ) => void;
 }) {
-  const [filters, change] = useState<Record<string, string>>({});
-  const [scope, range] = useState("all");
-  const params = new URLSearchParams({ q, ...filters });
-  if (scope === "project") params.set("project_id", pid);
-  if (scope === "workspace") params.set("workspace_id", wid);
-  const hits = useData<Hit[]>(q ? "search?" + params : "") || [];
+  const [url, setUrl] = useSearchParams();
+  const scope = url.get("scope") || "all";
+  const page = Math.max(0, Number.parseInt(url.get("page") || "0", 10) || 0);
+  const params = new URLSearchParams({ q });
+  for (const key of ["kind", "tag", "status"]) {
+    const value = url.get(key);
+    if (value) params.set(key, value);
+  }
+  if (scope !== "all") {
+    params.set("scope", scope === "project" ? "current" : scope);
+    params.set("project_id", pid);
+    params.set("offset", String(page * 10));
+  }
+  const { data, isError } = useSharedQuery<Hit[]>(q ? "search?" + params : "");
+  const hits = data ?? [];
   const resultRef = useResultHighlights(q, hits);
   const kinds: Record<string, string> = {
     document: "当前知识",
@@ -376,10 +388,11 @@ export function Search({
     attachment: "附件",
   };
   function filter(key: string, value: string) {
-    const next = { ...filters };
-    if (value) next[key] = value;
-    else delete next[key];
-    change(next);
+    const next = new URLSearchParams(url);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key !== "page") next.delete("page");
+    setUrl(next, { replace: true });
   }
   return (
     <>
@@ -387,11 +400,14 @@ export function Search({
       <div className="actions">
         <Select
           value={scope}
-          onChange={range}
+          aria-label="检索范围"
+          onChange={(v) => filter("scope", v)}
           options={[
             { value: "all", label: "全部空间" },
             { value: "workspace", label: "当前空间" },
             { value: "project", label: "当前项目" },
+            { value: "related", label: "当前项目及关联知识" },
+            { value: "public", label: "工作空间公共知识" },
           ]}
         />
         {[
@@ -400,6 +416,7 @@ export function Search({
         ].map(([key, name, items]) => (
           <Select
             key={String(key)}
+            value={url.get(String(key)) || undefined}
             placeholder={String(name)}
             allowClear
             options={Object.entries(items).map(([value, label]) => ({
@@ -411,12 +428,31 @@ export function Search({
         ))}
         <Input
           style={{ width: 150 }}
+          value={url.get("tag") || ""}
           placeholder="按标签筛选"
           onChange={(e) => filter("tag", e.target.value)}
         />
       </div>
-      {!hits.length && <Empty description="没有找到匹配内容" />}
+      {isError && <Empty description="检索失败，请检查权限或网络" />}
+      {data && !hits.length && <Empty description="没有找到匹配内容" />}
       <div ref={resultRef}>
+        {scope !== "all" && (page > 0 || hits.length === 10) && (
+          <div className="actions">
+            <Button
+              disabled={!page}
+              onClick={() => filter("page", String(page - 1))}
+            >
+              上一页
+            </Button>
+            <span>第 {page + 1} 页</span>
+            <Button
+              disabled={hits.length < 10}
+              onClick={() => filter("page", String(page + 1))}
+            >
+              下一页
+            </Button>
+          </div>
+        )}
         {hits.map((h) => (
           <section key={h.id} className="entryRow">
             <Tag>
@@ -448,6 +484,31 @@ export function Search({
               <span data-search-text>{h.title}</span>{" "}
               {h.revision_number && "· R" + h.revision_number}
             </button>
+            {h.kind === "document" && (
+              <div>
+                <small>
+                  {h.sources?.length && h.project_id !== pid
+                    ? "共享只读 · "
+                    : ""}
+                  {h.folder_path} · {h.product_version || "未标注产品版本"}{" "}
+                  {h.sources
+                    ?.map(
+                      (s) =>
+                        (
+                          ({
+                            public: "公共项目",
+                            project: "关联项目",
+                            folder: "关联目录",
+                            document: "关联文章",
+                            entry: "关联记忆",
+                            memory: "共享记忆",
+                          }) as Record<string, string>
+                        )[s.kind],
+                    )
+                    .join("、")}
+                </small>
+              </div>
+            )}
             <p data-search-text>{h.excerpt}</p>
           </section>
         ))}

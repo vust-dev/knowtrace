@@ -37,7 +37,7 @@ fn points_to(content: &str, id: &str) -> bool {
 async fn backlinks(c: &mut Ctx, id: &str) -> Result<V> {
     let list = rows!(
         c,
-        "SELECT d.id,d.project_id,r.title
+        "SELECT d.id,d.project_id,p.name AS project,r.title,r.revision_number,r.content,d.links
             FROM document_citations edge
             JOIN documents d ON d.id=edge.source_id
             JOIN document_revisions r ON r.id=d.current_revision_id
@@ -47,16 +47,61 @@ async fn backlinks(c: &mut Ctx, id: &str) -> Result<V> {
         c.me.s("id"),
         id
     );
+    let mut revisions = HashMap::new();
+    if list
+        .iter()
+        .any(|row| row.s("content").contains("?revision="))
+    {
+        for rev in rows!(
+            c,
+            "SELECT id,revision_number FROM document_revisions WHERE document_id=?",
+            id
+        ) {
+            revisions.insert(rev.s("id").to_owned(), rev["revision_number"].clone());
+        }
+    }
     Ok(V::Array(
         list.into_iter()
             .filter(|v| c.allowed(v.s("project_id")))
-            .map(|v| json!({"id": v["id"],"title": v["title"]}))
+            .map(|v| {
+              let mut fixed=Vec::new();
+              let mut latest=v.list("links").iter().any(|l| l["document_id"]==id);
+              let prefix=format!("/#/doc/{id}");
+              for (image,url) in destinations(v.s("content")){
+               if image{continue}
+               if url==prefix{latest=true;}
+               if let Some(rev)=url.strip_prefix(&format!("{prefix}?revision=")) && uuid::Uuid::parse_str(rev).is_ok(){fixed.push(rev.to_owned());}
+              }
+              let numbers=fixed.iter().filter_map(|k| revisions.get(k).map(|n|(k,n))).collect::<HashMap<_,_>>();
+              json!({"fixed_numbers":numbers,"id":v["id"],"title":v["title"],"project":v["project"],"project_id":v["project_id"],"revision_number":v["revision_number"],"fixed_revisions":fixed,"latest":latest})
+            })
             .collect(),
     ))
 }
 
 async fn search(c: &mut Ctx, p: &V) -> Result<V> {
     let q = p.s("q");
+    let mut scope = p.s("scope");
+    let mut workspace = p["workspace_id"].as_str().map(str::to_owned);
+    let mut project = p["project_id"].as_str();
+    let mut allowed = HashMap::new();
+    if !scope.is_empty() {
+        let current = c.project(p.s("project_id"), "viewer", false).await?;
+        workspace = Some(current.s("workspace_id").to_owned());
+        if scope == "auto" {
+            scope = if sharing::rules(c, &current).await?.is_empty() {
+                ""
+            } else {
+                "related"
+            };
+        }
+        if matches!(scope, "related" | "public" | "workspace") {
+            allowed = sharing::allowed_docs(c, &current, scope == "public").await?;
+        }
+        if matches!(scope, "workspace" | "related" | "public") {
+            project = None
+        }
+    }
     let long = q.chars().count() >= 3;
     let sql = include_str!("search.sql").replace(
         "{condition}",
@@ -71,20 +116,53 @@ async fn search(c: &mut Ctx, p: &V) -> Result<V> {
             .is_object()
             .then(|| c.token["project_ids"].to_string()),
     );
-    for k in ["workspace_id", "project_id", "kind", "status", "tag"] {
+    stmt = stmt.bind(workspace).bind(project);
+    for k in ["kind", "status", "tag"] {
         stmt = stmt.bind(p[k].as_str());
     }
     stmt = stmt.bind(p["offset"].as_i64().unwrap_or(0));
     if long {
         stmt = stmt.bind(format!("\"{}\"", q.replace('"', "\"\"")));
     }
-    Ok(V::Array(
-        stmt.fetch_all(&mut *c.tx)
-            .await?
-            .into_iter()
-            .map(db::row_json)
-            .collect::<Result<_>>()?,
-    ))
+    if !long {
+        stmt = stmt.bind(Option::<String>::None);
+    }
+    let ids = matches!(scope, "related" | "public")
+        .then(|| json!(allowed.keys().collect::<Vec<_>>()).to_string());
+    stmt = stmt
+        .bind(ids)
+        .bind((scope == "related").then(|| p.s("project_id")))
+        .bind(if scope.is_empty() { 100 } else { 10 });
+    let mut hits = stmt
+        .fetch_all(&mut *c.tx)
+        .await?
+        .into_iter()
+        .map(db::row_json)
+        .collect::<Result<Vec<_>>>()?;
+    for hit in &mut hits {
+        if let Some(folder) = hit["folder_id"].as_str() {
+            let chain = rows!(
+                c,
+                "WITH RECURSIVE parents(id,name,parent_id) AS (SELECT id,name,parent_id FROM knowledge_folders WHERE id=?1 AND project_id=?2 UNION SELECT f.id,f.name,f.parent_id FROM knowledge_folders f JOIN parents t ON t.parent_id=f.id WHERE f.project_id=?2) SELECT name FROM parents",
+                folder,
+                hit.s("project_id")
+            );
+            hit["folder_path"] = json!(
+                chain
+                    .iter()
+                    .rev()
+                    .map(|f| f.s("name"))
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            );
+        } else {
+            hit["folder_path"] = json!("根目录");
+        }
+        if let Some(src) = allowed.get(hit.s("document_id")) {
+            hit["sources"] = json!(src);
+        }
+    }
+    Ok(V::Array(hits))
 }
 
 const SUMMARY: &str = "d.*,r.created_by,r.title,r.revision_number,r.product_version,
@@ -573,11 +651,29 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             }
             Ok(result)
         }
+        Op::SharedDocument => {
+            let p = c.project(id, "viewer", false).await?;
+            let doc = i.params.s("document_id");
+            let allowed = sharing::allowed_docs(c, &p, false).await?;
+            check(allowed.contains_key(doc), 404, "文章不在当前共享范围")?;
+            c.doc(doc, "viewer").await?;
+            describe(c, doc).await
+        }
         Op::ReadDocument => {
             c.doc(id, "viewer").await?;
             let mut d = describe(c, id).await?;
             drafts::attach(c, &mut d).await?;
-            d["backlinks"] = backlinks(c, id).await?;
+            let impact = backlinks(c, id).await?;
+            d["backlinks"] = json!(
+                impact
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| json!({"id":v["id"],"title":v["title"]}))
+                    .collect::<Vec<_>>()
+            );
+            d["sharing_impact"] = json!(sharing::consumers(c, &d).await?);
+            d["reference_impact"] = impact;
             Ok(d)
         }
         Op::UpdateDocument | Op::Draft | Op::DropDraft | Op::MyDrafts => {

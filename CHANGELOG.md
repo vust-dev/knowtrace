@@ -10,6 +10,7 @@
 
 - **知识目录**　可拖动目录和文章调整层级与同组顺序，项目成员共享排序。[#25](https://github.com/vust-dev/knowtrace/issues/25)
 - **协作室**　支持发送、预览和转存原图，整理知识时可选图。Skill 按明确指定的范围读写图片。[#26](https://github.com/vust-dev/knowtrace/issues/26)
+- **知识共享**　空间所有者可配置公共知识、项目关联和共享记忆。检索支持按范围查看来源，智能体按授权同步变更。[#27](https://github.com/vust-dev/knowtrace/issues/27)
 
 ### Fixed
 

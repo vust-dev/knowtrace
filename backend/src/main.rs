@@ -39,6 +39,7 @@ mod personal;
 mod rooms;
 mod security;
 mod shares;
+mod sharing;
 mod spaces;
 mod system;
 mod transfer;

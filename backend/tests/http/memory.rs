@@ -185,3 +185,184 @@ fn memory_limits_and_history() {
     assert_eq!(changes["removed"], json!([id(&first)]));
     assert_eq!(changes["entries"], json!([]));
 }
+
+/// 工作空间规则只缩小授权范围，测试绑定项目、重复路径、修订和最后一条规则移除。
+#[test]
+fn shared_knowledge_lifecycle() {
+    let (_s, c, w, p) = owner();
+    let src = id(&c.post(
+        format!("workspaces/{w}/projects"),
+        json!({"name":"公共契约"}),
+    ));
+    let folder = c.post(format!("projects/{src}/folders"), json!({"name":"协议"}));
+    let d = c.doc(
+        &src,
+        json!({"title":"标准协议","content":"跨项目示例","folder_id":id(&folder)}),
+    );
+    let rule = format!("projects/{p}/knowledge-sharing");
+    let search = format!("search?q=标准协议&project_id={p}&scope=related");
+    let context = format!("projects/{p}/context");
+    let make = |kind: &str, res: &str| json!({"kind":kind,"project_ids":[p],"source_id":src,"resource_id":res,"audience":"selected","strategy":"always","priority":100,"sort_order":0,"summary":"需核对","reviewed_revision_id":revision(&d)});
+    assert_eq!(c.get(&search), json!([]));
+    let f = c.post(&rule, make("folder", &id(&folder)));
+    assert_eq!(c.get(&search)[0]["folder_path"], "协议");
+    let m = c.post(&rule, make("memory", &id(&d)));
+    assert_eq!(list(&c.get(&search)).len(), 1);
+    assert_eq!(list(&c.get(&search)[0]["sources"]).len(), 2);
+    let restricted = c.bearer(&c.post(
+        "tokens",
+        json!({"name":"受限","project_ids":[p],"scopes":["read"]}),
+    ));
+    assert_eq!(restricted.get(&search), json!([]));
+    assert_eq!(restricted.get(&context)["entries"], json!([]));
+    let impacts = c.get(path(&d))["sharing_impact"].clone();
+    assert_eq!(list(&impacts).len(), 2);
+    assert_eq!(impacts[0]["kind"], "linked");
+    assert_eq!(impacts[1]["kind"], "memory");
+    let full = c.get(&context);
+    assert_eq!(full["entries"][0]["content"], "跨项目示例");
+    let delta = |v: &V| {
+        c.get(format!(
+            "{context}/changes?cursor={}",
+            v["next_cursor"].as_str().unwrap()
+        ))
+    };
+    assert_eq!(delta(&full)["entries"], json!([]));
+    c.patch(path(&d),json!({"base_revision_id":revision(&d),"title":"标准协议","content":"第二版","folder_id":null}));
+    let changed = delta(&full);
+    assert_eq!(changed["entries"][0]["content"], "第二版");
+    assert_eq!(changed["entries"][0]["needs_review"], true);
+    assert_eq!(changed["entries"][0]["summary"], "");
+    assert_eq!(list(&c.get(&rule)["notices"]).len(), 1);
+    c.post(&rule, json!({"id":id(&m),"remove":true,"version":1}));
+    assert_eq!(delta(&changed)["removed"], json!([id(&d)]));
+    assert_eq!(c.get(&search), json!([]));
+    c.post(&rule, json!({"id":id(&f),"remove":true,"version":1}));
+}
+
+/// 引用方本身没有修订也要提示复核；确认后不改变文章，固定链接仍指向原修订。
+#[test]
+fn shared_contract_review() {
+    let (_s, c, w, p) = owner();
+    let src = id(&c.post(format!("workspaces/{w}/projects"), json!({"name":"契约库"})));
+    let d = c.doc(&src, json!({"title":"跨项目契约","content":"第一版"}));
+    let target = id(&d);
+    let a=c.doc(&p,json!({"title":"SDK 约束","content":format!("[最新](/#/doc/{target}) [旧版](/#/doc/{target}?revision={})",revision(&d))}));
+    let entry = format!("projects/{p}/context/entries");
+    c.post(&entry,json!({"base_version":0,"document_id":id(&a),"base_revision_id":revision(&a),"summary":"旧约定"}));
+    let rule = format!("projects/{p}/knowledge-sharing");
+    c.post(&rule,json!({"source_id":src,"kind":"public","audience":"all","project_ids":[src],"priority":20,"sort_order":1,"strategy":"on_demand"}));
+    let new_project = id(&c.post(format!("workspaces/{w}/projects"), json!({"name":"后创建"})));
+    assert_eq!(
+        c.get(format!(
+            "search?q=跨项目契约&scope=public&project_id={new_project}"
+        ))[0]["id"],
+        target
+    );
+    assert_eq!(
+        c.get(format!("search?q=跨项目契约&scope=public&project_id={src}")),
+        json!([])
+    );
+    let ctx = format!("projects/{p}/context");
+    let before = c.get(&ctx);
+    c.patch(
+        path(&d),
+        json!({"title":"跨项目契约","content":"第二版","base_revision_id":revision(&d)}),
+    );
+    let impact = c.get(path(&d))["reference_impact"][0].clone();
+    assert_eq!(impact["latest"], true);
+    assert_eq!(impact["fixed_numbers"][revision(&d)], 1);
+    assert_eq!(impact["fixed_revisions"], json!([revision(&d)]));
+    let change = c.get(format!(
+        "{ctx}/changes?cursor={}",
+        before["next_cursor"].as_str().unwrap()
+    ));
+    assert_eq!(change["entries"][0]["dependency_changed"], true);
+    assert_eq!(change["entries"][0]["summary"], "");
+    assert_eq!(
+        c.get(format!("{ctx}?mode=manage"))["entries"][0]["needs_review"],
+        true
+    );
+    c.patch(
+        format!("{entry}/{}", id(&a)),
+        json!({"base_version":1,"base_revision_id":revision(&a),"review":true}),
+    );
+    assert_eq!(c.get(&ctx)["entries"][0]["needs_review"], false);
+    assert_eq!(c.get(&ctx)["entries"][0]["summary"], "旧约定");
+}
+
+/// 预算先按优先级分配。同文多条配置只占一次，不静默丢弃策略差异。
+#[test]
+fn shared_context_budget() {
+    let (_s, c, w, p) = owner();
+    let src = id(&c.post(
+        format!("workspaces/{w}/projects"),
+        json!({"name":"公共规范"}),
+    ));
+    let a = c.doc(
+        &src,
+        json!({"title":"通用约定","content":"内".repeat(15000)}),
+    );
+    let b = c.doc(&src, json!({"title":"其他约定","content":"外"}));
+    for (d, priority, strategy) in [
+        (&a, 60, "on_demand"),
+        (&a, 100, "always"),
+        (&b, 90, "always"),
+    ] {
+        c.post(format!("projects/{p}/knowledge-sharing"),json!({"source_id":src,"kind":"memory","resource_id":id(d),"reviewed_revision_id":revision(d),"priority":priority,"sort_order":1,"strategy":strategy,"summary":"测试","audience":"selected","project_ids":[p]}));
+    }
+    let full = c.get(format!("projects/{p}/context"));
+    assert_eq!(list(&full["entries"]).len(), 2);
+    assert_eq!(full["entries"][0]["document_id"], id(&a));
+    assert_eq!(full["entries"][0]["strategy_conflict"], true);
+    assert_eq!(full["omitted"], json!([id(&b)]));
+    assert_eq!(full["complete"], false);
+    assert!(full["entries"][1].get("content").is_none());
+}
+
+/// 关联目录按当前树解析。拖动文章或整棵子树后，检索与绑定项目读取应同步生效。
+#[test]
+fn shared_folder_follows_tree_moves() {
+    let (_s, c, w, p) = owner();
+    let src = id(&c.post(
+        format!("workspaces/{w}/projects"),
+        json!({"name":"接口源项目"}),
+    ));
+    let folders = format!("projects/{src}/folders");
+    let root = id(&c.post(&folders, json!({"name":"共享区"})));
+    let child = id(&c.post(&folders, json!({"name":"接口组","parent_id":root})));
+    let d = c.doc(&src, json!({"title":"拖动共享范围测试","folder_id":child}));
+    let doc = id(&d);
+    c.post(
+        format!("projects/{p}/knowledge-sharing"),
+        json!({
+            "source_id":src,"kind":"folder","resource_id":root,"project_ids":[p],
+            "audience":"selected","strategy":"on_demand","priority":20,"sort_order":1
+        }),
+    );
+    let search = format!("search?q=拖动共享范围测试&project_id={p}&scope=related");
+    let read = format!("projects/{p}/shared/{doc}");
+    assert_eq!(c.get(&search)[0]["folder_path"], "共享区 / 接口组");
+    c.post(
+        format!("folders/{child}/move"),
+        json!({"project_id":src,
+        "from_id":root,"parent_id":null,"source":[child],"target":[root],"index":1}),
+    );
+    assert_eq!(c.get(&search), json!([]));
+    c.error("GET", &read, V::Null, 404);
+    let article = format!("documents/{doc}/move");
+    c.post(
+        &article,
+        json!({"project_id":src,"base_revision_id":revision(&d),
+        "from_id":child,"parent_id":root,"source":[doc],"target":[],"index":0}),
+    );
+    assert_eq!(c.get(&search)[0]["folder_path"], "共享区");
+    assert_eq!(revision(&c.get(&read)), revision(&d));
+    c.post(
+        &article,
+        json!({"project_id":src,"base_revision_id":revision(&d),
+        "from_id":root,"parent_id":null,"source":[doc],"target":[],"index":0}),
+    );
+    assert_eq!(c.get(&search), json!([]));
+    c.error("GET", &read, V::Null, 404);
+}

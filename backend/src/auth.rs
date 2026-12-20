@@ -96,7 +96,8 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
             Op::AddContext | Op::EditContext | Op::RemoveContext | Op::ContextHistory => {
                 "context:manage"
             }
-            Op::ReadContext
+            Op::SharedDocument
+            | Op::ReadContext
             | Op::ContextChanges
             | Op::Documents
             | Op::Tags
@@ -176,7 +177,15 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
                     "项目所属空间已变更，请重新确认仓库绑定",
                 )?;
             }
-            token["project_ids"] = json!([p]);
+            // 只有以绑定项目为消费方的只读范围解析可以保留其他已授权来源。
+            let scoped = match i.op {
+                Op::Search => i.params["project_id"] == p && i.params["scope"].is_string(),
+                Op::ReadContext | Op::ContextChanges | Op::SharedDocument => i.id == p,
+                _ => false,
+            };
+            if !scoped {
+                token["project_ids"] = json!([p]);
+            }
         }
         c.token = token;
         c.require(scope)?;

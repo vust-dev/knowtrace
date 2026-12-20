@@ -1,5 +1,6 @@
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { useRoomNotifications } from "./RoomNotifications";
+import { SharingBadge } from "./KnowledgeSharing";
 import { ProjectMemory } from "./ProjectMemory";
 import { DraftInbox } from "./Drafts";
 import { AnnotationInbox, PendingCount } from "./Annotations";
@@ -342,6 +343,9 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                   {t.name}
                   {t.id === "annotations" && <PendingCount />}
                   {t.id === "rooms" && notices.badge}
+                  {t.id === "memory" && canEdit && root && (
+                    <SharingBadge root={root} />
+                  )}
                 </button>
               ))}
           </nav>
@@ -387,13 +391,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               </Button>
             </Empty>
           ) : view === "search" ? (
-            <Search
-              {...context}
-              q={query}
-              pid={project.id}
-              wid={space.id}
-              navigate={open}
-            />
+            <Search {...context} q={query} pid={project.id} navigate={open} />
           ) : view === "rooms" ? (
             <Rooms key={root} {...context} heading={heading} />
           ) : view === "memory" ? (

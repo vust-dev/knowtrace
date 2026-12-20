@@ -37,6 +37,16 @@ export type Doc = Save & {
   author: string;
   draft?: Save | null;
   draft_meta?: components["schemas"]["DraftMeta"] | null;
+  sharing_impact?: components["schemas"]["KnowledgeSource"][];
+  reference_impact?: {
+    fixed_numbers?: Record<string, number>;
+    id: string;
+    project: string;
+    title: string;
+    revision_number: number;
+    latest: boolean;
+    fixed_revisions: string[];
+  }[];
   backlinks: { id: string; title: string }[];
 };
 export type Revision = Save & {
@@ -132,6 +142,22 @@ export function useDataQuery<T>(path: string) {
     enabled: !!path,
     queryFn: () => read<T>(path),
   });
+}
+/** 共享内容切回标签时立即复核，网络失败时不继续展示本地旧副本。 */
+export function useSharedQuery<T>(path: string) {
+  const result = useQuery({
+    queryKey: [path],
+    enabled: !!path,
+    queryFn: () => read<T>(path),
+    refetchOnWindowFocus: "always",
+    refetchInterval: 30000,
+    gcTime: 0,
+  });
+  return {
+    isError: result.isError,
+    data:
+      result.isError || !result.isFetchedAfterMount ? undefined : result.data,
+  };
 }
 export function useData<T>(path: string) {
   return useDataQuery<T>(path).data;

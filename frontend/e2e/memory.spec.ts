@@ -49,3 +49,58 @@ test("项目记忆：文章加入、全文预览、编辑提示和撤回", async
     "移出记忆",
   );
 });
+
+test("空间所有者配置公共来源后可检索及取消共享", async ({ page }) => {
+  await signIn(page);
+  const api = "/api/v1/";
+  const [space] = await (await page.request.get(api + "workspaces")).json();
+  const headers = { "X-KnowTrace": "1" };
+  const src = await (
+    await page.request.post(api + "workspaces/" + space.id + "/projects", {
+      headers,
+      data: { name: "公共技术规范" },
+    })
+  ).json();
+  await page.request.post(api + "projects/" + src.id + "/documents", {
+    headers,
+    data: {
+      title: "通用字段规范",
+      content: "统一字段语义",
+      product_version: "v1.2.0",
+    },
+  });
+  await page.goto("/#/memory");
+  await page.locator('[data-ui="knowledge-sharing"]').click();
+  await page.locator('[data-ui="add-sharing"]').click();
+  const form = page.locator('[data-ui="sharing-form"]');
+  await form.getByLabel("来源项目").click();
+  await page
+    .locator(".ant-select-dropdown:visible")
+    .getByText("公共技术规范", { exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .last()
+    .getByRole("button", { name: /保\s*存/ })
+    .click();
+  await expect(page.locator('[data-ui="sharing-panel"]')).toContainText(
+    "公共技术规范",
+  );
+  await page.goto("/#/search?q=通用字段规范");
+  await page.getByLabel("检索范围").click();
+  await page
+    .locator(".ant-select-dropdown:visible")
+    .getByText("工作空间公共知识")
+    .click();
+  await expect(page.locator("main .entryRow")).toContainText("v1.2.0");
+  await page.goto("/#/memory");
+  await page.locator('[data-ui="knowledge-sharing"]').click();
+  await page.getByText("取消共享", { exact: true }).click();
+  await page
+    .locator(".ant-popconfirm")
+    .getByRole("button", { name: /确\s*定/ })
+    .click();
+  await expect(page.locator('[data-ui="sharing-panel"]')).toContainText(
+    "未配置共享来源",
+  );
+});

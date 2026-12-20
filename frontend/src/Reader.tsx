@@ -153,6 +153,32 @@ export function Reader({
         </p>
       ))}
       <ArticleFeedback doc={d} />
+      {!!d.sharing_impact?.length && (
+        <section className="backlinks" data-ui="sharing-impact">
+          <h2>跨项目共享范围</h2>
+          {(
+            [
+              ["memory", "精选记忆"],
+              ["linked", "显式关联"],
+              ["public", "公共检索"],
+            ] as const
+          ).map(([kind, label]) => {
+            const projects = d.sharing_impact?.filter((p) => p.kind === kind);
+            return projects?.length ? (
+              <p key={kind}>
+                <Tag>{label}</Tag>
+                {projects.map((p) => p.project).join("、")}
+              </p>
+            ) : null;
+          })}
+          <small>
+            可检索或关联的项目不一定已引用本文。
+            {d.backlinks?.length
+              ? "实际引用见下方记录。"
+              : "目前没有可见的文章引用。"}
+          </small>
+        </section>
+      )}
       {!!d.backlinks?.length && (
         <section className="backlinks" aria-labelledby="backlinks-heading">
           <h2 id="backlinks-heading">以下文章引用了本文</h2>
@@ -166,6 +192,27 @@ export function Reader({
                 >
                   {b.title}
                 </a>
+                {d.reference_impact
+                  ?.filter((x) => x.id === b.id)
+                  .map((x) => (
+                    <small key={x.id}>
+                      {" "}
+                      · {x.project} · R{x.revision_number}{" "}
+                      {x.latest && "跟随最新"}{" "}
+                      {[...new Set(x.fixed_revisions)].map((rev) => (
+                        <a key={rev} href={"#/doc/" + id + "?revision=" + rev}>
+                          固定{" "}
+                          {x.fixed_numbers?.[rev]
+                            ? "R" + x.fixed_numbers[rev]
+                            : "修订待核验"}
+                          {x.fixed_numbers?.[rev] &&
+                          x.fixed_numbers[rev] < d.revision_number
+                            ? "（最新 R" + d.revision_number + "）"
+                            : ""}{" "}
+                        </a>
+                      ))}
+                    </small>
+                  ))}
               </li>
             ))}
           </ul>

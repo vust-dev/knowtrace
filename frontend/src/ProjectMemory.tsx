@@ -1,3 +1,4 @@
+import { KnowledgeSharing } from "./KnowledgeSharing";
 import { limits, points } from "./fieldLimits";
 import { useState, type ReactNode } from "react";
 import {
@@ -21,7 +22,15 @@ import {
   HistoryOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { date, query, request, report, useDataQuery, type Doc } from "./api";
+import {
+  date,
+  query,
+  request,
+  report,
+  useDataQuery,
+  useSharedQuery,
+  type Doc,
+} from "./api";
 import type { components } from "./api.generated";
 import type { Context } from "./Workspace";
 import "./ProjectMemory.css";
@@ -282,7 +291,7 @@ function MemoryForm({
 
 /** 预览严格使用智能体的有效清单，显示超出预算的所有条目。 */
 function Preview({ root }: { root: string }) {
-  const { data, isError } = useDataQuery<Snapshot>(root + "context");
+  const { data, isError } = useSharedQuery<Snapshot>(root + "context");
   if (isError) return <Alert type="error" title="无法加载上下文" />;
   if (!data) return <Spin />;
   return (
@@ -293,7 +302,7 @@ function Preview({ root }: { root: string }) {
       {!data.complete && (
         <Alert
           type="warning"
-          title="正文超出 50,000 字符，未加载项请调整为按需读取。"
+          title="上下文超过篇数、正文或摘要预算，请检查未加载项。"
         />
       )}
       {data.entries.map((e) => (
@@ -304,9 +313,18 @@ function Preview({ root }: { root: string }) {
           <p>
             {strategyName[e.strategy]} {e.needs_review && " · 摘要待复核"}
           </p>
+          {e.source_project && (
+            <p>
+              来源 · {e.source_project} · 优先级 {e.priority} ·{" "}
+              {e.sources?.length} 条路径
+            </p>
+          )}
+          {(e.strategy_conflict || !!e.conflicts?.length) && (
+            <Alert type="warning" title="存在读取策略或知识冲突，请核对原文" />
+          )}
           {e.summary && <p>{e.summary}</p>}
           {data.omitted.includes(e.document_id) ? (
-            <Tag color="orange">正文未加载</Tag>
+            <Tag color="orange">超出预算，部分内容未加载</Tag>
           ) : (
             e.content !== undefined && <pre>{e.content}</pre>
           )}
@@ -368,6 +386,7 @@ function History({ root }: { root: string }) {
 
 /** 显示工作空间内的项目精选，只向所有者提供维护入口。 */
 export function ProjectMemory({
+  space,
   openGuide,
   root,
   owner,
@@ -376,7 +395,7 @@ export function ProjectMemory({
   heading,
 }: Context & { heading: ReactNode; openGuide: () => void }) {
   const url = root + "context";
-  const { data, isError } = useDataQuery<Snapshot>(
+  const { data, isError } = useSharedQuery<Snapshot>(
     url + "?mode=" + (owner ? "manage" : "list"),
   );
   const [drawer, setDrawer] = useState<"上下文预览" | "变更记录">();
@@ -435,6 +454,9 @@ export function ProjectMemory({
       <div className="row wrap">
         {heading}
         <div className="actions">
+          {space && (
+            <KnowledgeSharing root={root} owner={owner} workspace={space.id} />
+          )}
           <Button
             icon={<EyeOutlined />}
             onClick={() => setDrawer("上下文预览")}
@@ -537,10 +559,16 @@ export function ProjectMemory({
               >
                 {e.enabled ? strategyName[e.strategy] : "已停用"}
               </Tag>
+              {e.source_project && (
+                <Tag>
+                  {e.source_project} · 优先级 {e.priority}
+                </Tag>
+              )}
               {e.needs_review && (
                 <Tag color="orange">
-                  摘要待复核 · R{e.reviewed_revision_number} → R
-                  {e.revision_number}
+                  {e.dependency_changed
+                    ? "引用契约有更新 · 待复核"
+                    : `摘要待复核 · R${e.reviewed_revision_number} → R${e.revision_number}`}
                 </Tag>
               )}
             </div>

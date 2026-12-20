@@ -80,3 +80,6 @@
 .ai-guide [data-slot="login-command"] {
   font-family: monospace;
 }
+.ai-guide [data-slot="search-scopes"] strong {
+  margin-inline-end: 0.75em;
+}

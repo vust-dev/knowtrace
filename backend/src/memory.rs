@@ -1,5 +1,6 @@
 //! 项目记忆引用当前有效修订，配置并发序号与供智能体同步的 M 号分开计数。
 use super::*;
+mod shared;
 use hmac::{Hmac, Mac};
 
 const BODY_LIMIT: i64 = 50_000;
@@ -210,8 +211,16 @@ async fn update(c: &mut Ctx, i: &Input) -> Result<V> {
             "始终读取最多 20 篇、合计 50,000 字符，请改为按需读取",
         )?;
     }
+    let pending =
+        if b["review"] == true && old["reviewed_revision_id"] == doc["current_revision_id"] {
+            let project = c.project(&i.id, "viewer", false).await?;
+            pending_dependencies(c, &project).await?.contains(id)
+        } else {
+            false
+        };
     if old["summary"] != entry["summary"]
-        || b["review"] == true && old["reviewed_revision_id"] != doc["current_revision_id"]
+        || b["review"] == true
+            && (old["reviewed_revision_id"] != doc["current_revision_id"] || pending)
     {
         entry["reviewed_revision_id"] = doc["current_revision_id"].clone();
         entry["reviewed_at"] = json!(now());
@@ -264,6 +273,29 @@ async fn update(c: &mut Ctx, i: &Input) -> Result<V> {
     .await
 }
 
+/// 仅当引用目标仍在当前共享范围、且修订晚于最近复核时，提示消费项目维护者。
+async fn pending_dependencies(c: &mut Ctx, project: &V) -> Result<HashSet<String>> {
+    let rows = rows!(
+        c,
+        "SELECT e.document_id,edge.target_id FROM context_entries e
+      JOIN document_citations edge ON edge.source_id=e.document_id
+      JOIN documents d ON d.id=edge.target_id AND d.project_id<>e.project_id
+      JOIN document_revisions r ON r.id=d.current_revision_id
+      WHERE e.project_id=? AND r.created_at>e.reviewed_at",
+        project.s("id")
+    );
+    let mut pending = HashSet::new();
+    if !rows.is_empty() {
+        let allowed = sharing::allowed_docs(c, project, false).await?;
+        for row in rows {
+            if allowed.contains_key(row.s("target_id")) {
+                pending.insert(row.s("document_id").to_owned());
+            }
+        }
+    }
+    Ok(pending)
+}
+
 /// 游标绑定当前授权及恢复代次。显式传递游标的多个会话互不推进进度。
 fn cursor_mac(epoch: &str, scope: &V, data: &[u8]) -> Hmac<Sha256> {
     let mut mac = Hmac::<Sha256>::new_from_slice(epoch.as_bytes()).expect("HMAC 支持任意密钥长度");
@@ -311,7 +343,17 @@ async fn read(c: &mut Ctx, i: &Input, scope: V, manage: bool) -> Result<V> {
     let key = epoch.s("epoch");
     let at = Utc::now().timestamp();
     let mut changed = std::collections::BTreeSet::new();
-    if i.op == Op::ContextChanges {
+    let project = c.project(p, "viewer", false).await?;
+    let mut rules = sharing::rules(c, &project).await?;
+    let pending = if rules.is_empty() {
+        HashSet::new()
+    } else {
+        pending_dependencies(c, &project).await?
+    };
+    let combined = (mode != "manage" && i.params.get("document_id").is_none() && !rules.is_empty())
+        || i.params.s("cursor").starts_with("s.");
+    rules.retain(|r| matches!(r.s("kind"), "entry" | "memory"));
+    if i.op == Op::ContextChanges && !combined {
         let after = decode(key, &scope, i.params.s("cursor"), high, at)?;
         for row in rows!(
             c,
@@ -337,6 +379,14 @@ async fn read(c: &mut Ctx, i: &Input, scope: V, manage: bool) -> Result<V> {
         ORDER BY e.sort_order,e.document_id",
         p, mode == "manage", i.params["document_id"].as_str(), i.params["document_id"].as_str()
     );
+    let rows = if combined {
+        shared::merge(c, &project, rows, rules.as_slice()).await?
+    } else {
+        rows
+    };
+    let mut body_count = 0;
+    let mut external_left = 15000;
+    let mut summaries_left = 10000;
     let mut entries = vec![];
     let mut omitted = vec![];
     let mut remaining = BODY_LIMIT;
@@ -348,14 +398,37 @@ async fn read(c: &mut Ctx, i: &Input, scope: V, manage: bool) -> Result<V> {
         }
         row = row.without(&["status", "deleted_at"]);
         row["available"] = json!(available);
-        row["needs_review"] = json!(row["revision_id"] != row["reviewed_revision_id"]);
+        if pending.contains(&id) {
+            row["dependency_changed"] = json!(true);
+        }
+        row["needs_review"] =
+            json!(pending.contains(&id) || row["revision_id"] != row["reviewed_revision_id"]);
         row["url"] = json!(format!("/#/doc/{id}"));
-        let include = i.op != Op::ContextChanges || changed.remove(&id);
+        let include = combined || i.op != Op::ContextChanges || changed.remove(&id);
+        if combined {
+            if row["needs_review"] == true {
+                row["summary"] = json!("");
+            }
+            if !row.s("summary").is_empty() {
+                let n = row.s("summary").chars().count();
+                if n > summaries_left {
+                    omitted.push(id.clone());
+                    row["summary"] = json!("");
+                } else {
+                    summaries_left -= n;
+                }
+            }
+        }
         if full && row["strategy"] == "always" {
             let len = row["characters"].as_i64().context("正文长度异常")?;
-            if len > remaining {
+            let external = combined && row["source_project_id"] != project["id"];
+            if len > remaining || (external && len > external_left) || body_count >= 20 {
                 omitted.push(id.clone());
             } else {
+                body_count += 1;
+                if external {
+                    external_left -= len;
+                }
                 remaining -= len;
                 if include {
                     let content = one!(
@@ -377,7 +450,7 @@ async fn read(c: &mut Ctx, i: &Input, scope: V, manage: bool) -> Result<V> {
             entries.push(row)
         }
     }
-    if full && omitted.is_empty() {
+    if full && !combined && omitted.is_empty() {
         let mut data = [high.to_be_bytes(), at.to_be_bytes()].concat();
         data.extend(cursor_mac(key, &scope, &data).finalize().into_bytes());
         result["next_cursor"] = json!(URL_SAFE_NO_PAD.encode(data));
@@ -388,6 +461,12 @@ async fn read(c: &mut Ctx, i: &Input, scope: V, manage: bool) -> Result<V> {
     result["removed"] = json!(changed);
     result["complete"] = json!(omitted.is_empty());
     result["omitted"] = json!(omitted);
+    if combined {
+        result["shared"] = json!(true);
+        if full {
+            shared::delta(c, i, &scope, key, at, &mut result).await?;
+        }
+    }
     Ok(result)
 }
 

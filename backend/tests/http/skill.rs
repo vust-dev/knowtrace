@@ -551,6 +551,28 @@ fn skill_http() {
     let future = c.project(&w);
     find(&run(&["project", "list"]), "id", &future);
     assert_eq!(run(&["status"])["project"]["id"], p);
+    // 使用绑定项目实际调用自动检索和关联读取，撤回后原文不可再经绑定访问。
+    let contract = c.doc(
+        &future,
+        json!({"title":"跨库查询示例","content":"关联原文"}),
+    );
+    let sharing = format!("projects/{p}/knowledge-sharing");
+    let public=c.post(&sharing,json!({"source_id":future,"kind":"public","audience":"all","project_ids":[],"priority":20,"sort_order":1,"strategy":"on_demand"}));
+    assert_eq!(run(&["search", "跨库查询示例"])[0]["id"], id(&contract));
+    assert_eq!(
+        run(&["search", "跨库查询示例", "--scope", "current"]),
+        json!([])
+    );
+    assert_eq!(
+        run(&["doc", "get", &id(&contract), "--shared"])["content"],
+        "关联原文"
+    );
+    c.post(
+        &sharing,
+        json!({"id":id(&public),"version":1,"remove":true}),
+    );
+    fail(&["doc", "get", &id(&contract), "--shared"]);
+    assert_eq!(run(&["search", "跨库查询示例"]), json!([]));
     // 没有新空间授权时不暴露目标。重新获权后仍要用户显式确认绑定。
     let target = id(&c.post("workspaces", json!({"name":"转入空间"})));
     let old_binding = fs::read(&binding).unwrap();

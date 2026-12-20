@@ -208,7 +208,7 @@ export function Tokens() {
       {contextHolder}
       <div className="center-tools" data-page="tokens">
         <p style={{ marginRight: "auto" }}>
-          为 AI 智能体或其他工具创建访问令牌。令牌权限不会超过你在空间中的权限。
+          令牌权限不会超过你在空间中的权限。使用知识共享时，令牌需同时覆盖当前项目和来源项目。
         </p>
         <Button
           type="primary"
@@ -342,7 +342,7 @@ export function Tokens() {
             <Form.Item
               name="project_ids"
               label="可访问的已有项目"
-              extra="默认只读。需要写入时，请在下方勾选相应操作。"
+              extra="默认只读。跨项目检索或加载共享记忆时，请同时授权来源项目。需要写入时另选相应操作。"
             >
               <Checkbox.Group
                 style={{

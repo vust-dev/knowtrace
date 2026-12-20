@@ -20,6 +20,7 @@ const TABLES: &[&str] = &[
     "document_activity",
     "context_entries",
     "context_history",
+    "knowledge_rules",
     "rooms",
     "room_members",
     "room_messages",
@@ -268,6 +269,9 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
         "documents" => {
             obj.entry("sort_order").or_insert(json!(0));
         }
+        "knowledge_rules" => {
+            api::validate("SharingRule", &V::Object(obj.clone()))?;
+        }
         "room_messages" => {
             obj.entry("article_refs").or_insert(json!([]));
         }
@@ -420,6 +424,7 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         "document_activity",
         "context_entries",
         "context_history",
+        "knowledge_rules",
         "rooms",
         "room_members",
         "room_messages",

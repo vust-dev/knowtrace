@@ -440,6 +440,12 @@ def document(api: Client, a: argparse.Namespace, base: str):
         return api.call(path + "/revisions/" + a.revision)
     if op == "backlinks":
         return api.call(path + "/backlinks")
+    if op in ("get", "link") and a.shared:
+        if not api.call("capabilities").get("workspace_knowledge"):
+            raise Failure("当前服务不支持关联知识")
+        if getattr(a, "revision", None):
+            raise Failure("固定历史修订请使用原项目授权查询")
+        path = base + "shared/" + a.id
     row = api.call(path)
     if op == "get":
         return article(api, row)
@@ -549,7 +555,7 @@ def project_context(api: Client, a: argparse.Namespace, base: str, scopes: list[
     for entry in result["entries"]:
         entry["url"] = api.url + "/#/doc/" + ident(entry["document_id"])
     if not result["complete"]:
-        result["warning"] = "始终读取正文超限，未加载项见 omitted，请分篇核对或调整策略"
+        result["warning"] = "正文或摘要超限，未加载项见 omitted，请分篇核对或调整策略"
     return result
 
 
@@ -1039,9 +1045,13 @@ def run(a):
     if a.command == "annotation":
         return annotation(api, a, info["scopes"])
     if a.command == "search":
+        supported = api.call("capabilities").get("workspace_knowledge")
+        if not supported and a.scope not in ("auto", "current"):
+            raise Failure("服务不支持跨项目检索，未扩大查询范围", "UNSUPPORTED")
         return api.call(
             "search",
             q=a.query,
+            scope=a.scope if supported else None,
             project_id=pid,
             kind=a.kind,
             offset=a.offset,
@@ -1088,6 +1098,12 @@ def parse():
     search = commands.add_parser("search", help="检索当前项目")
     search.add_argument("query")
     search.add_argument(
+        "--scope",
+        choices=["auto", "current", "related", "public", "workspace"],
+        default="auto",
+        help="默认检索当前项目及已配置的直接来源",
+    )
+    search.add_argument(
         "--kind", choices=["document", "memo", "revision", "attachment"]
     )
     search.add_argument("--offset", type=int, default=0)
@@ -1116,6 +1132,12 @@ def parse():
         )
         for action in actions.split():
             parser = sub.add_parser(action)
+            if group == "doc" and action in ("get", "link"):
+                parser.add_argument(
+                    "--shared",
+                    action="store_true",
+                    help="经绑定项目核对共享关系后读取原文",
+                )
             if action not in ("list", "use", "tree", "create", "upload"):
                 parser.add_argument("id", type=ident)
             if group == "annotation":

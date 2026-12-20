@@ -3763,6 +3763,21 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "related",
+                "public",
+                "workspace",
+                "auto"
+              ]
+            },
+            "description": "提供 project_id，auto 在有配置时检索关联知识，否则沿用原项目范围。"
           }
         ],
         "responses": {
@@ -6535,7 +6550,7 @@
     "/api/v1/projects/{id}/rooms/{room_id}/images": {
       "post": {
         "operationId": "UploadRoomImage",
-        "description": "列出成员及在线状态。保留退出者署名。",
+        "description": "上传一张原图。待发图片仅可由上传成员在当前协作室发送，超过 24 小时未发送会过期。",
         "parameters": [
           {
             "name": "id",
@@ -6587,7 +6602,7 @@
             }
           }
         },
-        "summary": "UploadRoomImage",
+        "summary": "上传协作室待发图片",
         "requestBody": {
           "required": true,
           "content": {
@@ -6601,7 +6616,7 @@
       },
       "get": {
         "operationId": "RoomImages",
-        "description": "列出成员及在线状态。保留退出者署名。",
+        "description": "按消息和图片顺序返回元数据，可按消息序号筛选。不返回图片内容。",
         "parameters": [
           {
             "name": "id",
@@ -6664,13 +6679,13 @@
             }
           }
         },
-        "summary": "RoomImages"
+        "summary": "列出已发送的图片"
       }
     },
     "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}": {
       "get": {
         "operationId": "ReadRoomImage",
-        "description": "列出成员及在线状态。保留退出者署名。",
+        "description": "核验协作室成员身份后返回原图。preview 为 true 时只返回预览图。",
         "parameters": [
           {
             "name": "id",
@@ -6739,13 +6754,13 @@
             }
           }
         },
-        "summary": "ReadRoomImage"
+        "summary": "读取协作室图片"
       }
     },
     "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}/attachment": {
       "post": {
         "operationId": "SaveRoomImage",
-        "description": "列出成员及在线状态。保留退出者署名。",
+        "description": "为当前协作室中的已发图片建立独立项目附件，需具备附件上传权限。",
         "parameters": [
           {
             "name": "id",
@@ -6806,7 +6821,137 @@
             }
           }
         },
-        "summary": "SaveRoomImage"
+        "summary": "转存到项目附件"
+      }
+    },
+    "/api/v1/projects/{id}/knowledge-sharing": {
+      "get": {
+        "operationId": "Sharing",
+        "description": "查看适用来源与待复核提醒，空间所有者另可查看配置。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharingState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "SetSharing",
+        "description": "空间所有者配置共享或按版本取消。all 的项目列表为排除项，selected 为指定对象。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharingRule"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/shared/{document_id}": {
+      "get": {
+        "operationId": "SharedDocument",
+        "description": "在消费项目上下文中读取仍然适用的关联文章。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 未授权，404 不可见，409 基准冲突，410 CONTEXT_RESET 需全量重建，422 配置无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -6876,6 +7021,35 @@
           },
           "content": {
             "type": "string"
+          },
+          "source_project_id": {
+            "type": "string"
+          },
+          "source_project": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            }
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "strategy_conflict": {
+            "type": "boolean"
+          },
+          "dependency_changed": {
+            "type": "boolean",
+            "description": "仍可见的跨项目引用在上次复核后发生修订。"
           }
         },
         "required": [
@@ -6938,6 +7112,9 @@
           },
           "next_cursor": {
             "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8687,6 +8864,9 @@
           },
           "room_images": {
             "type": "boolean"
+          },
+          "workspace_knowledge": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9058,6 +9238,50 @@
           },
           "sort_order": {
             "type": "integer"
+          },
+          "reference_impact": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "project_id": {
+                  "type": "string"
+                },
+                "revision_number": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "latest": {
+                  "type": "boolean"
+                },
+                "fixed_revisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fixed_numbers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "sharing_impact": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            }
           }
         },
         "required": [
@@ -9430,6 +9654,21 @@
               "null"
             ],
             "format": "int64"
+          },
+          "folder_path": {
+            "type": "string"
+          },
+          "product_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            }
           }
         },
         "required": [
@@ -10511,6 +10750,183 @@
           "height",
           "size"
         ]
+      },
+      "SharingRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "remove": {
+            "type": "boolean"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "public",
+              "project",
+              "folder",
+              "document",
+              "entry",
+              "memory"
+            ]
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "selected"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "always",
+              "on_demand"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "reviewed_revision_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conflict_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "if": {
+          "required": [
+            "remove"
+          ],
+          "properties": {
+            "remove": {
+              "const": true
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "id",
+            "version",
+            "remove"
+          ],
+          "properties": {
+            "remove": {
+              "const": true
+            }
+          }
+        },
+        "else": {
+          "required": [
+            "source_id",
+            "kind",
+            "audience",
+            "project_ids",
+            "strategy",
+            "priority",
+            "sort_order"
+          ]
+        }
+      },
+      "KnowledgeSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer"
+          }
+        }
+      },
+      "SharingState": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharingRule"
+            }
+          },
+          "effective": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            }
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "revision_number": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "securitySchemes": {

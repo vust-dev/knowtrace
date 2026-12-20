@@ -269,7 +269,7 @@ test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入�
   await page.goto("/#/settings/profile");
   await page.getByRole("button", { name: "AI 接入" }).click();
   const guide = page.locator('[data-page="ai-access"]');
-  await expect(guide.getByRole("tab")).toHaveCount(5);
+  await expect(guide.getByRole("tab")).toHaveCount(6);
   const menuLabel = page.locator('[data-ui="ai-menu-label"]');
   await expect(menuLabel).toBeVisible();
   expect(
@@ -299,9 +299,31 @@ test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入�
   await guide.getByText("前往访问令牌").click();
   await page.reload();
   await expect(guide.getByRole("button", { name: "创建令牌" })).toBeVisible();
+  await expect(
+    guide.getByText(/令牌需同时覆盖当前项目和来源项目/),
+  ).toBeVisible();
+  await guide.getByRole("tab", { name: "项目记忆" }).click();
+  await guide.getByText("了解知识共享").click();
+  await expect(page).toHaveURL(/ai\?tab=sharing$/);
+  await page.reload();
+  const sharing = guide.locator('[data-ui="ai-sharing"]');
+  await expect(guide.getByRole("tab", { name: "知识共享" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(sharing.locator('[data-slot="search-scopes"] p')).toHaveCount(4);
+  await expect(sharing.locator('[data-ui="copy-example"]')).toHaveCount(5);
+  await sharing.getByRole("button", { name: "复制查询关联知识" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("关联知识中查询接口兼容性规范");
+  await sharing.getByRole("button", { name: "核对访问令牌" }).click();
+  await expect(guide.getByRole("button", { name: "创建令牌" })).toBeVisible();
   await guide.getByRole("tab", { name: "跨端协作" }).click();
   await expect(guide.getByText("一次完整的联调")).toBeVisible();
   await guide.getByRole("tab", { name: "常见问题" }).click();
+  await guide.getByText("为什么配置了共享却搜索不到？").click();
+  await expect(guide.getByText(/文章仍有效且在共享范围内/)).toBeVisible();
   await guide.getByText("登录失败怎么办？").click();
   await expect(guide.getByText(/核对服务地址/)).toBeVisible();
   await guide.getByText("局域网可以使用 HTTP 登录吗？").click();
