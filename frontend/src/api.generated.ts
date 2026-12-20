@@ -403,6 +403,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/me/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 仅限登录会话按本人账号查询。时间范围左闭右开，按当前权限解析目标；来源未知的历史记录不归入智能体操作。 */
+        get: operations["PersonalActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/audit": {
         parameters: {
             query?: never;
@@ -1846,6 +1863,22 @@ export interface components {
             server_time: string;
             festivals_enabled: boolean;
             deleted_account?: string;
+        };
+        PersonalActivityEntry: {
+            id: string;
+            created_at: string;
+            action: string;
+            kind: string;
+            /** @enum {string} */
+            source: "session" | "token" | "unknown";
+            token_id: string | null;
+            token_name: string | null;
+            client_ip: string | null;
+            target: string | null;
+            project_id: string | null;
+            project_name: string | null;
+            document_id: string | null;
+            revision_id: string | null;
         };
         AuditRecord: {
             id: string;
@@ -3685,6 +3718,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description 输入无效 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    PersonalActivity: {
+        parameters: {
+            query?: {
+                token_id?: string;
+                project_id?: string;
+                from?: string;
+                to?: string;
+                action?: string;
+                q?: string;
+                scope?: "all" | "login" | "agent";
+                source?: "session" | "token" | "unknown";
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description 本人符合条件的记录总数 */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalActivityEntry"][];
                 };
             };
             /** @description 输入无效 */

@@ -24,6 +24,7 @@ fn backup() {
             "SELECT count(*)=0 FROM sessions",
             "SELECT count(*)>0 FROM users",
             "SELECT count(*)=1 FROM audit_logs WHERE action='restore'",
+            "SELECT count(*)=1 FROM audit_logs WHERE action='document_created' AND source_kind='session' AND revision_id IS NOT NULL",
         ] {
             assert!(
                 sqlx::query_scalar::<_, bool>(sql)
@@ -116,6 +117,13 @@ fn portable_instance() {
         format!("{room_path}/messages"),
         json!({"content":"迁移讨论","article_refs":[{"document_id":id(&d),"start":0,"end":4}],"operation_id":uuid::Uuid::new_v4().to_string()}),
     );
+    let token = c.post(
+        "tokens",
+        json!({"name":"迁移工具","project_ids":[p],"scopes":["doc:create"]}),
+    );
+    c.bearer(&token).doc(&p, json!({"title":"令牌操作快照"}));
+    let snapshot = c.get("auth/me/activity?scope=agent");
+    assert_eq!(snapshot[0]["token_name"], "迁移工具");
     let mut z = zip(c.send("POST", "system/export", V::Null));
     let records = String::from_utf8(member(&mut z, "records.jsonl")).unwrap();
     assert!(!records.contains("_sqlx_migrations") && !records.contains("[\"sessions\","));
@@ -172,6 +180,7 @@ fn portable_instance() {
     );
     assert_eq!(user.get("search?q=迁移标签")[0]["id"], d["id"]);
     let admin = dst.login("admin");
+    assert_eq!(admin.get("auth/me/activity?scope=agent"), snapshot);
     assert_eq!(
         admin.get(format!("{room_path}/messages"))["items"][0]["content"],
         "迁移讨论"

@@ -638,7 +638,7 @@ async fn publish(c: &mut Ctx, i: &Input, member: &str, archived: bool) -> Result
         knowledge::new_doc(c, &i.id).await?
     };
     api::validate("Save", &payload)?;
-    let result = knowledge::save(c, doc, &payload, None).await?;
+    let result = knowledge::save_as(c, doc, &payload, None, Some("room_published")).await?;
     let id = uid();
     let text = format!(
         "已整理为《{}》R{} · 来源消息 {}",

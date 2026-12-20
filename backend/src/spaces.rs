@@ -67,6 +67,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             let w = one!(c, "SELECT * FROM workspaces WHERE id=?", id);
             let old = w.s("name");
             if i.op == Op::RenameSpace {
+                if old == name {
+                    return Ok(w);
+                }
                 c.audit("workspace_renamed", &format!("{old} → {name}"), id)
                     .await?;
                 return Ok(one!(
@@ -128,6 +131,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                     "请保留至少一位直接授权的在用空间所有者",
                 )?;
             }
+            if target["role"] == role || (target["role"].is_null() && role == "remove") {
+                return Ok(ok());
+            }
             set_member(c, id, u, role).await?;
             c.audit(
                 &format!("member_{role}"),
@@ -183,6 +189,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             let p = c.project(id, "owner", i.op == Op::RecoverProject).await?;
             let old = p.s("name");
             if i.op == Op::RenameProject {
+                if old == name {
+                    return Ok(p);
+                }
                 c.audit("project_renamed", &format!("{old} → {name}"), id)
                     .await?;
                 return Ok(one!(
@@ -254,7 +263,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 "请先移走目录中的文档（含回收站）和子目录",
             )?;
             exec!(c, "DELETE FROM knowledge_folders WHERE id=?", id);
-            c.record("folder_deleted", f.s("name"), id).await?;
+            c.audit("folder_deleted", f.s("name"), id).await?;
             Ok(ok())
         }
         Op::CreateFolder | Op::EditFolder => {
@@ -285,6 +294,15 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 parent = f["parent_id"].as_str().map(String::from);
             }
             let sort = b["sort_order"].as_i64().unwrap_or(0);
+            if !create {
+                let old = one!(c, "SELECT * FROM knowledge_folders WHERE id=?", id);
+                if old["name"] == name
+                    && old["parent_id"] == b["parent_id"]
+                    && old["sort_order"] == sort
+                {
+                    return Ok(old);
+                }
+            }
             let row = if create {
                 c.insert("knowledge_folders",json!({"project_id": p,"parent_id": b["parent_id"],"name": name,"sort_order": sort})).await?
             } else {
@@ -297,7 +315,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                     id
                 )
             };
-            c.record(
+            c.audit(
                 if create {
                     "folder_created"
                 } else {

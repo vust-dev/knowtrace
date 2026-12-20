@@ -270,7 +270,17 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
             obj.entry("sharing_enabled").or_insert(json!(false));
         }
         "audit_logs" => {
-            for key in ["actor_id", "client_ip", "request_id", "context"] {
+            for key in [
+                "actor_id",
+                "client_ip",
+                "request_id",
+                "context",
+                "audit_only",
+                "source_kind",
+                "source_token_id",
+                "source_token_name",
+                "revision_id",
+            ] {
                 obj.entry(key).or_insert(V::Null);
             }
         }
@@ -481,17 +491,7 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
                 AND r.document_id=d.id)"
         ) == 0,
     )?;
-    exec!(
-        c,
-        "UPDATE audit_logs SET actor_id=(SELECT id
-            FROM users
-            WHERE username=actor)
-            WHERE actor_id IS NULL
-            AND action NOT IN ('share_failed','login_failed','backup','restore','instance_restore','cleanup_auto')
-            AND (SELECT count(*)
-            FROM users
-            WHERE username=actor)=1"
-    );
+    // 缺少稳定操作人 ID 的旧记录仅供管理员审计，不按同名账号补认。
     let attachments = rows!(c, "SELECT * FROM attachments");
     valid(z.len() == attachments.len() + 2)?;
     for a in attachments {

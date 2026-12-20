@@ -146,7 +146,18 @@ fn check_revision(d: &V, b: &V) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>) -> Result<V> {
+pub(super) async fn save(c: &mut Ctx, d: V, b: &V, source: Option<&str>) -> Result<V> {
+    save_as(c, d, b, source, None).await
+}
+
+/// 复合写入以实际业务动作记一次，恢复修订由调用方记录原版本。
+pub(super) async fn save_as(
+    c: &mut Ctx,
+    mut d: V,
+    b: &V,
+    source: Option<&str>,
+    action: Option<&str>,
+) -> Result<V> {
     check_revision(&d, b)?;
     let before = d.clone();
     for k in ["folder_id", "links", "status", "tags"] {
@@ -249,16 +260,16 @@ pub(super) async fn save(c: &mut Ctx, mut d: V, b: &V, source: Option<&str>) -> 
     if d["status"] == "draft" {
         shares::invalidate(c).await?;
     }
-    c.record(
-        if old.is_null() {
+    if source.is_none() {
+        let kind = action.unwrap_or(if old.is_null() {
             "document_created"
+        } else if before["links"] != d["links"] {
+            "document_links_updated"
         } else {
             "document_updated"
-        },
-        b.s("title"),
-        id,
-    )
-    .await?;
+        });
+        c.audit(kind, b.s("title"), id).await?;
+    }
     let result = describe(c, id).await?;
     let mut text = index_text(&result);
     for tag in d.list("tags") {
@@ -322,7 +333,7 @@ async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
             if preview {
                 removed.push(json!({"id": a["id"],"name": a["original_filename"]}));
             } else {
-                files::remove(c, &a).await?;
+                files::remove(c, &a, false).await?;
                 removed.push(a["id"].clone());
             }
         }
@@ -449,8 +460,10 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
                 c.me.s("id"),
                 id
             );
-            c.record("memo_converted", m.s("title"), id).await?;
-            return save(c, d, &data, None).await;
+            return save_as(c, d, &data, None, Some("memo_published")).await;
+        }
+        if m["title"] == b["title"] && m["content"] == b["content"] && m["status"] == status {
+            return Ok(m);
         }
         exec!(
             c,
@@ -469,7 +482,7 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
         &format!("{}\n{}", b.s("title"), b.s("content")),
     )
     .await?;
-    c.record(
+    c.audit(
         if i.op == Op::NewNote {
             "memo_created"
         } else {

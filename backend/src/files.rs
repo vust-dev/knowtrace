@@ -242,12 +242,18 @@ pub async fn remove_project_attachments(c: &mut Ctx, project_id: &str) -> Result
     Ok(())
 }
 
-pub async fn remove(c: &mut Ctx, a: &V) -> Result<()> {
+/// 主动删除附件才进入个人操作记录，级联清理仅供系统审计。
+pub async fn remove(c: &mut Ctx, a: &V, direct: bool) -> Result<()> {
     let id = a.s("id");
     exec!(c, "DELETE FROM search_index WHERE resource=?", id);
     exec!(c, "DELETE FROM attachments WHERE id=?", id);
-    c.audit("attachment_deleted", a.s("original_filename"), id)
-        .await?;
+    if direct && a["draft_id"].is_null() {
+        c.audit("attachment_deleted", a.s("original_filename"), id)
+            .await?;
+    } else {
+        c.audit_only("attachment_deleted", a.s("original_filename"), id)
+            .await?;
+    }
     c.files.deleted.push(path(&c.cfg.data, id)?);
     Ok(())
 }
@@ -265,7 +271,7 @@ pub async fn finish_uploads(c: &mut Ctx, p: &str, draft: &str, content: &str) ->
             exec!(c, "UPDATE attachments SET draft_id=NULL WHERE id=?", id);
             c.index("attachment", id, a.s("original_filename")).await?;
         } else if !referenced(c, id, None, None).await? {
-            remove(c, &a).await?;
+            remove(c, &a, false).await?;
         }
     }
     Ok(())
@@ -452,8 +458,8 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 .without(&["draft_id"]);
             if p["draft_id"].is_null() {
                 c.index("attachment", &key, &f.name).await?;
+                c.audit("attachment_uploaded", &f.name, &key).await?;
             }
-            c.record("attachment_uploaded", &f.name, &key).await?;
             a["url"] = json!(format!("/api/v1/attachments/{key}/content"));
             Ok(a)
         }
@@ -478,7 +484,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 409,
                 "附件仍被正文、历史版本、备忘或草稿引用",
             )?;
-            remove(c, &a).await?;
+            remove(c, &a, true).await?;
             Ok(ok())
         }
         Op::DiscardDraft => {

@@ -129,6 +129,23 @@ impl Ctx {
         id: &str,
         context: Option<V>,
     ) -> Result<()> {
+        self.write_audit(action, target, id, context, false).await
+    }
+
+    /// 复合操作的附带事件仍供全站审计核查，个人页只展示主操作。
+    pub async fn audit_only(&mut self, action: &str, target: &str, id: &str) -> Result<()> {
+        self.write_audit(action, target, id, None, true).await
+    }
+
+    /// 来源直接取自认证上下文，不解析展示文本或请求参数。
+    async fn write_audit(
+        &mut self,
+        action: &str,
+        target: &str,
+        id: &str,
+        context: Option<V>,
+        audit_only: bool,
+    ) -> Result<()> {
         let mut label = target.to_owned();
         if self.token.is_object() {
             label += &format!(" · 令牌 {} ({})", self.token.s("name"), self.token.s("id"));
@@ -136,7 +153,9 @@ impl Ctx {
         let actor = self.me["username"].as_str().unwrap_or("-");
         exec!(
             self,
-            "INSERT INTO audit_logs(id,created_at,actor,actor_id,action,target,target_id,client_ip,request_id,context) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO audit_logs(id,created_at,actor,actor_id,action,target,target_id,client_ip,request_id,context,
+             audit_only,source_kind,source_token_id,source_token_name,revision_id)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT current_revision_id FROM documents WHERE id=? AND ? IN ('document_created','document_updated','document_links_updated','room_published','memo_published','memory_updated','memory_removed')))",
             uid(),
             now(),
             actor,
@@ -146,14 +165,13 @@ impl Ctx {
             (!id.is_empty()).then_some(id),
             self.source.as_ref().map(|s| &s.client_ip),
             self.source.as_ref().map(|s| &s.request_id),
-            context.map(|v| v.to_string())
+            context.map(|v| v.to_string()),
+            audit_only,
+            if self.token.is_object() { Some("token") } else {self.me["id"].as_str().map(|_| "session")},
+            self.token["id"].as_str(),
+            self.token["name"].as_str(),
+            id, action
         );
-        Ok(())
-    }
-    pub async fn record(&mut self, action: &str, target: &str, id: &str) -> Result<()> {
-        if self.token.is_object() {
-            self.audit(action, target, id).await?;
-        }
         Ok(())
     }
     pub async fn account(&mut self, id: &str) -> Result<V> {

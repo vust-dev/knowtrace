@@ -41,7 +41,9 @@ test("审计分页显示筛选总数、页码、范围和本页条数", async ({
   await jump.fill("3");
   await jump.press("Enter");
   await expect(footer).toContainText("第 21–23 条");
-  const search = page.getByPlaceholder("搜索操作人、IP、请求 ID 或对象");
+  const search = page.getByPlaceholder(
+    "搜索操作人、IP、请求 ID、记录编号或对象",
+  );
   await search.fill("admin");
   await search.press("Enter");
   await expect(footer).toContainText("共 12 条 · 第 1–10 条");
@@ -84,7 +86,9 @@ test("匿名分享失败可按 IP 查询、复制并查看审计快照", async (
     });
   });
   await page.goto("/#/settings/audit");
-  const search = page.getByPlaceholder("搜索操作人、IP、请求 ID 或对象");
+  const search = page.getByPlaceholder(
+    "搜索操作人、IP、请求 ID、记录编号或对象",
+  );
   await search.fill(ip);
   await search.press("Enter");
   const row = page.getByRole("row").filter({ hasText: "匿名访客" });

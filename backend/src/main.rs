@@ -35,6 +35,7 @@ mod contributions;
 mod files;
 mod knowledge;
 mod memory;
+mod personal;
 mod rooms;
 mod security;
 mod shares;

@@ -168,6 +168,8 @@ fn token_live_role_and_disable() {
         c.patch(format!("users/{uid}"), json!({"is_active":active}));
     }
     h.error("GET", "tokens/current", V::Null, 401);
+    assert_eq!(c.get("auth/me/activity?action=token_revoked"), json!([]));
+    assert_eq!(list(&c.get("system/audit?action=token_revoked")).len(), 1);
     assign("editor");
     let (t, h) = grant(&s.login(name), json!({"project_ids":[p]}));
     let plan = c.get(format!("users/{uid}/deletion"));

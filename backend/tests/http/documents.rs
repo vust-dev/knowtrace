@@ -258,6 +258,15 @@ fn document_activity() {
     let saved = api.patch(&url, body.clone());
     assert_eq!(saved["revision_number"], 1);
     assert_eq!(c.patch(&url, body)["updated_at"], saved["updated_at"]);
+    let personal = c.get("auth/me/activity?scope=agent");
+    assert_eq!(list(&personal).len(), 1);
+    assert_eq!(personal[0]["action"], "document_links_updated");
+    assert_eq!(personal[0]["revision_id"], revision(&doc));
+    assert!(!personal.to_string().contains("private"));
+    assert_eq!(
+        list(&c.get("auth/me/activity?action=document_links_updated")).len(),
+        1
+    );
     let entries = api.get(&log);
     assert_eq!(list(&entries).len(), 2);
     assert_eq!(entries[0]["created_at"], saved["updated_at"]);

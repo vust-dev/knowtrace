@@ -204,6 +204,15 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         Op::ToggleSharing => {
             c.access(id, "owner").await?;
             let enabled = b["enabled"] == true;
+            if count!(
+                c,
+                "SELECT count(*) FROM workspaces WHERE id=? AND sharing_enabled=?",
+                id,
+                enabled
+            ) > 0
+            {
+                return Ok(json!({"enabled":enabled}));
+            }
             let w = one!(
                 c,
                 "UPDATE workspaces SET sharing_enabled=? WHERE id=? RETURNING name",

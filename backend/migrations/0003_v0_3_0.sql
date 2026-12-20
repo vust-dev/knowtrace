@@ -54,3 +54,11 @@ JOIN projects p ON p.id=r.project_id
 JOIN effective_members e ON e.workspace_id=p.workspace_id AND e.user_id=m.user_id
 JOIN users u ON u.id=m.user_id
 WHERE m.left_at IS NULL AND u.is_active AND u.deleted_at IS NULL;
+
+-- 个人操作记录按操作人分页。保留来源令牌快照，旧事件不根据目标文本推断来源。
+ALTER TABLE audit_logs ADD COLUMN audit_only INTEGER;
+ALTER TABLE audit_logs ADD COLUMN source_kind TEXT;
+ALTER TABLE audit_logs ADD COLUMN source_token_id TEXT;
+ALTER TABLE audit_logs ADD COLUMN source_token_name TEXT;
+ALTER TABLE audit_logs ADD COLUMN revision_id TEXT;
+CREATE INDEX ix_audit_actor_time ON audit_logs(actor_id, created_at DESC, id DESC);

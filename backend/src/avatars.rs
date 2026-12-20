@@ -50,7 +50,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     }
     let user = c.me.s("id").to_owned();
     let value = &i.body["avatar"];
-    exec!(c, "DELETE FROM user_avatars WHERE user_id=?", &user);
+    if value == &c.me["avatar"] {
+        return Ok(json!({"avatar":value}));
+    }
     let mut avatar = value.clone();
     if let Some(s) = value.as_str() {
         let (preset, image) = if let Some(data) = s.strip_prefix(PREFIX) {
@@ -58,6 +60,17 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         } else {
             (Some(s), None)
         };
+        if let Some(ref data) = image
+            && let Some(old) = optional!(
+                c,
+                "SELECT id FROM user_avatars WHERE user_id=? AND image=?",
+                &user,
+                data
+            )
+        {
+            return Ok(json!({"avatar":old["id"]}));
+        }
+        exec!(c, "DELETE FROM user_avatars WHERE user_id=?", &user);
         let saved = c
             .insert(
                 "user_avatars",
@@ -67,6 +80,8 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         if preset.is_none() {
             avatar = saved["id"].clone();
         }
+    } else {
+        exec!(c, "DELETE FROM user_avatars WHERE user_id=?", &user);
     }
     let name = c.me.s("username").to_owned();
     c.audit("avatar_changed", &name, &user).await?;

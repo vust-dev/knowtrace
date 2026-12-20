@@ -228,12 +228,12 @@ pub async fn revoke(c: &mut Ctx, user: &str, id: Option<&str>) -> Result<()> {
         user,
         id
     ) {
-        c.audit(
-            "token_revoked",
-            &format!("{} ({})", row.s("name"), row.s("id")),
-            row.s("id"),
-        )
-        .await?;
+        let label = format!("{} ({})", row.s("name"), row.s("id"));
+        if id.is_some() {
+            c.audit("token_revoked", &label, row.s("id")).await?;
+        } else {
+            c.audit_only("token_revoked", &label, row.s("id")).await?;
+        }
     }
     Ok(())
 }
@@ -293,6 +293,9 @@ async fn update_token(c: &mut Ctx, i: &Input, scopes: &[V]) -> Result<V> {
         "added": grant_difference(&after, &before),
         "removed": grant_difference(&before, &after)
     });
+    if context.list("added").is_empty() && context.list("removed").is_empty() {
+        return Ok(after);
+    }
     c.audit_with_context(
         "token_updated",
         &format!("{} ({})", after.s("name"), i.id),

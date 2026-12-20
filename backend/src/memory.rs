@@ -158,6 +158,7 @@ async fn update(c: &mut Ctx, i: &Input) -> Result<V> {
     let active = old["enabled"] == true;
     if i.op == Op::RemoveContext {
         exec!(c, "DELETE FROM context_entries WHERE document_id=?", id);
+        c.audit("memory_removed", "移出记忆", id).await?;
         return record(c, &doc, "移出记忆", None, active).await;
     }
     let mut entry = if old.is_null() {
@@ -252,6 +253,7 @@ async fn update(c: &mut Ctx, i: &Input) -> Result<V> {
             id
         );
     }
+    c.audit("memory_updated", action, id).await?;
     record(
         c,
         &doc,

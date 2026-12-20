@@ -29,6 +29,7 @@ mod fields;
 mod memory;
 mod migration;
 mod permissions;
+mod personal;
 mod rooms;
 mod shares;
 mod skill;

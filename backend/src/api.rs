@@ -450,6 +450,15 @@ async fn run(
         url::form_urlencoded::parse(req.uri().query().unwrap_or("").as_bytes())
             .into_owned()
             .collect();
+    if op == Op::PersonalActivity {
+        check(
+            query
+                .keys()
+                .all(|key| spec.list("parameters").iter().any(|p| p.s("name") == key)),
+            422,
+            "不支持的操作记录筛选条件",
+        )?;
+    }
     for param in spec.list("parameters") {
         let k = param.s("name");
         if param["in"] != "query" && param["in"] != "path" {
@@ -589,6 +598,7 @@ async fn run(
         Op::CleanupStatus | Op::ConfigureCleanup | Op::RunCleanup => {
             Box::pin(cleanup::handle(&mut c, &i)).await
         }
+        Op::PersonalActivity => personal::list(&mut c, &i).await,
         Op::AuditLogs | Op::SystemInfo | Op::ConfigureSystem => {
             Box::pin(system::handle(&mut c, &i)).await
         }
@@ -786,6 +796,7 @@ pub enum Op {
     AssignRoles,
     SpaceRoles,
     RevokeSpaceRole,
+    PersonalActivity,
     AuditLogs,
     SystemInfo,
     ConfigureSystem,
@@ -921,6 +932,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("put", "/api/v1/users/{id}/roles") => Op::AssignRoles,
         ("get", "/api/v1/workspaces/{id}/roles") => Op::SpaceRoles,
         ("delete", "/api/v1/workspaces/{id}/roles/{role_id}") => Op::RevokeSpaceRole,
+        ("get", "/api/v1/auth/me/activity") => Op::PersonalActivity,
         ("get", "/api/v1/system/audit") => Op::AuditLogs,
         ("get", "/api/v1/system/backup") => Op::BackupStatus,
         ("put", "/api/v1/system/backup") => Op::SaveBackup,

@@ -1,3 +1,4 @@
+import { PersonalActivity } from "./PersonalActivity";
 import { AppearanceSettings } from "../festivals/Controls";
 import { Decoration } from "../festivals/Festivals";
 import { AvatarPicker } from "./AvatarPicker";
@@ -13,6 +14,7 @@ import {
   TeamOutlined,
   SafetyCertificateOutlined,
   AuditOutlined,
+  HistoryOutlined,
   SettingOutlined,
   LockOutlined,
   PaperClipOutlined,
@@ -63,6 +65,12 @@ export function Center({ me }: { me: User }) {
           name: "AI 接入",
           icon: <RobotOutlined />,
           body: <AiAccess />,
+        },
+        {
+          id: "activity",
+          name: "操作记录",
+          icon: <HistoryOutlined />,
+          body: <PersonalActivity userId={me.id} />,
         },
       ],
     },

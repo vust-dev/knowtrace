@@ -267,3 +267,19 @@
 .avatar-options button[aria-pressed="true"] {
   border-color: #167a64;
 }
+
+.activity-filter {
+  max-width: 55%;
+  padding: 0;
+  color: #057760;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  vertical-align: bottom;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.activity-filter:hover {
+  text-decoration: underline;
+}

@@ -1,3 +1,4 @@
+import { actions } from "./actions";
 import type { components } from "../api.generated";
 import { copyReference } from "../clipboard";
 import { CopyOutlined } from "@ant-design/icons";
@@ -17,81 +18,6 @@ import {
 } from "antd";
 import { date, readPage } from "../api";
 
-const actions: Record<string, string> = {
-  token_updated: "编辑访问令牌",
-  token_created: "创建访问令牌",
-  token_revoked: "撤销访问令牌",
-  document_created: "创建知识",
-  document_updated: "修改知识",
-  folder_created: "创建目录",
-  folder_updated: "修改目录",
-  folder_deleted: "删除目录",
-  memo_created: "创建备忘",
-  memo_updated: "修改备忘",
-  memo_converted: "沉淀备忘",
-  attachment_uploaded: "上传附件",
-  login: "登录成功",
-  share_failed: "分享密码错误",
-  share_created: "创建分享",
-  share_revoked: "撤销分享",
-  share_rotated: "重新生成分享",
-  sharing_enabled: "开启分享",
-  sharing_disabled: "关闭分享",
-  login_failed: "登录失败",
-  password_changed: "修改密码",
-  avatar_changed: "修改头像",
-  user_deleted: "删除用户",
-  user_created: "创建用户",
-  enabled: "启用账号",
-  disabled: "禁用账号",
-  role_created: "创建角色",
-  role_updated: "修改角色",
-  role_deleted: "删除角色",
-  role_joined: "分配角色",
-  space_role_removed: "撤销空间授权",
-  role_left: "移除角色",
-  member_owner: "授予所有者",
-  member_editor: "授予编辑者",
-  member_viewer: "授予只读",
-  member_remove: "移除直接授权",
-  workspace_created: "创建空间",
-  workspace_transferred: "交接空间所有权",
-  workspace_renamed: "重命名空间",
-  room_created: "创建协作室",
-  room_unarchived: "取消归档协作室",
-  room_deleted: "永久删除协作室",
-  room_archived: "归档协作室",
-  project_created: "创建项目",
-  project_deleted: "删除项目",
-  project_transferred: "转移项目",
-  project_renamed: "重命名项目",
-  project_purged: "彻底删除项目",
-  workspace_purged: "彻底删除空间",
-  project_recovered: "恢复项目",
-  document_deleted: "删除知识",
-  document_purged: "彻底删除知识",
-  document_recovered: "恢复知识",
-  revision_restored: "恢复版本",
-  attachment_deleted: "删除附件",
-  export: "导出项目",
-  instance_export: "导出全站数据",
-  instance_restore: "还原全站数据",
-  backup: "备份实例",
-  backup_untrusted: "取消备份证书信任",
-  backup_configured: "修改备份设置",
-  backup_manual: "手动备份",
-  backup_auto: "定时备份",
-  backup_pruned: "执行备份保留策略",
-  backup_prune_failed: "清理备份异常",
-  backup_warning: "备份成功，清理异常",
-  backup_success: "备份成功",
-  backup_failed: "备份失败",
-  restore: "恢复实例",
-  cleanup_settings: "修改清理策略",
-  cleanup_manual: "手动清理",
-  cleanup_auto: "自动清理",
-  system_settings: "修改系统设置",
-};
 type RecordRow = components["schemas"]["AuditRecord"];
 
 function actorName(row: RecordRow) {
@@ -141,10 +67,11 @@ export function Audit() {
   });
   return (
     <>
+      <p>查看全站关键操作，追踪权限变更与安全事件。</p>
       <div className="center-tools">
         <Input.Search
           allowClear
-          placeholder="搜索操作人、IP、请求 ID 或对象"
+          placeholder="搜索操作人、IP、请求 ID、记录编号或对象"
           onSearch={(v) => {
             find(v.trim());
             setPage(1);

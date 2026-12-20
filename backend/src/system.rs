@@ -54,7 +54,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         let q = p.s("q");
         let action = p.s("action");
         let condition = "WHERE (?1='' OR a.action=?1) AND (
-            ?2='' OR instr(lower(a.actor),lower(?2)) OR a.actor_id=?2
+            ?2='' OR instr(lower(a.actor),lower(?2)) OR a.actor_id=?2 OR a.id=?2
             OR instr(lower(a.client_ip),lower(?2)) OR a.request_id=?2
             OR instr(lower(a.target_id),lower(?2))
             OR (a.action NOT IN ('login_failed','share_failed') AND instr(lower(a.target),lower(?2)))
@@ -75,7 +75,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         let mut list = rows!(
             c,
             &format!(
-                "SELECT a.*,u.deleted_at IS NOT NULL actor_deleted
+                "SELECT a.id,a.actor,a.actor_id,a.action,a.target,a.target_id,a.client_ip,a.request_id,a.context,a.created_at,u.deleted_at IS NOT NULL actor_deleted
                     FROM audit_logs a
                     LEFT JOIN users u ON u.id=a.actor_id {condition}
                     ORDER BY a.created_at DESC,a.id DESC
