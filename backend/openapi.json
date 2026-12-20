@@ -6531,6 +6531,283 @@
           }
         }
       }
+    },
+    "/api/v1/projects/{id}/rooms/{room_id}/images": {
+      "post": {
+        "operationId": "UploadRoomImage",
+        "description": "列出成员及在线状态。保留退出者署名。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomImage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "summary": "UploadRoomImage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_v1_projects__id__attachments_post"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "RoomImages",
+        "description": "列出成员及在线状态。保留退出者署名。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "position",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoomImage"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "summary": "RoomImages"
+      }
+    },
+    "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}": {
+      "get": {
+        "operationId": "ReadRoomImage",
+        "description": "列出成员及在线状态。保留退出者署名。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "summary": "ReadRoomImage"
+      }
+    },
+    "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}/attachment": {
+      "post": {
+        "operationId": "SaveRoomImage",
+        "description": "列出成员及在线状态。保留退出者署名。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "summary": "SaveRoomImage"
+      }
     }
   },
   "components": {
@@ -8407,6 +8684,9 @@
           },
           "rooms": {
             "type": "boolean"
+          },
+          "room_images": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9853,6 +10133,14 @@
             "items": {
               "$ref": "#/components/schemas/RoomReference"
             }
+          },
+          "image_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -9963,7 +10251,7 @@
           },
           "content": {
             "type": "string",
-            "minLength": 1,
+            "minLength": 0,
             "maxLength": 8000
           },
           "mentions": {
@@ -9984,6 +10272,14 @@
             "maxItems": 20,
             "items": {
               "$ref": "#/components/schemas/RoomReferenceInput"
+            }
+          },
+          "image_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         },
@@ -10046,6 +10342,14 @@
           "base_revision_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "image_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -10172,6 +10476,40 @@
           "parent_id",
           "source",
           "index"
+        ]
+      },
+      "RoomImage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "ordinal": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "width",
+          "height",
+          "size"
         ]
       }
     },

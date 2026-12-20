@@ -13,10 +13,10 @@ pub const DEFAULT_EXTENSIONS: &[&str] = &[
 ];
 pub struct Upload {
     pub file: NamedTempFile,
-    name: String,
-    size: i64,
-    sha: String,
-    head: Vec<u8>,
+    pub name: String,
+    pub size: i64,
+    pub sha: String,
+    pub head: Vec<u8>,
 }
 
 pub async fn max_bytes(app: &App, restore: bool) -> Result<i64> {
@@ -34,8 +34,11 @@ pub async fn max_bytes(app: &App, restore: bool) -> Result<i64> {
     Ok(limit)
 }
 
-pub async fn receive(req: Request, app: &App, restore: bool) -> Result<Upload> {
-    let limit = max_bytes(app, restore).await?;
+pub async fn receive(req: Request, app: &App, restore: bool, room_image: bool) -> Result<Upload> {
+    let mut limit = max_bytes(app, restore).await?;
+    if room_image {
+        limit = limit.min(20 * 1024 * 1024);
+    }
     if let Some(size) = req
         .headers()
         .get("content-length")
@@ -127,7 +130,7 @@ fn upload_name(name: &str) -> String {
     "file".into()
 }
 
-fn extension(name: &str) -> Result<String> {
+pub fn extension(name: &str) -> Result<String> {
     let (stem, suffix) = name
         .rsplit_once('.')
         .ok_or_else(|| error(400, "附件缺少扩展名"))?;
@@ -181,7 +184,7 @@ pub fn mime(name: &str, head: &[u8]) -> Result<&'static str> {
 #[derive(Default)]
 pub struct Changes {
     pub added: Vec<PathBuf>,
-    deleted: Vec<PathBuf>,
+    pub deleted: Vec<PathBuf>,
 }
 
 impl Changes {
@@ -231,7 +234,7 @@ pub async fn referenced(
 }
 
 pub async fn remove_project_attachments(c: &mut Ctx, project_id: &str) -> Result<()> {
-    let ids = sqlx::query_scalar::<_, String>("SELECT id FROM attachments WHERE project_id=?")
+    let ids = sqlx::query_scalar::<_, String>("SELECT id FROM attachments WHERE project_id=?1 UNION ALL SELECT i.id FROM room_images i JOIN rooms r ON r.id=i.room_id WHERE r.project_id=?1")
         .bind(project_id)
         .fetch_all(&mut *c.tx)
         .await?;

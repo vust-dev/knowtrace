@@ -81,14 +81,17 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
     }
     if i.headers.contains_key("authorization") {
         let scope = match i.op {
-            Op::Rooms
+            Op::RoomImages
+            | Op::ReadRoomImage
+            | Op::SaveRoomImage
+            | Op::Rooms
             | Op::JoinRoom
             | Op::LeaveRoom
             | Op::RoomMembers
             | Op::RoomMessages
             | Op::RoomEvents
             | Op::ReadRoomThrough => "room:read",
-            Op::SendRoomMessage | Op::PublishRoomKnowledge => "room:send",
+            Op::UploadRoomImage | Op::SendRoomMessage | Op::PublishRoomKnowledge => "room:send",
             Op::CreateRoom | Op::ArchiveRoom | Op::UnarchiveRoom => "room:manage",
             Op::AddContext | Op::EditContext | Op::RemoveContext | Op::ContextHistory => {
                 "context:manage"

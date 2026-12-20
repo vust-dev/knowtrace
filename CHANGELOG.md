@@ -9,6 +9,7 @@
 ### Added
 
 - **知识目录**　可拖动目录和文章调整层级与同组顺序，项目成员共享排序。[#25](https://github.com/vust-dev/knowtrace/issues/25)
+- **协作室**　支持发送、预览和转存原图，整理知识时可选图。Skill 按明确指定的范围读写图片。[#26](https://github.com/vust-dev/knowtrace/issues/26)
 
 ### Fixed
 

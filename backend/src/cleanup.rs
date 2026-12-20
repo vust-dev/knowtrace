@@ -224,6 +224,7 @@ async fn due(c: &mut Ctx, at: DateTime<Utc>) -> Result<Option<Policy>> {
 
 async fn tick(app: &App, at: DateTime<Utc>) -> Result<()> {
     let mut read = api::context(app, false).await?;
+    let abandoned=optional!(read,"SELECT id FROM room_images WHERE message_id IS NULL AND unixepoch(created_at)<unixepoch()-86400 LIMIT 1").is_some();
     let ready = due(&mut read, at).await?.is_some();
     let expired = optional!(
         read,
@@ -235,6 +236,17 @@ async fn tick(app: &App, at: DateTime<Utc>) -> Result<()> {
         sqlx::query("DELETE FROM context_changes WHERE changed_at<unixepoch()-90*86400")
             .execute(&app.pool)
             .await?;
+    }
+    if abandoned {
+        let mut c = api::context(app, true).await?;
+        for a in rows!(
+            c,
+            "DELETE FROM room_images WHERE message_id IS NULL AND unixepoch(created_at)<unixepoch()-86400 RETURNING id"
+        ) {
+            c.files.deleted.push(files::path(&c.cfg.data, a.s("id"))?);
+        }
+        c.tx.commit().await?;
+        c.files.finish();
     }
     if !ready {
         return Ok(());

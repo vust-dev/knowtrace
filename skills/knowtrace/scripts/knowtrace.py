@@ -2,6 +2,7 @@
 
 import argparse
 import getpass
+import hashlib
 import http.client
 import json
 import os
@@ -76,7 +77,15 @@ class Client:
         self.url = url
         self.headers = {"Authorization": "Bearer " + key, "X-KnowTrace": "1"}
 
-    def call(self, path: str, method: str = "GET", data=None, **params):
+    def call(
+        self,
+        path: str,
+        method: str = "GET",
+        data=None,
+        *,
+        output: Path | None = None,
+        **params,
+    ):
         """发送 API 请求，不向重定向地址转发凭证。"""
         u = urlsplit(self.url)
         host = u.hostname
@@ -106,6 +115,15 @@ class Client:
             r = conn.getresponse()
             if 300 <= r.status < 400:
                 raise Failure("不跟随重定向，请使用服务的最终地址")
+            if output is not None and r.status == 200:
+                if not r.getheader("Content-Type", "").startswith("image/"):
+                    raise Failure("原图响应无效")
+                raw = r.read(20 * 1024 * 1024 + 1)
+                if not raw or len(raw) != int(r.getheader("Content-Length", "-1")):
+                    raise Failure("图片不完整或超限")
+                with output.open("xb") as dest:
+                    dest.write(raw)
+                return {"path": str(output), "bytes": len(raw)}
             try:
                 result = json.loads(r.read())
             except ValueError:
@@ -114,6 +132,10 @@ class Client:
                 raise Failure(
                     result.get("message", "请求失败"), result.get("code", str(r.status))
                 )
+            if "/rooms/" in path and isinstance(result, dict):
+                for item in result.get("items", [result]):
+                    if "image_ids" in item:
+                        item["image_count"] = len(item.pop("image_ids"))
             return result
         finally:
             conn.close()
@@ -712,6 +734,8 @@ def room_parser(commands):
         "members",
         "read",
         "wait",
+        "images",
+        "image",
         "ack",
         "send",
         "leave",
@@ -739,6 +763,12 @@ def room_parser(commands):
                 cmd.add_argument(
                     "--positions", type=int, nargs="+", help="按序号回查普通消息"
                 )
+        if name in ("images", "image"):
+            cmd.add_argument("--position", type=int, required=name == "image")
+        if name == "image":
+            cmd.add_argument("--number", type=int, required=True)
+            cmd.add_argument("--output", type=Path, required=True)
+            cmd.add_argument("--snapshot", help="用户确认的清单摘要")
         if name == "ack":
             cmd.add_argument("--position", type=int, required=True)
         if name in ("send", "publish"):
@@ -748,8 +778,11 @@ def room_parser(commands):
                 required=True,
                 help="本次操作 UUID，重试时复用",
             )
-            cmd.add_argument("--file", required=True, help="正文文件或 - 读取标准输入")
+            cmd.add_argument(
+                "--file", required=name == "publish", help="正文文件或 - 读取标准输入"
+            )
         if name == "send":
+            cmd.add_argument("--image", type=Path, action="append", default=[])
             cmd.add_argument("--mention", type=ident, action="append", default=[])
             cmd.add_argument("--reply-to", type=ident)
             cmd.add_argument(
@@ -769,7 +802,12 @@ def room_parser(commands):
 
 def room_command(api: Client, a: argparse.Namespace, base: str):
     """等待按总时限分段，读取与已读确认分离，超时不隐式推进游标。"""
-    if not api.call("capabilities").get("rooms"):
+    capabilities = api.call("capabilities")
+    if (
+        a.action in ("images", "image") or getattr(a, "image", None)
+    ) and not capabilities.get("room_images"):
+        raise Failure("服务未启用协作室图片，已停止操作")
+    if not capabilities.get("rooms"):
         raise Failure("当前服务不支持协作室，可继续使用文章联调", "UNSUPPORTED")
     path = base + "rooms"
     if a.action == "list":
@@ -789,6 +827,39 @@ def room_command(api: Client, a: argparse.Namespace, base: str):
             },
         )
     data = {"member_id": a.member}
+    if a.action in ("images", "image"):
+        # 只列元数据。按消息或整个房间确认时，摘要绑定范围、成员和图片顺序。
+        scope = a.position
+        if a.action == "image" and a.snapshot and a.snapshot.startswith("room-"):
+            scope = None
+        images = api.call(path + "images", position=scope, **data)
+        snapshot = ("room-" if scope is None else "message-") + hashlib.sha256(
+            json.dumps([path, a.member, scope, images], sort_keys=True).encode()
+        ).hexdigest()
+        if a.action == "images":
+            return {
+                "count": len(images),
+                "bytes": sum(x["size"] for x in images),
+                "pixels": sum(x["width"] * x["height"] for x in images),
+                "snapshot": snapshot,
+                "positions": sorted({x["position"] for x in images})[:20],
+                "notice": "未读取图片。全量读取前先向用户确认数量和范围。",
+            }
+        if a.snapshot and snapshot != a.snapshot:
+            raise Failure("图片范围已改变，请重新统计并确认")
+        selected = next(
+            (
+                x
+                for x in images
+                if x["position"] == a.position and x["ordinal"] + 1 == a.number
+            ),
+            None,
+        )
+        if not selected:
+            raise Failure("指定图片不存在")
+        return api.call(
+            path + "images/" + ident(selected["id"]), output=a.output, **data
+        )
     if a.action == "members":
         return api.call(path + "members", **data)
     if a.action == "leave":
@@ -820,7 +891,15 @@ def room_command(api: Client, a: argparse.Namespace, base: str):
                     **result,
                     "timed_out": not result["items"] and not result["archived"],
                 }
-    data.update(operation_id=a.operation_id, content=body(a.file))
+    data.update(operation_id=a.operation_id, content=body(a.file) if a.file else "")
+    if a.action == "send" and a.image:
+        for file in a.image:
+            if not file.is_file() or file.stat().st_size > 20 * 1024 * 1024:
+                raise Failure("指定图片无效或超过 20 MiB")
+        data["image_ids"] = [
+            api.call(path + "images", "POST", file, member_id=a.member)["id"]
+            for file in a.image
+        ]
     if a.action == "send":
         if a.reference:
             # 使用 UTF-16 位置与 Web 文本框对齐，补充平面字符占两个单元。

@@ -15,7 +15,7 @@ clap = { version = "4", features = ["derive"] }
 flate2 = "1"
 fs2 = "0.4"
 hmac = "0.12"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg","png","webp"] }
 ipnet = "2"
 jsonschema = { version = "0.37", default-features = false }
 mime_guess = "2"

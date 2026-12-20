@@ -346,3 +346,49 @@ fn rooms_article_references() {
     }
     assert_eq!(c.get(format!("{url}?positions=1"))["items"][0], posted);
 }
+
+/// 原图不通过普通附件暴露；同一操作重放只发送一次，转存后独立保留。
+#[test]
+fn room_image_lifecycle() {
+    let (_s, c, _, p) = owner();
+    let root = format!("projects/{p}/rooms");
+    let r = format!("{root}/{}", id(&c.post(&root, json!({"name":"图片"}))));
+    c.post(format!("{r}/join"), json!({}));
+    let imgs = format!("{r}/images");
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(16, 10)
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    let raw = bytes.into_inner();
+    let a = decode(c.upload(&imgs, "screen.png", raw.clone()));
+    let file = format!("{imgs}/{}", id(&a));
+    c.error("GET", &file, V::Null, 404);
+    let body =
+        json!({"operation_id":uuid::Uuid::new_v4().to_string(),"content":"","image_ids":[id(&a)]});
+    let sent = c.post(format!("{r}/messages"), body.clone());
+    assert_eq!(c.post(format!("{r}/messages"), body), sent);
+    assert_eq!(sent["image_ids"][0], id(&a));
+    assert_eq!(c.get(&imgs)[0]["width"], 16);
+    assert_eq!(
+        c.request("GET", &file)
+            .send()
+            .unwrap()
+            .bytes()
+            .unwrap()
+            .as_ref(),
+        raw
+    );
+    assert_eq!(c.get(format!("projects/{p}/attachments")), json!([]));
+    let saved = c.post(format!("{file}/attachment"), V::Null);
+    c.post(format!("{r}/archive"), V::Null);
+    c.post(format!("{r}/delete"), json!({"name":"图片"}));
+    assert_eq!(
+        c.request("GET", format!("attachments/{}/content", id(&saved)))
+            .send()
+            .unwrap()
+            .bytes()
+            .unwrap()
+            .as_ref(),
+        raw
+    );
+}

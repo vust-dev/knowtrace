@@ -23,6 +23,7 @@ const TABLES: &[&str] = &[
     "rooms",
     "room_members",
     "room_messages",
+    "room_images",
     "annotations",
     "document_feedback",
     "attachments",
@@ -118,10 +119,17 @@ async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) 
                 .is_none(),
         "数据库完整性检查失败"
     );
-    for row in sqlx::query("SELECT id,size,sha256 FROM attachments")
-        .fetch_all(&copy)
-        .await?
-    {
+    let has_images = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='room_images'",
+    )
+    .fetch_one(&copy)
+    .await?
+        > 0;
+    let mut files_sql = "SELECT id,size,sha256 FROM attachments".to_string();
+    if has_images {
+        files_sql.push_str(" UNION ALL SELECT id,size,sha256 FROM room_images");
+    }
+    for row in sqlx::query(&files_sql).fetch_all(&copy).await? {
         let a = db::row_json(row)?;
         let key = a.s("id");
         let dst = files::path(&stage, key)?;
@@ -226,7 +234,10 @@ async fn export(c: &mut Ctx) -> Result<V> {
         }
         counts[table] = json!(n);
     }
-    for a in rows!(c, "SELECT id,size,sha256 FROM attachments") {
+    for a in rows!(
+        c,
+        "SELECT id,size,sha256 FROM attachments UNION ALL SELECT id,size,sha256 FROM room_images"
+    ) {
         let key = a.s("id");
         z.start_file(format!("attachments/{key}"), files::options())?;
         checked_copy(File::open(files::path(&c.cfg.data, key)?)?, &mut z, &a)?;
@@ -412,6 +423,7 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         "rooms",
         "room_members",
         "room_messages",
+        "room_images",
         "annotations",
         "document_feedback",
         "cleanup_policies",
@@ -495,7 +507,10 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         ) == 0,
     )?;
     // 缺少稳定操作人 ID 的旧记录仅供管理员审计，不按同名账号补认。
-    let attachments = rows!(c, "SELECT * FROM attachments");
+    let attachments = rows!(
+        c,
+        "SELECT id,size,sha256,original_filename,content_type FROM attachments UNION ALL SELECT id,size,sha256,original_filename,content_type FROM room_images"
+    );
     valid(z.len() == attachments.len() + 2)?;
     for a in attachments {
         let id = a.s("id");

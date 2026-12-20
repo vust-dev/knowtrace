@@ -14,6 +14,7 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
                 | "changes"
                 | "tags"
                 | "mentions"
+                | "image_ids"
                 | "article_refs"
                 | "links"
                 | "body"

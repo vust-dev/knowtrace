@@ -437,7 +437,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "rooms":true,"project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
+            "rooms":true,"room_images":true,"project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
     }
@@ -495,7 +495,7 @@ async fn run(
     }
     let mut body = json!({});
     let mut request_stream = Some(req);
-    let multipart = matches!(op, Op::Upload | Op::RestoreInstance);
+    let multipart = matches!(op, Op::Upload | Op::UploadRoomImage | Op::RestoreInstance);
     let request = &spec["requestBody"];
     if !multipart && !request.is_null() {
         let limit = if op == Op::SetAvatar {
@@ -551,7 +551,15 @@ async fn run(
             preflight.project(&i.id, "editor", false).await?;
             preflight.tx.rollback().await?;
         }
-        i.upload = Some(files::receive(request_stream.unwrap(), &app, restore).await?);
+        i.upload = Some(
+            files::receive(
+                request_stream.unwrap(),
+                &app,
+                restore,
+                op == Op::UploadRoomImage,
+            )
+            .await?,
+        );
     }
     let write =
         method != "get" || i.headers.contains_key("authorization") || op == Op::ExportProject;
@@ -564,7 +572,11 @@ async fn run(
         return Box::pin(rooms::listen(app, c, i)).await;
     }
     let result = match op {
-        Op::Rooms
+        Op::UploadRoomImage
+        | Op::RoomImages
+        | Op::ReadRoomImage
+        | Op::SaveRoomImage
+        | Op::Rooms
         | Op::CreateRoom
         | Op::JoinRoom
         | Op::LeaveRoom
@@ -753,6 +765,11 @@ pub enum Op {
     RoomMembers,
     RoomMessages,
     SendRoomMessage,
+    UploadRoomImage,
+    RoomImages,
+    ReadRoomImage,
+    SaveRoomImage,
+
     ReadRoomThrough,
     RoomEvents,
     ProjectRoomEvents,
@@ -880,6 +897,12 @@ pub enum Op {
 fn operation(method: &str, path: &str) -> Op {
     match (method, path) {
         ("get", "/api/v1/projects/{id}/room-events") => Op::ProjectRoomEvents,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/images") => Op::UploadRoomImage,
+        ("get", "/api/v1/projects/{id}/rooms/{room_id}/images") => Op::RoomImages,
+        ("get", "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}") => Op::ReadRoomImage,
+        ("post", "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}/attachment") => {
+            Op::SaveRoomImage
+        }
         ("get", "/api/v1/projects/{id}/rooms") => Op::Rooms,
         ("post", "/api/v1/projects/{id}/rooms") => Op::CreateRoom,
         ("post", "/api/v1/projects/{id}/rooms/{room_id}/join") => Op::JoinRoom,

@@ -70,7 +70,7 @@ fn append(
 pub async fn create(app: &App, base: &Path, password: Option<&str>) -> Result<PathBuf> {
     let bytes: i64 = sqlx::query_scalar(
         "SELECT coalesce(sum(size),0) + (SELECT page_count FROM pragma_page_count)
-         * (SELECT page_size FROM pragma_page_size) FROM attachments",
+         * (SELECT page_size FROM pragma_page_size) + (SELECT coalesce(sum(size),0) FROM room_images) FROM attachments",
     )
     .fetch_one(&app.pool)
     .await?;

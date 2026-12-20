@@ -1,5 +1,6 @@
 //! 项目协作室。消息和回执以 SQLite 为准，进程内通知只用于唤醒在线客户端。
 use super::*;
+mod images;
 use std::sync::{LazyLock, Mutex};
 use tokio::{io::AsyncWriteExt, sync::broadcast, time::Instant};
 
@@ -152,7 +153,7 @@ async fn join(c: &mut Ctx, i: &Input) -> Result<V> {
 
 // 根据文章关联识别新旧回执，避免误判普通发言。
 const MESSAGES: &str =
-    "SELECT CASE WHEN x.document_id IS NULL THEN 'message' ELSE 'receipt' END AS kind,x.id,x.room_id,x.document_id,x.revision_id,x.position,x.author_id,x.content,x.mentions,x.article_refs,x.reply_to,x.created_at,
+    "SELECT CASE WHEN x.document_id IS NULL THEN 'message' ELSE 'receipt' END AS kind,x.id,x.room_id,x.document_id,x.revision_id,x.position,x.author_id,x.content,(SELECT json_group_array(a.id ORDER BY ordinal) FROM room_images a WHERE a.message_id=x.id) AS image_ids,x.mentions,x.article_refs,x.reply_to,x.created_at,
     q.author_id AS reply_author_id,substr(q.content,1,180) AS reply_content FROM room_messages x LEFT JOIN room_messages q
     ON q.room_id=x.room_id AND q.id=x.reply_to WHERE x.room_id=?";
 
@@ -285,7 +286,12 @@ async fn freeze_references(
 async fn send(c: &mut Ctx, i: &Input, member: &str, archived: bool) -> Result<V> {
     let b = &i.body;
     let room = i.params.s("room_id");
-    let content = b.s("content").trim();
+    let label = format!("[{} 张图片]", b.list("image_ids").len());
+    let content = if b.s("content").trim().is_empty() && !b.list("image_ids").is_empty() {
+        &label
+    } else {
+        b.s("content").trim()
+    };
     valid(!content.is_empty())?;
     let mentions = b.list("mentions");
     let key = b.s("operation_id");
@@ -299,6 +305,7 @@ async fn send(c: &mut Ctx, i: &Input, member: &str, archived: bool) -> Result<V>
         check(
             old["document_id"].is_null()
                 && old["content"] == content
+                && old.list("image_ids") == b.list("image_ids")
                 && same_references(old.list("article_refs"), b.list("article_refs"))
                 && old["mentions"] == json!(mentions)
                 && old["reply_to"] == b["reply_to"],
@@ -333,6 +340,7 @@ async fn send(c: &mut Ctx, i: &Input, member: &str, archived: bool) -> Result<V>
     exec!(c,"INSERT INTO room_messages(id,room_id,position,author_id,operation_id,content,mentions,reply_to,article_refs,created_at)
         SELECT ?,?,coalesce(max(position),0)+1,?,?,?,?,?,?,? FROM room_messages WHERE room_id=?",
         &id,room,member,key,content,ids,b["reply_to"].as_str(),json!(refs).to_string(),now(),room);
+    images::bind(c, i, member, &id).await?;
     Ok(one!(c, &format!("{MESSAGES} AND x.id=?"), room, id))
 }
 
@@ -345,7 +353,15 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     let project = c
         .project(
             &i.id,
-            if manage || matches!(i.op, Op::SendRoomMessage | Op::PublishRoomKnowledge) {
+            if manage
+                || matches!(
+                    i.op,
+                    Op::UploadRoomImage
+                        | Op::SaveRoomImage
+                        | Op::SendRoomMessage
+                        | Op::PublishRoomKnowledge
+                )
+            {
                 "editor"
             } else {
                 "viewer"
@@ -391,6 +407,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             c.access(project.s("workspace_id"), "owner").await?;
             check(archived, 409, "请先归档协作室")?;
             check(i.body.s("name") == r.s("name"), 422, "协作室名称不匹配")?;
+            for a in rows!(c, "SELECT id FROM room_images WHERE room_id=?", room) {
+                c.files.deleted.push(files::path(&c.cfg.data, a.s("id"))?);
+            }
             exec!(c, "DELETE FROM rooms WHERE id=?", room);
             c.audit("room_deleted", r.s("name"), room).await?;
             return Ok(ok());
@@ -424,6 +443,13 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     }
     let member = identity(c, i).await?;
     match i.op {
+        Op::UploadRoomImage => {
+            check(!archived, 409, "协作室已归档")?;
+            images::upload(c, i, &member).await
+        }
+        Op::RoomImages => images::list(c, i).await,
+        Op::ReadRoomImage => images::get(c, i).await,
+        Op::SaveRoomImage => images::copy(c, i, i.params.s("image_id"), None).await,
         Op::LeaveRoom => {
             exec!(
                 c,
@@ -610,12 +636,14 @@ async fn publish(c: &mut Ctx, i: &Input, member: &str, archived: bool) -> Result
         .map(i64::to_string)
         .collect::<Vec<_>>()
         .join(",");
+    let mut body = b.s("content").trim().to_owned();
+    for key in b.list("image_ids") {
+        let image = images::copy(c, i, key.as_str().context("image")?, Some(&positions)).await?;
+        body.push_str(&format!("\n\n![协作室图片]({})", image.s("url")));
+    }
     let content = format!(
         "{}\n\n> 来源：[协作室讨论 · 消息 {}](/#/rooms/{}?positions={})",
-        b.s("content").trim(),
-        csv,
-        room,
-        csv
+        body, csv, room, csv
     );
     let mut payload = json!({"content":content,"change_summary":"整理协作室讨论"});
     let doc = if let Some(id) = target {

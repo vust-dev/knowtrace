@@ -1795,6 +1795,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/rooms/{room_id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RoomImages
+         * @description 列出成员及在线状态。保留退出者署名。
+         */
+        get: operations["RoomImages"];
+        put?: never;
+        /**
+         * UploadRoomImage
+         * @description 列出成员及在线状态。保留退出者署名。
+         */
+        post: operations["UploadRoomImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ReadRoomImage
+         * @description 列出成员及在线状态。保留退出者署名。
+         */
+        get: operations["ReadRoomImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/rooms/{room_id}/images/{image_id}/attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * SaveRoomImage
+         * @description 列出成员及在线状态。保留退出者署名。
+         */
+        post: operations["SaveRoomImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2365,6 +2429,7 @@ export interface components {
             project_context?: boolean;
             personal_drafts?: boolean;
             rooms?: boolean;
+            room_images?: boolean;
         };
         ProfileSummary: {
             id: string;
@@ -2698,6 +2763,7 @@ export interface components {
             /** @enum {string} */
             kind: "message" | "receipt";
             article_refs: components["schemas"]["RoomReference"][];
+            image_ids?: string[];
         };
         RoomPage: {
             items: components["schemas"]["RoomMessage"][];
@@ -2731,6 +2797,7 @@ export interface components {
             /** Format: uuid */
             reply_to?: string;
             article_refs?: components["schemas"]["RoomReferenceInput"][];
+            image_ids?: string[];
         };
         RoomOK: {
             ok: boolean;
@@ -2750,6 +2817,7 @@ export interface components {
             document_id?: string;
             /** Format: uuid */
             base_revision_id?: string;
+            image_ids?: string[];
         };
         /** @description 正文去除首尾空白后的 UTF-16 区间，起点包含，终点不包含。省略修订时由服务端在发送时固定。 */
         RoomReferenceInput: {
@@ -2782,6 +2850,16 @@ export interface components {
             source: string[];
             target?: string[];
             index: number;
+        };
+        RoomImage: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            width: number;
+            height: number;
+            size: number;
+            position?: number;
+            ordinal?: number;
         };
     };
     responses: never;
@@ -7215,6 +7293,150 @@ export interface operations {
             };
             /** @description 输入无效 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    RoomImages: {
+        parameters: {
+            query?: {
+                member_id?: string;
+                position?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomImage"][];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    UploadRoomImage: {
+        parameters: {
+            query?: {
+                member_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_v1_projects__id__attachments_post"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomImage"];
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    ReadRoomImage: {
+        parameters: {
+            query?: {
+                member_id?: string;
+                preview?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SaveRoomImage: {
+        parameters: {
+            query?: {
+                member_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                room_id: string;
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description 401 未登录，403 权限不足，404 不可见，409 冲突，422 输入无效 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

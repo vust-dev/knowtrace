@@ -1,3 +1,9 @@
+import {
+  RoomImages,
+  PendingImages,
+  ImagePicker,
+  useRoomImages,
+} from "./RoomImages";
 import { fieldError, fieldCount, points, limits } from "./fieldLimits";
 import { useRoomList } from "./RoomNotifications";
 import {
@@ -230,6 +236,7 @@ function label(m?: Member) {
 function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
   const root = ctx.root + "rooms",
     path = root + "/" + room.id + "/";
+  const images = useRoomImages(path);
   const [showMembers, setShowMembers] = useState(false);
   const [reply, setReply] = useState<Post>();
   const [text, setText] = useState("");
@@ -330,7 +337,8 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
     revoked,
   ]);
   async function send() {
-    if (!text.trim() || sending) return;
+    if ((!text.trim() && !images.items.length) || !images.ready || sending)
+      return;
     const leading = text.length - text.trimStart().length;
     if (mentions.filter((m) => "document_id" in m).length > 20) {
       message.warning("每条消息最多引用 20 篇文章");
@@ -343,6 +351,7 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
         "POST",
         operation({
           content: text.trim(),
+          image_ids: images.items.map((x) => x.id),
           mentions: [
             ...new Set(
               mentions.flatMap((m) => ("member" in m ? [m.member.id] : [])),
@@ -363,6 +372,7 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
           reply_to: reply?.id,
         }),
       );
+      images.remove();
       setText("");
       mention([]);
       setReply(undefined);
@@ -540,6 +550,11 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
                     )}
                     <div className="room-text">
                       <PostText post={post} members={byId} />
+                      <RoomImages
+                        path={path}
+                        ids={post.image_ids}
+                        canSave={ctx.canEdit}
+                      />
                     </div>
                   </div>
                 </div>
@@ -549,7 +564,20 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
         })}
       </div>
       {canSend ? (
-        <div className="rooms-compose" data-slot="composer">
+        <div
+          className="rooms-compose"
+          data-slot="composer"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            if (e.dataTransfer.files.length) {
+              e.preventDefault();
+              if (!sending) images.add(e.dataTransfer.files);
+            }
+          }}
+        >
+          <PendingImages images={images} disabled={sending} />
           {selected.length > 0 && (
             <div className="actions">
               <Button type="link" onClick={() => edit(true)}>
@@ -564,6 +592,7 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
             </Tag>
           )}
           <Composer
+            images={images}
             docs={ctx.docs}
             text={text}
             setText={setText}
@@ -963,6 +992,7 @@ function ArticlePicker({
 
 /** 原生文本框保留选区和输入法，底层同步绘制提及与文章引用。 */
 function Composer({
+  images,
   docs,
   text,
   setText,
@@ -978,6 +1008,7 @@ function Composer({
   members: Member[];
   mentions: InlineToken[];
   mention: (v: InlineToken[]) => void;
+  images: ReturnType<typeof useRoomImages>;
   send: () => Promise<void>;
   sending: boolean;
 }) {
@@ -1121,6 +1152,11 @@ function Composer({
           aria-label="发送消息"
           placeholder="输入消息，@ 提及成员，# 引用文章"
           onPaste={(e) => {
+            if (e.clipboardData.files.length) {
+              e.preventDefault();
+              if (!sending) images.add(e.clipboardData.files);
+              return;
+            }
             const raw = e.clipboardData.getData("text/plain").trim();
             if (!raw || !URL.canParse(raw, location.href)) return;
             const url = new URL(raw, location.href);
@@ -1198,6 +1234,7 @@ function Composer({
         />
       </div>
       <div className="room-footer">
+        <ImagePicker add={images.add} disabled={sending} />
         <Button
           type="text"
           aria-label="插入提及"
@@ -1228,7 +1265,9 @@ function Composer({
           type="primary"
           icon={<SendOutlined />}
           loading={sending}
-          disabled={!text.trim() || tooLong}
+          disabled={
+            (!text.trim() && !images.items.length) || !images.ready || tooLong
+          }
           onClick={submit}
         >
           发送
@@ -1256,6 +1295,7 @@ function Publish({
   cancel: () => void;
   done: () => void;
 }) {
+  const [picked, pickImages] = useState<string[]>([]);
   const [title, setTitle] = useState(room.name + " · 讨论结论");
   const [target, setTarget] = useState<Context["docs"][number]>();
   const [folder, setFolder] = useState<string>();
@@ -1311,6 +1351,7 @@ function Publish({
         "POST",
         operation({
           ...payload,
+          image_ids: picked,
           content: content.trim(),
           positions: sources.map((x) => x.position),
         }),
@@ -1346,6 +1387,34 @@ function Publish({
           value={mode}
           onChange={setMode}
         />
+        {!agent && sources.some((x) => x.image_ids?.length) && (
+          <div className="room-pictures" data-ui="publish-images">
+            <small>选中的图片将作为项目附件插入文末，文章读者可见</small>
+            {sources.flatMap(
+              (x) =>
+                x.image_ids?.map((id, n) => (
+                  <Checkbox
+                    key={id}
+                    checked={picked.includes(id)}
+                    onChange={(e) =>
+                      pickImages((prev) =>
+                        e.target.checked
+                          ? [...prev, id]
+                          : prev.filter((k) => k !== id),
+                      )
+                    }
+                  >
+                    <img
+                      width="64"
+                      src={"/api/v1/" + path + "images/" + id + "?preview=true"}
+                      alt=""
+                    />
+                    #{x.position} · 图 {n + 1}
+                  </Checkbox>
+                )) ?? [],
+            )}
+          </div>
+        )}
         <details>
           <summary>已选择 {sources.length} 条消息 · 查看原文</summary>
           <div className="room-excerpts">

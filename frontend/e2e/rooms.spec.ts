@@ -557,3 +557,28 @@ test("协作室文章面板固定搜索栏并适配窄屏", async ({ page }) => 
   await search.press("Enter");
   await expect(input).toHaveValue("保留草稿#" + selected + " ");
 });
+
+test("协作室发送原图、查看预览并转存附件", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/rooms");
+  const ui = page.locator('[data-page="rooms"]');
+  await ui.getByRole("button", { name: "新建协作室" }).click();
+  await page.getByLabel("协作室名称").fill("图片验收" + Date.now());
+  await page.getByRole("button", { name: "创建并加入" }).click();
+  await expect(ui.getByText("实时连接")).toBeVisible();
+  const file = await page.screenshot({
+    clip: { x: 0, y: 0, width: 540, height: 200 },
+  });
+  await ui
+    .locator('[data-ui="room-image-input"]')
+    .setInputFiles([{ name: "test.png", mimeType: "image/png", buffer: file }]);
+  await ui.getByRole("button", { name: /发\s*送$/ }).click();
+  const picture = ui.locator('[data-ui="room-images"] img').first();
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  await picture.locator("../..").click({ button: "right" });
+  await page.getByText("保存到项目附件", { exact: true }).click();
+  await expect(page.getByText("已保存到项目附件")).toBeVisible();
+});

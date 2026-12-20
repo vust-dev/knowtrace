@@ -503,3 +503,25 @@
   text-align: center;
   color: #617972;
 }
+.room-pictures {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-block: 6px;
+}
+.room-pictures .ant-image-img {
+  border-radius: 6px;
+  object-fit: contain;
+  background: #ecf2f0;
+}
+[data-ui="room-pending-images"],
+[data-ui="publish-images"] {
+  max-height: 148px;
+  overflow: auto;
+}
+[data-ui="room-pending-images"] > div {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}

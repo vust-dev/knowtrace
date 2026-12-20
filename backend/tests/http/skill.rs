@@ -299,6 +299,59 @@ fn skill_http() {
         )["items"][0],
         sent
     );
+    // 消息列表和统计命令不下发图片内容，只能按明确的位置和序号逐张保存原图。
+    let input = home.join("单张图片.png");
+    let output = home.join("下载图片.png");
+    image::DynamicImage::new_rgb8(16, 10).save(&input).unwrap();
+    let sent_image = room(
+        &cwd,
+        &[
+            "send",
+            &room_id,
+            "--member",
+            &sdk,
+            "--operation-id",
+            &uuid::Uuid::new_v4().to_string(),
+            "--image",
+            input.to_str().unwrap(),
+        ],
+    );
+    assert!(sent_image.get("image_ids").is_none());
+    let stats = room(&frontend, &["images", &room_id, "--member", &web]);
+    assert_eq!(stats["count"], 1);
+    assert_eq!(stats["pixels"], 160);
+    assert!(!output.exists());
+    let pos = sent_image["position"].to_string();
+    let download = [
+        "image",
+        &room_id,
+        "--member",
+        &web,
+        "--position",
+        &pos,
+        "--number",
+        "1",
+        "--output",
+        output.to_str().unwrap(),
+        "--snapshot",
+    ];
+    invoke_at(
+        &frontend,
+        &[
+            &["--project", other.as_str(), "room"][..],
+            &download,
+            &["room-changed"],
+        ]
+        .concat(),
+        "",
+        true,
+    );
+    assert!(!output.exists());
+    room(
+        &frontend,
+        &[&download[..], &[stats["snapshot"].as_str().unwrap()]].concat(),
+    );
+    assert_eq!(fs::read(&input).unwrap(), fs::read(&output).unwrap());
     room(&master, &["archive", &room_id]);
     room(&master, &["unarchive", &room_id]);
     for (repo, project) in [(&master, &other), (&frontend, &web_project), (&cwd, &p)] {
