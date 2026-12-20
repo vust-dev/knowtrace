@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/vust-dev/knowtrace/compare/v0.3.0...v0.4.0) - 2026-12-20
+
 ### Added
 
 - **知识目录**　可拖动目录和文章调整层级与同组顺序，项目成员共享排序。[#25](https://github.com/vust-dev/knowtrace/issues/25)
