@@ -261,6 +261,12 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
     await expect(count).toHaveCount(0);
     await other.goto("/#/library");
     await expect(other.locator(".shell")).toBeVisible();
+    const navigation = other.locator('[data-ui="toggle-workbench-nav"]');
+    const shortcut = other.locator(
+      '[data-ui="navigation-notice"][data-target="rooms"]',
+    );
+    await other.locator("header .mobile").click();
+    await navigation.click();
     // 模拟浏览器隐藏页签，并在恢复可见时触发列表补读。
     await other.evaluate(() => {
       Object.defineProperty(document, "hidden", {
@@ -270,6 +276,9 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await speak(page, "普通消息只计未读");
+    await expect(shortcut).toHaveAccessibleName("协作室 · 1 条未读消息");
+    await expect(shortcut).toHaveText("1");
+    await expect(shortcut).toBeVisible();
     await expect(count).toHaveText("1");
     await expect(mentions).toHaveCount(0);
     await expect(toast).toHaveCount(0);
@@ -278,6 +287,13 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
     await input.pressSequentially("请复测");
     await input.press("Enter");
     await expect(toast).toContainText(name);
+    await expect(shortcut).toHaveAccessibleName(
+      "协作室 · 2 条未读消息，含 1 条提及",
+    );
+    await expect(shortcut).toHaveText("@1");
+    await navigation.click();
+    await expect(shortcut).toHaveCount(0);
+    await expect(count).toBeVisible();
     await expect(count).toHaveText("2");
     await expect(mentions).toHaveText("@1");
     await expect(other).toHaveTitle(/^\(2\) KnowTrace/);
@@ -291,6 +307,7 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
       0,
     );
     await other.getByText("查看消息", { exact: true }).click();
+    await expect(navigation).toBeHidden();
     await expect(other.locator('[data-ui="conversation"]')).toContainText(
       "请复测",
     );

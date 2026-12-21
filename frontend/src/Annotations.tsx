@@ -55,15 +55,11 @@ export function useAnnotations<T>(path: string) {
 }
 
 /** 导航只请求计数，避免预载批注内容。 */
-export function PendingCount() {
-  const { data } = useAnnotations<{ pending: number }>(
+export function usePendingCount() {
+  const { data, isError } = useAnnotations<{ pending: number }>(
     "annotations?summary=true",
   );
-  return data?.pending ? (
-    <span className="annotation-count" data-ui="pending-count">
-      {data.pending}
-    </span>
-  ) : null;
+  return isError ? 0 : (data?.pending ?? 0);
 }
 
 /** 操作后只刷新个人批注，不重新加载正文或重置滚动位置。 */

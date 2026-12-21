@@ -103,13 +103,34 @@ export function KnowledgeTree({
   const allExpanded =
     branches.size > 0 && [...branches].every((id) => expanded.has(id));
   const toggleLabel = allExpanded ? "全部折叠" : "全部展开";
+  /** 导航展开挤压目录时，只为原本可见的选中项做最少滚动，保留手动浏览位置。 */
   const reveal = useCallback(
     (label: HTMLSpanElement | null) => {
       if (!label) return;
+      const container = label.closest<HTMLElement>(
+        '[data-ui="knowledge-tree"]',
+      );
+      if (!container) return;
+      let height = container.clientHeight;
+      const observer = new ResizeObserver(() => {
+        const next = container.clientHeight;
+        if (next && next < height) {
+          const bottom =
+            label.getBoundingClientRect().bottom -
+            container.getBoundingClientRect().top;
+          if (bottom > next && bottom <= height)
+            container.scrollTop += Math.ceil(bottom - next);
+        }
+        height = next;
+      });
+      observer.observe(container);
       const frame = requestAnimationFrame(() =>
         label.scrollIntoView({ block: "nearest", inline: "nearest" }),
       );
-      return () => cancelAnimationFrame(frame);
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
     },
     [menuOpen, selected],
   );
@@ -231,6 +252,7 @@ export function KnowledgeTree({
         </div>
       </div>
       <div
+        data-ui="knowledge-tree"
         className="tree"
         onDragOver={(e) => {
           if (

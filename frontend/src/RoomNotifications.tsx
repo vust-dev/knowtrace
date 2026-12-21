@@ -156,5 +156,5 @@ export function useRoomNotifications(root: string, go: (path: string) => void) {
       </span>
     </span>
   );
-  return { holder, badge };
+  return { holder, badge, unread, mentions };
 }

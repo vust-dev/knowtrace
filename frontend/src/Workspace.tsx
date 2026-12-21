@@ -1,9 +1,9 @@
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { useRoomNotifications } from "./RoomNotifications";
-import { SharingBadge } from "./KnowledgeSharing";
+import { useSharingNoticeCount } from "./KnowledgeSharing";
 import { ProjectMemory } from "./ProjectMemory";
 import { DraftInbox } from "./Drafts";
-import { AnnotationInbox, PendingCount } from "./Annotations";
+import { AnnotationInbox, usePendingCount } from "./Annotations";
 import { FestivalButton } from "./festivals/Controls";
 import { Decoration } from "./festivals/Festivals";
 import { UserAvatar } from "./UserAvatar";
@@ -15,6 +15,7 @@ import {
   Suspense,
   type ComponentType,
   type ReactNode,
+  useId,
   useState,
   useContext,
 } from "react";
@@ -28,6 +29,7 @@ import {
   Dropdown,
   Empty,
   Tag,
+  Tooltip,
   Popconfirm,
   Modal,
   Form,
@@ -36,6 +38,8 @@ import {
 import { KnowledgeTree } from "./KnowledgeTree";
 import {
   BookOutlined,
+  DownOutlined,
+  UpOutlined,
   BulbOutlined,
   FileTextOutlined,
   PlusOutlined,
@@ -104,7 +108,6 @@ const History = lazy(() =>
 
 const Rooms = lazy(() => import("./Rooms"));
 const tabs = [
-  { id: "library", name: "知识库", icon: <BookOutlined /> },
   { id: "rooms", name: "协作室", icon: <CommentOutlined /> },
   { id: "memory", name: "项目记忆", icon: <BulbOutlined /> },
   { id: "memos", name: "工作备忘", icon: <InboxOutlined /> },
@@ -115,6 +118,148 @@ const tabs = [
   { id: "files", name: "附件", icon: <PaperClipOutlined /> },
   { id: "trash", name: "回收站", icon: <DeleteOutlined /> },
 ];
+
+/** 折叠仅改变导航布局，提醒订阅和下方目录树的状态独立保留。 */
+function WorkbenchNav({
+  context: { userId, canEdit, root, go },
+  title,
+  notices,
+}: {
+  context: Context;
+  title: string;
+  notices: ReturnType<typeof useRoomNotifications>;
+}) {
+  const group = useId();
+  const storageKey = "knowtrace:" + userId + ":navigation-collapsed";
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const pending = usePendingCount();
+  const reviews = useSharingNoticeCount(canEdit ? root : "");
+  const library = title === "知识库";
+  const label = collapsed ? "展开导航" : "收起导航";
+  const description = collapsed && !library ? "当前页面为" + title : "";
+  // 未读总数包含提及，同一模块只占一个快捷入口。
+  const { mentions, unread } = notices;
+  const reminders = [
+    {
+      target: "rooms",
+      count: mentions || unread,
+      icon: mentions ? (
+        <span className="mention-symbol">@</span>
+      ) : (
+        <CommentOutlined />
+      ),
+      hint: mentions
+        ? `协作室 · ${unread} 条未读消息，含 ${mentions} 条提及`
+        : `协作室 · ${unread} 条未读消息`,
+    },
+    {
+      target: "memory",
+      count: reviews,
+      icon: <BulbOutlined />,
+      hint: `项目记忆 · ${reviews} 项共享知识待复核`,
+    },
+    {
+      target: "annotations",
+      count: pending,
+      icon: <FormOutlined />,
+      hint: `我的批注 · ${pending} 条待处理批注`,
+    },
+  ].filter((item) => item.count > 0);
+
+  /** 目录拖动期间保持落点稳定。浏览器禁用存储时仍允许手动切换。 */
+  function toggle(button: HTMLButtonElement) {
+    if (button.closest("aside")?.querySelector('[data-ui="tree-root-drop"]'))
+      return;
+    setCollapsed(!collapsed);
+    try {
+      localStorage.setItem(storageKey, String(!collapsed));
+    } catch {
+      // 存储受限时只保留当前工作台内的选择。
+    }
+  }
+
+  return (
+    <nav aria-label="工作台导航">
+      <div className={library ? "library-row active" : "library-row"}>
+        <button
+          type="button"
+          data-ui="open-library"
+          onClick={() => go("library")}
+        >
+          <BookOutlined />
+          知识库
+        </button>
+        {collapsed &&
+          reminders.map(({ target, count, icon, hint }) => (
+            <Tooltip key={target} title={hint} trigger={["hover", "focus"]}>
+              <button
+                type="button"
+                data-ui="navigation-notice"
+                data-target={target}
+                data-mention={target === "rooms" && mentions > 0}
+                aria-label={hint}
+                onClick={() => go(target)}
+              >
+                {icon}
+                <span data-slot="count" data-wide={count > 9}>
+                  {count > 99 ? "99+" : count}
+                </span>
+              </button>
+            </Tooltip>
+          ))}
+        <button
+          type="button"
+          data-ui="toggle-workbench-nav"
+          aria-label={label}
+          aria-description={description || undefined}
+          aria-controls={group}
+          aria-expanded={!collapsed}
+          title={description ? label + " · " + description : label}
+          onClick={(event) => toggle(event.currentTarget)}
+        >
+          {collapsed ? <DownOutlined /> : <UpOutlined />}
+        </button>
+      </div>
+      <div id={group} data-ui="workbench-nav-items" hidden={collapsed}>
+        {tabs
+          .filter((t) => canEdit || t.id !== "trash")
+          .map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={title === t.name ? "active" : ""}
+              onClick={() => go(t.id)}
+            >
+              {t.icon}
+              {t.name}
+              {t.id === "annotations" && pending > 0 && (
+                <span className="annotation-count" data-ui="pending-count">
+                  {pending}
+                </span>
+              )}
+              {t.id === "rooms" && notices.badge}
+              {t.id === "memory" && reviews > 0 && (
+                <Tag
+                  color="orange"
+                  title="共享知识待复核"
+                  data-ui="sharing-badge"
+                >
+                  {reviews}
+                </Tag>
+              )}
+            </button>
+          ))}
+      </div>
+    </nav>
+  );
+}
+
 export type Context = {
   userId: string;
   space?: Item;
@@ -338,25 +483,12 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               新建知识
             </Button>
           )}
-          <nav>
-            {tabs
-              .filter((t) => canEdit || t.id !== "trash")
-              .map((t) => (
-                <button
-                  key={t.id}
-                  className={title === t.name ? "active" : ""}
-                  onClick={() => go(t.id)}
-                >
-                  {t.icon}
-                  {t.name}
-                  {t.id === "annotations" && <PendingCount />}
-                  {t.id === "rooms" && notices.badge}
-                  {t.id === "memory" && canEdit && root && (
-                    <SharingBadge root={root} />
-                  )}
-                </button>
-              ))}
-          </nav>
+          <WorkbenchNav
+            key={me.id}
+            context={context}
+            title={title}
+            notices={notices}
+          />
           <KnowledgeTree
             key={treeKey}
             project={project?.id}

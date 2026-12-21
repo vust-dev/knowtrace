@@ -232,6 +232,77 @@ nav button:hover,
 nav .anticon {
   font-size: 17px;
 }
+aside .library-row {
+  display: flex;
+  border-radius: 7px;
+}
+aside [data-ui="open-library"] {
+  flex: 1 0 auto;
+  width: auto;
+  padding-right: 4px;
+  white-space: nowrap;
+}
+aside .library-row.active > button:not([data-ui="navigation-notice"]) {
+  color: inherit;
+  font-weight: inherit;
+}
+aside [data-ui="toggle-workbench-nav"] {
+  flex: 0 0 40px;
+  justify-content: center;
+  padding: 0;
+  color: #526f66;
+}
+aside [data-ui="toggle-workbench-nav"] .anticon {
+  font-size: 14px;
+}
+aside .library-row button:hover {
+  background: #0878601a;
+}
+aside .library-row button:focus-visible {
+  outline: 2px solid #087860;
+  outline-offset: -2px;
+}
+aside [data-ui="navigation-notice"] {
+  container: notice / inline-size;
+  flex: 0 1 44px;
+  min-width: 0;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  color: #08745c;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+aside [data-ui="navigation-notice"] .anticon,
+aside .mention-symbol {
+  font-size: 14px;
+}
+/* 数字按大写字高居中，@ 保留下伸部分，避免两者看起来上下错位。 */
+aside [data-ui="navigation-notice"] [data-slot="count"] {
+  text-box: trim-both cap alphabetic;
+}
+aside .mention-symbol {
+  text-box: trim-both cap text;
+}
+aside [data-ui="navigation-notice"][data-target="memory"] {
+  color: #99510b;
+}
+aside [data-ui="navigation-notice"][data-mention="true"] {
+  color: #b63d30;
+}
+/* 按每个提醒的实际可用宽度收起数字，完整计数仍可悬停或聚焦查看。 */
+@container notice (width < 42px) {
+  [data-slot="count"][data-wide="true"] {
+    display: none;
+  }
+}
+@container notice (width < 27px) {
+  [data-slot="count"] {
+    display: none;
+  }
+}
 aside .muted {
   margin: 0 10px 10px;
 }

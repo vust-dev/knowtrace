@@ -43,7 +43,7 @@ const kinds = {
 };
 
 /** 只查询当前项目有权获取的待复核提醒，失去访问权后清空显示。 */
-export function SharingBadge({ root }: { root: string }) {
+export function useSharingNoticeCount(root: string) {
   const path = root + "knowledge-sharing";
   const { data, isError } = useQuery({
     queryKey: [path],
@@ -51,12 +51,7 @@ export function SharingBadge({ root }: { root: string }) {
     refetchInterval: 60000,
     enabled: !!root,
   });
-  const count = data?.notices?.length;
-  return !isError && count ? (
-    <Tag color="orange" title="共享知识待复核" data-ui="sharing-badge">
-      {count}
-    </Tag>
-  ) : null;
+  return !root || isError ? 0 : (data?.notices?.length ?? 0);
 }
 
 /** 无论从哪个项目打开管理面板，规则始终限于本空间。 */
