@@ -108,7 +108,12 @@ async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) 
         .bind(target.to_str().context("path")?)
         .execute(&pool)
         .await?;
-    let copy = SqlitePool::connect_with(SqliteConnectOptions::new().filename(&target)).await?;
+    let copy = SqlitePool::connect_with(
+        SqliteConnectOptions::new()
+            .filename(&target)
+            .collation("kt_name", names::compare),
+    )
+    .await?;
     anyhow::ensure!(
         sqlx::query_scalar::<_, String>("PRAGMA integrity_check")
             .fetch_one(&copy)
@@ -186,6 +191,7 @@ async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) 
     .bind(now())
     .bind(if restore { "restore" } else { "backup" });
         if restore {
+            names::inspect_existing(&copy).await;
             log.execute(&copy).await?;
         } else {
             log.execute(&mut *lock).await?;
@@ -543,6 +549,7 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
     )?;
     exec!(c, include_str!("rebuild.sql"));
     contributions::rebuild(c).await?;
+    names::inspect_existing(&mut *c.tx).await;
     c.audit("instance_restore", "全站迁移包", "").await?;
     Ok(counts)
 }

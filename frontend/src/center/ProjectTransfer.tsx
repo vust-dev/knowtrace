@@ -1,16 +1,9 @@
 import { Alert, Input, Modal, Select, message } from "antd";
 import { useState } from "react";
 import type { components } from "../api.generated";
-import { act, type Item } from "../api";
+import { act, isNameConflict, report, resourceLabels, type Item } from "../api";
 
 export type TransferSelection = { source: Item; project: Item };
-
-/** 同名空间或项目用标识区分，提交仍使用原始名称和资源 ID。 */
-export function resourceLabel(item: Item, items: Item[]) {
-  return items.some((other) => other.id !== item.id && other.name === item.name)
-    ? item.name + " · " + item.id
-    : item.name;
-}
 
 /** 固定打开弹窗时的来源，避免切换空间后误操作其他项目。 */
 export function ProjectTransfer({
@@ -23,9 +16,11 @@ export function ProjectTransfer({
   close: () => void;
 }) {
   const { source, project } = selection;
+  const display = resourceLabels(spaces);
   const [target, setTarget] = useState<string>();
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
+  const [conflict, setConflict] = useState("");
   const expected = source.name + "/" + project.name;
   const targets = spaces.filter(
     (w) => w.id !== source.id && w.role === "owner",
@@ -50,6 +45,10 @@ export function ProjectTransfer({
             "」，请重新确认关联仓库的绑定。",
         );
         close();
+      },
+      (error) => {
+        if (isNameConflict(error)) setConflict(error.message);
+        else report(error);
       },
     );
     setPending(false);
@@ -77,7 +76,7 @@ export function ProjectTransfer({
         <div>
           当前项目　
           <strong>
-            {resourceLabel(source, spaces)} / {project.name}
+            {display(source)} / {project.name}
           </strong>
           <br />
           <small>项目 ID　{project.id}</small>
@@ -90,10 +89,15 @@ export function ProjectTransfer({
           placeholder="选择你拥有的其他空间"
           options={targets.map((w) => ({
             value: w.id,
-            label: resourceLabel(w, spaces),
+            label: display(w),
           }))}
-          onChange={setTarget}
+          status={conflict ? "error" : undefined}
+          onChange={(id) => {
+            setTarget(id);
+            setConflict("");
+          }}
         />
+        {conflict && <Alert type="error" showIcon title={conflict} />}
         <Alert
           type="warning"
           showIcon

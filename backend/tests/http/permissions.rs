@@ -385,6 +385,24 @@ fn transfer_project_access_and_rollback() {
     old.get(&doc);
     new.error("GET", &doc, V::Null, 404);
     c.bearer(&explicit).error("POST", &url, body.clone(), 403);
+    // 命名冲突必须发生在撤销分享、令牌授权及记忆变更之前。
+    let occupied = c.post(
+        format!("workspaces/{b}/projects"),
+        json!({"name":"测试项目"}),
+    );
+    assert_eq!(
+        c.error("POST", &url, body.clone(), 409)["code"],
+        "NAME_CONFLICT"
+    );
+    source.get(&doc);
+    s.client().post("public/read", public.clone());
+    c.bearer(&explicit).get(&doc);
+    c.get(format!("{context}/changes?cursor={cursor}"));
+    assert_eq!(c.get("system/audit?action=project_transferred"), json!([]));
+    c.patch(
+        format!("projects/{}", id(&occupied)),
+        json!({"name":"新名称"}),
+    );
     database(&s.root(), async |db| {
         sqlx::query("CREATE TRIGGER stop_transfer BEFORE INSERT ON audit_logs WHEN NEW.action='project_transferred' BEGIN SELECT RAISE(ABORT,'rollback'); END").execute(db).await.unwrap();
     });

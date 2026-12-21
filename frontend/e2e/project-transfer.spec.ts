@@ -12,7 +12,8 @@ test("项目转移须确认来源，成功后仅在目标空间可见", async ({
     return r.json();
   };
   const a = await create("workspaces", "转移源");
-  await create("workspaces", "转移目标");
+  const b = await create("workspaces", "转移目标");
+  const occupied = await create("workspaces/" + b.id + "/projects", "产品资料");
   await create("workspaces/" + a.id + "/projects", "产品资料");
   await page.goto("/#/settings/workspaces");
   const choose = async (label: string, name: string) => {
@@ -39,6 +40,15 @@ test("项目转移须确认来源，成功后仅在目标空间可见", async ({
   await dialog.getByRole("textbox").fill("产品资料");
   await expect(confirm).toBeDisabled();
   await dialog.getByRole("textbox").fill("转移源/产品资料");
+  await confirm.click();
+  await expect(dialog).toContainText("目标工作空间已有同名项目");
+  await expect(dialog.getByRole("textbox")).toHaveValue("转移源/产品资料");
+  await expect(row).toHaveCount(1);
+  const renamed = await page.request.patch("/api/v1/projects/" + occupied.id, {
+    headers: { "X-KnowTrace": "1" },
+    data: { name: "旧版资料" },
+  });
+  expect(renamed.ok()).toBeTruthy();
   await confirm.click();
   await expect(dialog).toBeHidden();
   await expect(row).toHaveCount(0);

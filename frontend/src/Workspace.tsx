@@ -44,6 +44,7 @@ import {
 import { KnowledgeTree } from "./KnowledgeTree";
 import type { CatalogSnapshot } from "./Catalog";
 import { useTreeFilter } from "./treeFilter";
+import { useNameForm } from "./useNameForm";
 import {
   BookOutlined,
   DownOutlined,
@@ -73,6 +74,7 @@ import {
   isUnavailable,
   read,
   report,
+  resourceLabels,
   folderOptions,
   statuses,
   useData,
@@ -96,11 +98,15 @@ const scopePopup = {
 
 /** 选中项与列表共用悬停说明，名称仍参与原有的自适应布局。 */
 function scopeOptions(items: Item[]) {
-  return items.map(({ id, name, description }) => ({
-    label: name,
-    value: id,
-    title: description ? name + "\n" + description : name,
-  }));
+  const display = resourceLabels(items);
+  return items.map((item) => {
+    const label = display(item);
+    return {
+      label,
+      value: item.id,
+      title: item.description ? label + "\n" + item.description : label,
+    };
+  });
 }
 
 const Editor = lazy(() =>
@@ -416,6 +422,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     view === "search" ? new URLSearchParams(search).get("q") || "" : "";
   const [purging, setPurging] = useState<Doc>();
   const [folder, setFolder] = useState<Partial<Item>>();
+  const folderEditor = useNameForm();
   const owner = space?.role === "owner";
   function go(path: string) {
     setMenu(false);
@@ -877,6 +884,9 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
       >
         <Form
           layout="vertical"
+          data-ui="folder-editor"
+          form={folderEditor.form}
+          clearOnDestroy
           initialValues={{ ...folder, parent_id: folder?.parent_id ?? "" }}
           onFinish={(v) =>
             act<Item>(
@@ -887,10 +897,16 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                 if (!folder?.id) filter.revealFolder(saved.id);
                 setFolder(undefined);
               },
+              folderEditor.onError,
             )
           }
         >
-          <Form.Item label="目录名" name="name" rules={[fieldRule("目录名称")]}>
+          <Form.Item
+            label="目录名"
+            name="name"
+            dependencies={["parent_id"]}
+            rules={[fieldRule("目录名称")]}
+          >
             <Input count={fieldCount("目录名称")} />
           </Form.Item>
           <Form.Item name="parent_id" label="上级目录">

@@ -10,6 +10,9 @@ pub fn label(role: &str) -> &'static str {
 }
 
 pub async fn set_member(c: &mut Ctx, w: &str, u: &str, role: &str) -> Result<()> {
+    if role == "owner" {
+        names::add_owner(c, w, u).await?;
+    }
     if role == "remove" {
         exec!(
             c,
@@ -54,6 +57,14 @@ async fn edit_details(c: &mut Ctx, i: &Input, current: V) -> Result<V> {
         return Ok(current);
     }
     if old != name {
+        // 名称比较值未变时不扩大旧冲突，允许调整显示大小写。
+        if !names::compare(old, name).is_eq() {
+            match i.op {
+                Op::RenameSpace => names::rename_space(c, &i.id, name).await?,
+                Op::RenameProject => names::project(c, i, current.s("workspace_id"), name).await?,
+                _ => unreachable!(),
+            }
+        }
         c.audit(
             &format!("{kind}_renamed"),
             &format!("{old} → {name}"),
@@ -202,6 +213,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 "空间不可用",
             )?;
             c.access(id, "owner").await?;
+            names::project(c, i, id, name).await?;
             let p = c
                 .insert(
                     "projects",
@@ -226,6 +238,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 return edit_details(c, i, p).await;
             }
             let deleted = i.op == Op::RemoveProject;
+            if !deleted && !p["deleted_at"].is_null() {
+                names::project(c, i, p.s("workspace_id"), old).await?;
+            }
             let row = one!(
                 c,
                 "UPDATE projects SET deleted_at=? WHERE id=? RETURNING *",
@@ -322,6 +337,19 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             } else {
                 one!(c, "SELECT * FROM knowledge_folders WHERE id=?", id)
             };
+            if create
+                || old["parent_id"] != b["parent_id"]
+                || !names::compare(old.s("name"), name).is_eq()
+            {
+                names::folder(
+                    c,
+                    &p,
+                    b["parent_id"].as_str(),
+                    name,
+                    (!create).then_some(id),
+                )
+                .await?;
+            }
             let sort = if let Some(sort) = b["sort_order"].as_i64() {
                 sort
             } else if !create && old["parent_id"] == b["parent_id"] {
@@ -490,6 +518,7 @@ async fn transfer_project(c: &mut Ctx, i: &Input) -> Result<V> {
         409,
         "空间名或项目名不匹配，请重新确认",
     )?;
+    names::project(c, i, target, project.s("name")).await?;
     exec!(
         c,
         "UPDATE projects SET workspace_id=? WHERE id=?",

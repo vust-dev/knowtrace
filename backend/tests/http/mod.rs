@@ -28,6 +28,7 @@ mod documents;
 mod fields;
 mod memory;
 mod migration;
+mod names;
 mod permissions;
 mod personal;
 mod rooms;
@@ -303,13 +304,16 @@ impl Api {
     }
 
     fn workspace(&self) -> String {
-        id(&self.post("workspaces", json!({"name":"测试空间"})))
+        id(&self.post(
+            "workspaces",
+            json!({"name":format!("空间-{}", uuid::Uuid::new_v4())}),
+        ))
     }
 
     fn project(&self, w: &str) -> String {
         id(&self.post(
             format!("workspaces/{w}/projects"),
-            json!({"name":"测试项目"}),
+            json!({"name":format!("项目-{}", uuid::Uuid::new_v4())}),
         ))
     }
 
@@ -347,9 +351,12 @@ fn owner() -> (Server, Api, String, String) {
     assert_eq!(c.get("auth/status")["initialized"], true);
     c.error("POST", "auth/setup", admin, 403);
     assert_eq!(c.get("workspaces"), json!([]));
-    let w = c.workspace();
+    let w = id(&c.post("workspaces", json!({"name":"测试空间"})));
     assert_eq!(c.get(format!("workspaces/{w}/projects")), json!([]));
-    let p = c.project(&w);
+    let p = id(&c.post(
+        format!("workspaces/{w}/projects"),
+        json!({"name":"测试项目"}),
+    ));
     (server, c, w, p)
 }
 

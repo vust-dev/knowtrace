@@ -106,6 +106,10 @@ fn skill_http() {
         assert_eq!(result["code"], "INVALID_INPUT");
     }
     let w = id(&run(&["workspace", "create", "--name", "演示"]));
+    assert_eq!(
+        fail(&["workspace", "create", "--name", " 演示 "])["code"],
+        "NAME_CONFLICT"
+    );
     assert_eq!(run(&["workspace", "list"])[0]["id"], w);
     let create_project = |name: &str| {
         id(&run(&[
@@ -118,6 +122,10 @@ fn skill_http() {
         ]))
     };
     let p = create_project("项目1");
+    assert_eq!(
+        fail(&["project", "create", "--workspace", &w, "--name", "项目1"])["code"],
+        "NAME_CONFLICT"
+    );
     c.patch(
         format!("workspaces/{w}"),
         json!({"name":"演示","description":"技能总结"}),
@@ -390,6 +398,10 @@ fn skill_http() {
         );
     }
     let folder = id(&run(&["folder", "create", "--name", "设计"]));
+    assert_eq!(
+        fail(&["folder", "create", "--name", "设计"])["code"],
+        "NAME_CONFLICT"
+    );
     assert_eq!(run(&["folder", "tree"])[0]["id"], folder);
     fs::write(cwd.join("附件.txt"), "测试").unwrap();
     let file = run(&["attachment", "upload", "附件.txt"]);

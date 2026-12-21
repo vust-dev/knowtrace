@@ -1,9 +1,6 @@
 import { fieldRule, fieldCount } from "../fieldLimits";
-import {
-  ProjectTransfer,
-  resourceLabel,
-  type TransferSelection,
-} from "./ProjectTransfer";
+import { ProjectTransfer, type TransferSelection } from "./ProjectTransfer";
+import { useNameForm } from "../useNameForm";
 import { Purge, type PurgeTarget } from "./Purge";
 import { Author } from "../Contributions";
 import { useState } from "react";
@@ -19,7 +16,7 @@ import {
   Tag,
   Empty,
 } from "antd";
-import { act, useData, type Item, type User } from "../api";
+import { act, resourceLabels, useData, type Item, type User } from "../api";
 import { colors, levelOptions, levels, type Level } from "./shared";
 
 type Member = {
@@ -49,6 +46,8 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
   const trash = useData<Item[]>(owner ? ws + "/projects?trash=true" : "");
   const projects = active ?? [];
   const deleted = trash ?? [];
+  const spaceLabel = resourceLabels(spaces);
+  const projectLabel = resourceLabels([...projects, ...deleted]);
   const empty = active?.length === 0 && trash?.length === 0;
   const roles = useData<
     { id: string; name: string; version: number; level: Level }[]
@@ -56,6 +55,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
   const members = useData<Member[]>(owner ? ws + "/members" : "");
   const users = useData<User[]>(owner && me.is_admin ? "users" : "") || [];
   const [edit, setEdit] = useState<Edit>();
+  const editor = useNameForm();
   const field = edit?.path.includes("projects") ? "项目名称" : "工作空间名称";
   const [adding, add] = useState(false);
   const grant = (username: string, role: string) =>
@@ -71,7 +71,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           onChange={selectSpace}
           options={spaces.map((w) => ({
             value: w.id,
-            label: resourceLabel(w, spaces),
+            label: spaceLabel(w),
           }))}
         />
         {owner && (
@@ -234,7 +234,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           {projects.map((p) => (
             <div className="center-line" data-ui="project-row" key={p.id}>
               <div className="project-details">
-                {resourceLabel(p, projects)}
+                {projectLabel(p)}
                 {p.description && (
                   <div className="scope-description" data-slot="description">
                     {p.description}
@@ -279,7 +279,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           {!!deleted.length && <h3>已删除项目</h3>}
           {deleted.map((p) => (
             <div className="center-line" key={p.id}>
-              {p.name}
+              {projectLabel(p)}
               <div className="actions">
                 <Button
                   onClick={() => act("projects/" + p.id + "/recover", "POST")}
@@ -342,12 +342,20 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           <Form
             layout="vertical"
             data-ui="scope-editor"
+            form={editor.form}
+            clearOnDestroy
             initialValues={edit.item}
             onFinish={(v) =>
-              act<Item>(edit.path, edit.item ? "PATCH" : "POST", v, (item) => {
-                if (edit.path === "workspaces") selectSpace(item.id);
-                setEdit(undefined);
-              })
+              act<Item>(
+                edit.path,
+                edit.item ? "PATCH" : "POST",
+                v,
+                (item) => {
+                  if (edit.path === "workspaces") selectSpace(item.id);
+                  setEdit(undefined);
+                },
+                editor.onError,
+              )
             }
           >
             <Form.Item name="name" label={field} rules={[fieldRule(field)]}>

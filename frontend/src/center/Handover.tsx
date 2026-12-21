@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Alert, Modal, Select, message } from "antd";
-import { query, request, report, useData, type User } from "../api";
+import {
+  isNameConflict,
+  query,
+  request,
+  report,
+  useData,
+  type User,
+} from "../api";
 import type { components } from "../api.generated";
 
 export type HandoverSpace = components["schemas"]["HandoverSpace"];
@@ -39,7 +46,7 @@ export function Handover({
       if (action !== "删除") close();
     } catch (error) {
       report(error);
-      close();
+      if (!isNameConflict(error)) close();
     } finally {
       await query.invalidateQueries();
       setBusy(false);

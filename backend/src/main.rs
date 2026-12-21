@@ -37,6 +37,7 @@ mod knowledge;
 mod logging;
 mod memory;
 mod migrations;
+mod names;
 mod personal;
 mod rooms;
 mod security;
@@ -249,6 +250,7 @@ async fn connect(cfg: &Config) -> Result<SqlitePool> {
     std::fs::create_dir_all(&cfg.data)?;
     let opts = SqliteConnectOptions::new()
         .filename(cfg.data.join("knowtrace.db"))
+        .collation("kt_name", names::compare)
         .create_if_missing(true)
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
@@ -331,11 +333,11 @@ async fn run(cli: cli::Cli) -> Result<()> {
             return Ok(());
         }
         Some(Command::Migrate) => {
-            connect(&cfg)
+            let pool = connect(&cfg)
                 .await
-                .context(Stage("database", "Database migration failed"))?
-                .close()
-                .await;
+                .context(Stage("database", "Database migration failed"))?;
+            names::inspect_existing(&pool).await;
+            pool.close().await;
             tracing::info!(target: "knowtrace::database", "Database migrations completed");
             return Ok(());
         }
@@ -362,6 +364,8 @@ async fn run(cli: cli::Cli) -> Result<()> {
         "Listening on {}",
         listener.local_addr()?
     );
+    let check_pool = state.pool.clone();
+    tokio::spawn(async move { names::inspect_existing(&check_pool).await });
     let backups = tokio::spawn(backup::schedule(state.clone()));
     let cleanup = tokio::spawn(cleanup::schedule(state.clone()));
     let anniversaries = tokio::spawn(contributions::check_anniversaries(state.clone()));

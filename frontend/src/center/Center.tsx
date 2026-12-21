@@ -26,6 +26,7 @@ import { Button, Form, Input, Result } from "antd";
 import { Brand } from "../Brand";
 import {
   endSession,
+  resourceLabels,
   useData,
   usePasswordPolicy,
   type Item,
@@ -43,6 +44,9 @@ export function Center({ me }: { me: User }) {
   const { page } = useParams();
   const navigate = useNavigate();
   const spaces = useData<Item[]>("workspaces") || [];
+  // 授权与分享界面按标识区分同名空间，编辑、删除和转移仍需原始名称。
+  const label = resourceLabels(spaces);
+  const displaySpaces = spaces.map((s) => ({ ...s, name: label(s) }));
   const from = settingsContext(me.id).from;
   const groups = [
     {
@@ -52,13 +56,13 @@ export function Center({ me }: { me: User }) {
           id: "profile",
           name: "个人资料",
           icon: <UserOutlined />,
-          body: <Profile me={me} spaces={spaces} />,
+          body: <Profile me={me} spaces={displaySpaces} />,
         },
         {
           id: "shares",
           name: "文章分享",
           icon: <ShareAltOutlined />,
-          body: <Shares userId={me.id} spaces={spaces} />,
+          body: <Shares userId={me.id} spaces={displaySpaces} />,
         },
         {
           id: "ai",
@@ -94,13 +98,13 @@ export function Center({ me }: { me: User }) {
                 id: "users",
                 name: "用户管理",
                 icon: <TeamOutlined />,
-                body: <Users spaces={spaces} />,
+                body: <Users spaces={displaySpaces} />,
               },
               {
                 id: "roles",
                 name: "角色权限",
                 icon: <SafetyCertificateOutlined />,
-                body: <Roles spaces={spaces} />,
+                body: <Roles spaces={displaySpaces} />,
               },
               {
                 id: "audit",

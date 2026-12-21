@@ -1,6 +1,6 @@
 import { fieldRule, fieldCount } from "../fieldLimits";
 import { DATE } from "../datetime";
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import {
   Alert,
   Button,
@@ -17,7 +17,16 @@ import {
   type InputRef,
 } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { act, date, useData, request, query, report, ApiError } from "../api";
+import {
+  act,
+  date,
+  useData,
+  request,
+  query,
+  report,
+  ApiError,
+  resourceLabels,
+} from "../api";
 import type { components } from "../api.generated";
 import { copyReference } from "../clipboard";
 import { levels } from "./shared";
@@ -88,8 +97,39 @@ function isActive(t: Token) {
   );
 }
 
+/** 授权表单、确认信息和详情共用消歧后的名称，保留原始查询缓存和授权 ID。 */
+function grantDirectory(data: Directory & { tokens: Token[] }) {
+  const accessSpaces = data.access_workspaces ?? [];
+  const space = resourceLabels([
+    ...data.workspaces,
+    ...accessSpaces,
+    ...data.projects.map((p) => ({
+      id: p.workspace_id,
+      name: p.workspace_name,
+    })),
+  ]);
+  const project = resourceLabels(
+    data.projects,
+    (p) => p.workspace_id + "/" + p.name,
+  );
+  return {
+    tokens: data.tokens,
+    workspaces: data.workspaces.map((w) => ({ ...w, name: space(w) })),
+    access_workspaces: accessSpaces.map((w) => ({
+      ...w,
+      name: space(w),
+    })),
+    projects: data.projects.map((p) => ({
+      ...p,
+      name: project(p),
+      workspace_name: space({ id: p.workspace_id, name: p.workspace_name }),
+    })),
+  };
+}
+
 export function Tokens() {
-  const data = useData<Directory & { tokens: Token[] }>("tokens");
+  const raw = useData<Directory & { tokens: Token[] }>("tokens");
+  const data = useMemo(() => raw && grantDirectory(raw), [raw]);
   const [selection, setSelection] = useState<{
     id: string;
     operationsFirst: boolean;

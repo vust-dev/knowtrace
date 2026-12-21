@@ -19,6 +19,7 @@ import {
   query,
   read,
   report,
+  resourceLabels,
   request,
   useData,
   useSharedQuery,
@@ -69,6 +70,8 @@ export function KnowledgeSharing({
   const path = root + "knowledge-sharing";
   const projects =
     useData<Item[]>("workspaces/" + workspace + "/projects") ?? [];
+  const projectLabel = resourceLabels(projects);
+  const names = new Map(projects.map((p) => [p.id, projectLabel(p)]));
   const { data: state, isError } = useSharedQuery<State>(path);
   const pid = root.split("/")[1];
   const [busy, setBusy] = useState(false);
@@ -164,7 +167,7 @@ export function KnowledgeSharing({
                 <section className="entryRow" key={r.id}>
                   <div className="row wrap">
                     <strong>
-                      {r.project}
+                      {names.get(r.source_id ?? "") ?? r.project}
                       {r.label !== r.project && " / " + r.label}
                     </strong>
                     <Tag>{kinds[r.kind!]}</Tag>
@@ -176,7 +179,7 @@ export function KnowledgeSharing({
                       : "仅限 "}
                     {projects
                       .filter((p) => r.project_ids?.includes(p.id))
-                      .map((p) => p.name)
+                      .map(projectLabel)
                       .join("、")}
                   </p>
                   <div className="actions">

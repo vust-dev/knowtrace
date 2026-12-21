@@ -70,6 +70,9 @@ pub(super) async fn relocate(c: &mut Ctx, i: &Input) -> Result<V> {
         return Ok(ok());
     }
     if folder {
+        if parent != dest {
+            names::folder(c, project, dest.as_str(), node.s("name"), Some(id)).await?;
+        }
         exec!(
             c,
             "UPDATE knowledge_folders SET parent_id=? WHERE id=?",

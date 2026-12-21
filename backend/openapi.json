@@ -796,6 +796,16 @@
               }
             }
           },
+          "409": {
+            "description": "接手人名下已有同名空间，或待交接空间已变更。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "输入无效",
             "content": {
@@ -1809,6 +1819,16 @@
               }
             }
           },
+          "409": {
+            "description": "当前直接所有者名下的工作空间名称已被占用。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "输入无效",
             "content": {
@@ -1859,6 +1879,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreatedWorkspace"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "任一直接所有者名下的工作空间名称不可用。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1942,6 +1972,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "新增直接所有权会造成重名，或无法移除最后一位在用所有者。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           },
@@ -2054,6 +2094,16 @@
               }
             }
           },
+          "409": {
+            "description": "空间内存在同名的未删除项目。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "输入无效",
             "content": {
@@ -2099,6 +2149,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectEntry"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "空间内存在同名的未删除项目。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2172,6 +2232,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "项目原名已被占用，项目仍留在回收站。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           },
@@ -2275,6 +2345,16 @@
               }
             }
           },
+          "409": {
+            "description": "同一项目的同级目录已存在，包括根层。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "输入无效",
             "content": {
@@ -2324,6 +2404,16 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "目标父目录下存在同名目录，包括根层。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           },
@@ -4936,7 +5026,14 @@
             "description": "Project unavailable"
           },
           "409": {
-            "description": "Source or confirmation changed"
+            "description": "目标空间存在同名项目，或项目来源及确认信息已变化。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -6576,6 +6673,16 @@
               }
             }
           },
+          "409": {
+            "description": "目标父目录下存在同名目录，或目录位置及排序已变化。名称冲突返回 NAME_CONFLICT。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "输入无效",
             "content": {
@@ -7878,7 +7985,8 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Name"
+            "title": "Name",
+            "description": "去除首尾空白后保留原有大小写，按 Unicode 默认大小写折叠判重。内部空格和全半角不合并。"
           },
           "parent_id": {
             "anyOf": [
@@ -8176,7 +8284,8 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
-            "title": "Name"
+            "title": "Name",
+            "description": "去除首尾空白后保留原有大小写，按 Unicode 默认大小写折叠判重。内部空格和全半角不合并。"
           },
           "description": {
             "type": "string",

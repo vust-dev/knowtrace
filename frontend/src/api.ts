@@ -92,9 +92,18 @@ export class ApiError extends Error {
       fingerprint: string;
       pin: string;
     },
+    public code?: string,
   ) {
     super(msg);
   }
+}
+/** 名称冲突需要保留当前输入，与版本、排序等其他 409 分开处理。 */
+export function isNameConflict(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.code === "NAME_CONFLICT"
+  );
 }
 /** 资源删除或授权失效后，不能再用请求前的缓存展示内容。 */
 export function isUnavailable(error: unknown) {
@@ -127,7 +136,12 @@ async function send(
     const data = await r.json();
     if (r.status === 401 && !endingSession && !path.startsWith("auth/"))
       location.reload();
-    throw new ApiError(r.status, data.message || "请求失败", data.certificate);
+    throw new ApiError(
+      r.status,
+      data.message || "请求失败",
+      data.certificate,
+      data.code,
+    );
   }
   return r;
 }
@@ -241,24 +255,43 @@ export async function act<T = unknown>(
   method: string,
   body?: unknown,
   done?: (data: T) => void,
+  onError: (error: unknown) => void = report,
 ) {
   try {
     const data = await request<T>(path, method, body);
     await query.invalidateQueries();
     done?.(data);
   } catch (error) {
-    report(error);
+    onError(error);
   }
 }
 export { date } from "./datetime";
+/** 同名项在选择时附带标识，写操作仍使用原始名称和资源 ID。 */
+export function resourceLabels<T extends { id: string; name: string }>(
+  items: T[],
+  key: (item: T) => string = (item) => item.name,
+) {
+  const seen = new Map<string, string>();
+  const duplicates = new Set<string>();
+  for (const item of items) {
+    const name = key(item);
+    if (seen.has(name) && seen.get(name) !== item.id) duplicates.add(name);
+    seen.set(name, item.id);
+  }
+  return (item: T) =>
+    duplicates.has(key(item)) ? item.name + " · " + item.id : item.name;
+}
 export const statuses = {
   draft: "草稿",
   active: "有效",
   deprecated: "已废弃",
   archived: "已归档",
 };
-export const options = (items: Item[]) =>
-  items.map((i) => ({ label: i.name, value: i.id }));
+/** 引用和共享选择器可能同时列出不同范围内的同名资源。 */
+export function options(items: Item[]) {
+  const label = resourceLabels(items);
+  return items.map((i) => ({ label: label(i), value: i.id }));
+}
 
 // The API represents the project root with null. Select needs a string value.
 export const folderOptions = (folders: Item[]) => [

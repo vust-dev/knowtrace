@@ -2130,7 +2130,10 @@ export interface components {
         };
         /** FolderData */
         FolderData: {
-            /** Name */
+            /**
+             * Name
+             * @description 去除首尾空白后保留原有大小写，按 Unicode 默认大小写折叠判重。内部空格和全半角不合并。
+             */
             name: string;
             /** Parent Id */
             parent_id?: string | null;
@@ -2227,7 +2230,10 @@ export interface components {
         };
         /** Named */
         Named: {
-            /** Name */
+            /**
+             * Name
+             * @description 去除首尾空白后保留原有大小写，按 Unicode 默认大小写折叠判重。内部空格和全半角不合并。
+             */
             name: string;
             /** @description 最多 500 个字符的纯文本，仅空间所有者通过登录会话设置。省略时保留原值，空字符串清空。授权智能体可读取。 */
             description?: string;
@@ -3569,6 +3575,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description 接手人名下已有同名空间，或待交接空间已变更。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description 输入无效 */
             422: {
                 headers: {
@@ -4298,6 +4313,15 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedWorkspace"];
                 };
             };
+            /** @description 当前直接所有者名下的工作空间名称已被占用。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description 输入无效 */
             422: {
                 headers: {
@@ -4331,6 +4355,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreatedWorkspace"];
+                };
+            };
+            /** @description 任一直接所有者名下的工作空间名称不可用。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */
@@ -4397,6 +4430,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description 新增直接所有权会造成重名，或无法移除最后一位在用所有者。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */
@@ -4467,6 +4509,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectEntry"];
                 };
             };
+            /** @description 空间内存在同名的未删除项目。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description 输入无效 */
             422: {
                 headers: {
@@ -4533,6 +4584,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectEntry"];
                 };
             };
+            /** @description 空间内存在同名的未删除项目。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description 输入无效 */
             422: {
                 headers: {
@@ -4562,6 +4622,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description 项目原名已被占用，项目仍留在回收站。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */
@@ -4630,6 +4699,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description 同一项目的同级目录已存在，包括根层。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description 输入无效 */
             422: {
                 headers: {
@@ -4694,6 +4772,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description 目标父目录下存在同名目录，包括根层。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */
@@ -6325,12 +6412,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Source or confirmation changed */
+            /** @description 目标空间存在同名项目，或项目来源及确认信息已变化。名称冲突返回 NAME_CONFLICT。 */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description 输入无效 */
             422: {
@@ -7399,6 +7488,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description 目标父目录下存在同名目录，或目录位置及排序已变化。名称冲突返回 NAME_CONFLICT。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */

@@ -1654,6 +1654,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "unicase",
  "url",
  "uuid",
  "x509-parser",

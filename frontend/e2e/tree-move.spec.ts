@@ -20,9 +20,10 @@ test("知识树跨层移动和组内排序刷新后仍生效", async ({ page }) 
     return r.json();
   }
   const ids = new Map<string, string>();
-  for (const name of ["接口文档", "运维文档"]) {
+  for (const name of ["接口文档", "运维文档", "API"]) {
     ids.set(name, (await create("folders", { name })).id);
   }
+  await create("folders", { name: "api", parent_id: ids.get("运维文档") });
   // 确保起点与目标不能同时出现在可视区，覆盖长树跨屏移动。
   for (let i = 0; i < 14; i++)
     await create("documents", { title: "长树示例 " + i });
@@ -48,7 +49,7 @@ test("知识树跨层移动和组内排序刷新后仍生效", async ({ page }) 
   expect(canceled).toBe(true);
   await expect(page.locator('[data-ui="tree-root-drop"]')).toHaveCount(0);
   /** 在同类节点上沿排序，在目录中间放入子项。 */
-  async function drag(a: string, b: string, y: number) {
+  async function drag(a: string, b: string, y: number, status = 200) {
     const source = node(a);
     const destination = node(b);
     await source.hover();
@@ -71,7 +72,7 @@ test("知识树跨层移动和组内排序刷新后仍生效", async ({ page }) 
     await page.mouse.up();
     const r = await saved;
     expect(r.url()).toContain("/" + ids.get(a) + "/move");
-    expect(r.status(), await r.text()).toBe(200);
+    expect(r.status(), await r.text()).toBe(status);
     await expect(node(a)).toHaveAttribute("draggable", "true");
   }
   await drag("授权说明", "连接说明", 1);
@@ -84,6 +85,10 @@ test("知识树跨层移动和组内排序刷新后仍生效", async ({ page }) 
   const order = await labels.allTextContents();
   expect(order.indexOf("授权说明")).toBeLessThan(order.indexOf("连接说明"));
   expect(order.indexOf("运维文档")).toBeLessThan(order.indexOf("接口文档"));
+  // 目标中已有 api，拒绝移动后应恢复整棵树的可见顺序，仍能继续拖动。
+  await drag("API", "运维文档", 10, 409);
+  await expect(page.getByText(/同级已有同名目录/)).toBeVisible();
+  await expect(labels).toHaveText(order);
   await drag("授权说明", "接口文档", 10);
   await drag("接口文档", "运维文档", 10);
   await page
