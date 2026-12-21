@@ -96,6 +96,13 @@ export class ApiError extends Error {
     super(msg);
   }
 }
+/** 资源删除或授权失效后，不能再用请求前的缓存展示内容。 */
+export function isUnavailable(error: unknown) {
+  return (
+    error instanceof ApiError && (error.status === 403 || error.status === 404)
+  );
+}
+
 let endingSession = false;
 async function send(
   path: string,

@@ -21,6 +21,11 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
+  useIsFetching,
+  useQueryClient,
+  type QueryFilters,
+} from "@tanstack/react-query";
+import {
   Layout,
   Spin,
   Button,
@@ -62,6 +67,7 @@ import {
   endSession,
   api,
   date,
+  isUnavailable,
   report,
   folderOptions,
   statuses,
@@ -284,6 +290,55 @@ type WorkspaceProps = {
 };
 const About = lazy(() => import("./About"));
 
+/** 只刷新当前视图已挂载的查询。编辑器也读取文章详情，但不能在编辑中替换草稿基准。 */
+function useTreeRefresh(
+  root: string,
+  view: string,
+  id: string,
+  revision: string | null,
+) {
+  const client = useQueryClient();
+  const paths = [root + "folders", root + "documents"];
+  const article = "documents/" + id;
+  if (view === "doc") {
+    paths.push(
+      revision === null ? article : article + "/revisions/" + revision,
+    );
+  } else if (view === "history") {
+    paths.push(article + "/revisions", article + "/activity");
+  }
+  const targets: QueryFilters = {
+    type: "active",
+    predicate: ({ queryKey }) =>
+      queryKey.length === 1 &&
+      typeof queryKey[0] === "string" &&
+      paths.includes(queryKey[0]),
+  };
+  const refreshing = useIsFetching(targets) > 0;
+
+  /** 各请求独立完成，某一项出错时仍允许其他区域更新并保留具体错误。 */
+  async function refresh() {
+    if (!navigator.onLine) {
+      report(new Error("刷新失败，请检查网络连接后重试"));
+      return;
+    }
+    try {
+      await client.refetchQueries(targets, {
+        cancelRefetch: false,
+        throwOnError: true,
+      });
+    } catch (reason) {
+      report(
+        new Error(
+          "刷新失败，请重试" +
+            (reason instanceof Error ? " · " + reason.message : ""),
+        ),
+      );
+    }
+  }
+  return { refresh, refreshing };
+}
+
 export function Workspace({ me, StartupScreen }: WorkspaceProps) {
   const info = useData<{ reference_new_tab: boolean }>("system/info");
   return (
@@ -317,22 +372,16 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const treeKey = "knowtrace:" + me.id + ":tree:" + (project?.id ?? "");
   const root = project ? "projects/" + project.id + "/" : "";
   const documents = useDataQuery<Doc[]>(root && root + "documents");
-  const docs = documents.data || [];
+  const directory = useDataQuery<Item[]>(root && root + "folders");
+  const projectUnavailable =
+    isUnavailable(directory.error) || isUnavailable(documents.error);
+  const docs = projectUnavailable ? [] : documents.data || [];
+  const folders = projectUnavailable ? [] : directory.data || [];
+  const { refresh, refreshing } = useTreeRefresh(root, view, id, revision);
   const trash =
     useData<Doc[]>(
       root && view === "trash" ? root + "documents?trash=true" : "",
     ) || [];
-  const directory = useDataQuery<Item[]>(root && root + "folders");
-  /** 只刷新项目列表，保留正在阅读的正文、目录展开状态和编辑草稿。 */
-  async function refreshTree() {
-    const results = await Promise.all([
-      directory.refetch({ cancelRefetch: false }),
-      documents.refetch({ cancelRefetch: false }),
-    ]);
-    const failed = results.find((result) => result.isError);
-    if (failed) report(failed.error);
-  }
-  const folders = directory.data || [];
   const tags = Array.from(new Set(docs.flatMap((d) => d.tags)));
   const [selectedTag, setTag] = useState("");
   const tag = tags.includes(selectedTag) ? selectedTag : "";
@@ -496,8 +545,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             folders={folders}
             docs={docs}
             go={go}
-            refresh={project ? refreshTree : undefined}
-            refreshing={directory.isFetching || documents.isFetching}
+            refresh={project ? refresh : undefined}
+            refreshing={refreshing}
             manage={canEdit && project ? setFolder : undefined}
             view={view}
             id={id}
@@ -506,7 +555,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
           <Decoration slot="scene" />
         </aside>
         <Content key={root + pathname + search}>
-          {unavailable ? (
+          {unavailable ||
+          (projectUnavailable && (view === "doc" || view === "history")) ? (
             <Empty description="资源不存在或无权访问">
               <Button onClick={() => go("library")}>返回知识库</Button>
             </Empty>

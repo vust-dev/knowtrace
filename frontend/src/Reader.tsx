@@ -12,9 +12,30 @@ import {
 } from "@ant-design/icons";
 import { Preview } from "./Preview";
 import { ShareButton } from "./Sharing";
-import { act, date, statuses, useData, type Doc, type Revision } from "./api";
+import {
+  act,
+  date,
+  isUnavailable,
+  statuses,
+  useDataQuery,
+  type Doc,
+  type Revision,
+} from "./api";
 import type { Context } from "./Workspace";
 import { linkLabel } from "./linkTypes";
+
+/** 查询失败时不再渲染上次成功返回的正文，保留目录刷新入口以便重试。 */
+function ReadingError({ error }: { error: Error }) {
+  return (
+    <Empty
+      description={
+        isUnavailable(error)
+          ? "资源不存在或无权访问"
+          : "文章读取失败，请刷新知识目录重试"
+      }
+    />
+  );
+}
 
 export function FixedReader({
   id,
@@ -25,9 +46,10 @@ export function FixedReader({
   rid: string;
   go: Context["go"];
 }) {
-  const r = useData<Revision>(
+  const { data: r, error } = useDataQuery<Revision>(
     /^[a-f0-9-]{36}$/.test(rid) ? "documents/" + id + "/revisions/" + rid : "",
   );
+  if (error) return <ReadingError error={error} />;
   return (
     <>
       <div className="row">
@@ -65,7 +87,8 @@ export function Reader({
   const heading = useRef<HTMLHeadingElement>(null);
   const target = useContext(ReferenceTarget);
   const url = "documents/" + id;
-  const d = useData<Doc>(url);
+  const { data: d, error } = useDataQuery<Doc>(url);
+  if (error) return <ReadingError error={error} />;
   if (!d) return <Empty description="正在读取文档或文档已移除" />;
   return (
     <>

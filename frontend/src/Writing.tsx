@@ -39,6 +39,7 @@ import {
   request,
   query,
   ApiError,
+  isUnavailable,
   report,
   useData,
   useDataQuery,
@@ -726,11 +727,12 @@ type Activity = {
 
 /** 按提交展示当时的关联名称，避免重新解析已删除的目标。 */
 function ActivityLog({ id }: { id: string }) {
-  const { data, isError } = useDataQuery<Activity[]>(
+  const { data, error } = useDataQuery<Activity[]>(
     "documents/" + id + "/activity",
   );
-  if (isError)
-    return <Alert type="error" title="操作记录加载失败，请刷新重试" />;
+  if (isUnavailable(error))
+    return <Alert type="error" title="资源不存在或无权访问" />;
+  if (error) return <Alert type="error" title="操作记录加载失败，请刷新重试" />;
   if (!data) return <Spin />;
   if (!data.length) return <p>暂无操作记录，后续变更将在这里显示。</p>;
   return (
@@ -794,13 +796,26 @@ export function History(props: HistoryProps) {
 function Versions({ searchTerm, id, selected, go, canEdit }: HistoryProps) {
   const heading = useRef<HTMLSpanElement>(null);
   const url = "documents/" + id;
-  const rows = useData<Revision[]>(url + "/revisions") || [];
+  const { data: rows = [], error } = useDataQuery<Revision[]>(
+    url + "/revisions",
+  );
   const [left, setLeft] = useState(selected);
   const [right, setRight] = useState("");
   const a = left || rows[1]?.id || rows[0]?.id,
     b = right || rows[0]?.id;
   const first = useData<Revision>(a ? url + "/revisions/" + a : "");
   const last = useData<Revision>(b ? url + "/revisions/" + b : "");
+  if (error)
+    return (
+      <Alert
+        type="error"
+        title={
+          isUnavailable(error)
+            ? "资源不存在或无权访问"
+            : "版本历史加载失败，请刷新重试"
+        }
+      />
+    );
   const choices = rows.map((r) => ({
     label: "R" + r.revision_number + " · " + r.title,
     value: r.id,
