@@ -7,6 +7,10 @@ description: 查询和维护 KnowTrace 知识库。需要建立或刷新项目�
 
 使用本 Skill 目录内的 `scripts/knowtrace.py`，在对话中使用时可从任意目录运行。仅在需要使用或设置仓库绑定时进入目标 Git 仓库。下文将脚本绝对路径记为 `$KT`。使用 Python 3.11+，无需安装其他依赖。
 
+## 查询版本
+
+完整安装时保留根目录的 `manifest.json`。使用 `python3 "$KT" --version` 离线查看本地 Skill 版本，无需登录或绑定仓库。登录后 `status --json` 分别返回本地 `skill_version` 和远端 `server_version`。无法取得服务端版本时后者为 `null`，具体功能以服务端声明的能力和当前授权为准。
+
 ## 确认目标
 
 - 先执行 `python3 "$KT" status --json`，核对服务、账号、空间、项目和权限。命令以 JSON 输出，失败时检查退出码和 stderr。

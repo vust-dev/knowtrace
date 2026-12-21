@@ -1,4 +1,4 @@
-name: Publish Linux binaries
+name: Publish Linux binaries and KnowTrace Skill
 
 on:
   workflow_dispatch:
@@ -60,10 +60,26 @@ jobs:
           done
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      - name: Package and verify the standalone Skill
+        env:
+          TAG: ${{ steps.package.outputs.tag }}
+        run: |
+          set -euo pipefail
+          archive="backend/knowtrace-skill-$TAG.zip"
+          git archive --format=zip --output="$archive" HEAD:skills knowtrace
+          dest=$(mktemp -d)
+          unzip -q "$archive" -d "$dest"
+          for file in SKILL.md LICENSE manifest.json agents/openai.yaml scripts/knowtrace.py; do
+            test -s "$dest/knowtrace/$file"
+          done
+          python3 "$dest/knowtrace/scripts/knowtrace.py" --version | grep -Fx "KnowTrace Skill ${TAG#v}"
+
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-binaries
-          path: backend/knowtrace-*.tar.gz
+          name: release-assets
+          path: |
+            backend/knowtrace-*.tar.gz
+            backend/knowtrace-skill-*.zip
           if-no-files-found: error
 
   publish:
@@ -74,7 +90,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: linux-binaries
+          name: release-assets
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,4 +99,5 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "KnowTrace $TAG" --notes "See [CHANGELOG.md](https://github.com/vust-dev/knowtrace/blob/main/CHANGELOG.md) for release notes." \
             "knowtrace-$TAG-x86_64-unknown-linux-gnu.tar.gz" \
-            "knowtrace-$TAG-x86_64-unknown-linux-musl.tar.gz"
+            "knowtrace-$TAG-x86_64-unknown-linux-musl.tar.gz" \
+            "knowtrace-skill-$TAG.zip"

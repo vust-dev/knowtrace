@@ -287,6 +287,12 @@ test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入�
     "绑定 Git 仓库（可选）",
   );
   await expect(guide.getByText(/--allow-http/)).not.toBeVisible();
+  await expect(guide.locator('[data-slot="version-command"]')).toHaveText(
+    "python3 knowtrace.py --version",
+  );
+  await expect(
+    guide.getByText("python3 knowtrace.py status", { exact: true }),
+  ).toBeVisible();
   const command = "python3 knowtrace.py login https://knowtrace.example.com";
   await expect(guide.locator('[data-slot="login-command"]')).toHaveText(
     command,

@@ -163,10 +163,16 @@ function QuickStart({ openTokens }: { openTokens: () => void }) {
           <li>
             <strong>安装 Skill</strong>
             <p>
-              准备 Python 3.11 或更高版本。将完整的 knowtrace
-              目录放入智能体的技能目录，保留 SKILL.md 和 scripts/knowtrace.py
-              的相对位置，重新加载技能。
+              准备 Python 3.11 或更高版本。解压发布包，将包含 manifest.json 和
+              SKILL.md 的完整 knowtrace 目录放入智能体的技能目录，重新加载技能。
+              在 scripts 目录运行以下命令即可离线查看本地版本。
             </p>
+            <div data-slot="version-command">
+              <CopyLine
+                label="版本查询命令"
+                text="python3 knowtrace.py --version"
+              />
+            </div>
           </li>
           <li>
             <strong>授权目标项目</strong>
@@ -189,6 +195,10 @@ function QuickStart({ openTokens }: { openTokens: () => void }) {
                 text="python3 knowtrace.py login https://knowtrace.example.com"
               />
             </div>
+            <p>
+              登录后运行 <code>python3 knowtrace.py status</code> 可同时查看本地
+              Skill 和服务端版本。
+            </p>
           </li>
           <li data-slot="chat-project">
             <strong>在对话中选择项目</strong>

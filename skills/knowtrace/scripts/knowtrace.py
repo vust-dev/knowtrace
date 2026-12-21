@@ -28,6 +28,26 @@ class Failure(Exception):
         super().__init__(message)
 
 
+def skill_version() -> str:
+    """从脚本所在的安装目录读取版本，避免误用当前仓库或远端服务的版本。"""
+    manifest = Path(__file__).resolve().parents[1] / "manifest.json"
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        version = data.get("version") if isinstance(data, dict) else None
+        if (
+            isinstance(version, str)
+            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+            and data.get("name") == "knowtrace"
+        ):
+            return version
+    except (OSError, ValueError):
+        pass
+    raise Failure(
+        "manifest.json 缺失或无效，请重新安装完整的 KnowTrace Skill 目录",
+        "INVALID_MANIFEST",
+    )
+
+
 def store(path, content):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
@@ -85,6 +105,7 @@ class Client:
         data=None,
         *,
         output: Path | None = None,
+        timeout: float = 30,
         **params,
     ):
         """发送 API 请求，不向重定向地址转发凭证。"""
@@ -97,7 +118,7 @@ class Client:
             if u.scheme == "https"
             else http.client.HTTPConnection
         )
-        conn = conn_type(host, u.port, timeout=30)
+        conn = conn_type(host, u.port, timeout=timeout)
         headers = self.headers.copy()
         payload = None
         if isinstance(data, Path):
@@ -266,32 +287,33 @@ def project_list(projects, show_ids=False):
     return lines
 
 
+def token_expiry(expiry: str | None) -> str:
+    """登录和状态页均使用终端所在时区显示令牌到期时间。"""
+    if not expiry:
+        return "永不过期"
+    return datetime.fromisoformat(expiry).astimezone().strftime("%Y-%m-%d %H:%M %z")
+
+
 def account_summary(info, url):
-    expiry = info["expires_at"]
-    if expiry:
-        expiry = (
-            datetime.fromisoformat(expiry).astimezone().strftime("%Y-%m-%d %H:%M %z")
-        )
     return [
         f"服务地址    {url}",
         f"当前用户    {info['username']}",
-        f"令牌有效期  {expiry or '永不过期'}",
+        f"令牌有效期  {token_expiry(info['expires_at'])}",
     ]
 
 
-def binding_summary(projects):
-    """登录和查看状态时区分可选绑定、可用项目与失效绑定。"""
+def binding_details(projects) -> tuple[dict[str, str] | None, list[str]]:
+    """供终端展示已核实的绑定或操作提示，失效绑定不会自动切换到其他项目。"""
     path = repository_binding()
     if path and (path.exists() or path.is_symlink()):
         try:
-            project = bound_project(path, projects)
+            return bound_project(path, projects), []
         except Failure as exc:
-            return [str(exc)]
+            return None, [str(exc)]
         except (KeyError, ValueError, TypeError, OSError):
-            return ["当前绑定不可用，请核对授权或运行 project use 重新选择项目。"]
-        return [f"仓库绑定    {project_label(project)}", *project_descriptions(project)]
+            return None, ["当前绑定不可用，请核对授权或运行 project use 重新选择项目。"]
     location = "当前仓库尚未绑定。" if path else "当前目录不在 Git 仓库中。"
-    return [location + "在对话中选择项目无需绑定。", project_hint(projects)]
+    return None, [location + "在对话中选择项目无需绑定。", project_hint(projects)]
 
 
 def project_hint(projects):
@@ -321,7 +343,67 @@ def account_output(info, url: str, login: bool) -> str:
                 else "服务地址已保存，令牌由 KNOWTRACE_TOKEN 提供。",
             ]
         )
-    lines.extend(["", *binding_summary(projects)])
+    project, hints = binding_details(projects)
+    if project:
+        hints = [
+            f"仓库绑定    {project_label(project)}",
+            *project_descriptions(project),
+        ]
+    lines.extend(["", *hints])
+    return "\n".join(lines)
+
+
+def status_output(info, api: Client, project_id: str | None) -> str:
+    """分组展示连接状态和当前项目，仅在支持颜色的交互终端使用 ANSI 样式。"""
+    color = (
+        sys.stdout.isatty()
+        and "NO_COLOR" not in os.environ
+        and os.getenv("TERM") != "dumb"
+    )
+
+    def style(text: str, code: str) -> str:
+        """只修饰固定标题和状态，避免颜色控制码参与列宽计算。"""
+        return f"\033[{code}m{text}\033[0m" if color else text
+
+    def field(label: str, value: str, code: str = "") -> str:
+        """标签均为双列汉字，描述的续行与首行值对齐，并过滤终端控制字符。"""
+        value_column = 14
+        text = ("\n" + " " * value_column).join(
+            re.sub(r"[\x00-\x1f\x7f-\x9f]", "", line.expandtabs(4))
+            for line in value.splitlines()
+        )
+        padding = " " * (value_column - 2 - len(label) * 2)
+        return f"  {label}{padding}{style(text, code) if code else text}"
+
+    if project_id:
+        project = choose(info["projects"], project_id, False)
+        hints = []
+    else:
+        project, hints = binding_details(info["projects"])
+    remote = server_version(api)
+    lines = [
+        style(f"KnowTrace Skill  v{skill_version()}", "1"),
+        "",
+        field("登录状态", "已登录", "32"),
+        field("服务地址", api.url),
+        field("服务版本", f"v{remote.removeprefix('v')}" if remote else "未知"),
+        field("当前用户", info["username"]),
+        field("令牌有效期", token_expiry(info["expires_at"])),
+        "",
+    ]
+    if project:
+        lines.append(field("工作空间", project["workspace_name"]))
+        if project.get("workspace_description"):
+            lines.append(field("空间描述", project["workspace_description"]))
+        lines.append(field("当前项目", project["name"]))
+        if project.get("description"):
+            lines.append(field("项目描述", project["description"]))
+        role = project["role"]
+        lines.append(field("项目角色", ROLES.get(role, role)))
+        lines.append(field("选择方式", "本次指定" if project_id else "仓库绑定"))
+    else:
+        lines.append(field("选择方式", "未选择", "33"))
+        lines.extend("  " + hint for hint in hints)
     return "\n".join(lines)
 
 
@@ -1053,7 +1135,22 @@ def search_knowledge(
     return hits
 
 
+def server_version(api: Client) -> str | None:
+    """能力探测失败或旧版未声明版本时，仍可查看已核实的登录和授权信息。"""
+    try:
+        capabilities = api.call("capabilities", timeout=3)
+    except (Failure, OSError, http.client.HTTPException):
+        return None
+    version = (
+        capabilities.get("server_version") if isinstance(capabilities, dict) else None
+    )
+    return version if isinstance(version, str) and version else None
+
+
 def run(a):
+    if a.command == "version":
+        version = skill_version()
+        return {"skill_version": version} if a.json else f"KnowTrace Skill {version}"
     env = os.getenv("KNOWTRACE_TOKEN")
     if a.command == "logout":
         PROFILE.unlink(missing_ok=True)
@@ -1089,15 +1186,7 @@ def run(a):
     if a.command == "whoami":
         return info if a.json else account_output(info, api.url, False)
     if a.command == "status" and not a.json:
-        if a.project:
-            selected = choose(projects, a.project, False)
-            details = [
-                f"本次指定    {project_label(selected)}（不修改绑定）",
-                *project_descriptions(selected),
-            ]
-        else:
-            details = binding_summary(projects)
-        return "\n".join(["已登录", *account_summary(info, api.url), "", *details])
+        return status_output(info, api, a.project)
     if a.command == "workspace":
         if a.action == "list":
             return info["workspaces"]
@@ -1130,6 +1219,8 @@ def run(a):
     if a.command == "status":
         return {
             "authenticated": True,
+            "skill_version": skill_version(),
+            "server_version": server_version(api),
             "repository": path is not None,
             "has_binding": has_binding,
             "available_project_count": len(projects),
@@ -1175,8 +1266,11 @@ def parse():
     common.add_argument("--project")
     common.add_argument("--json", action="store_true")
     flags, rest = common.parse_known_args()
+    # 仅识别顶层查询，保留记忆和批注子命令的 --version 并发校验参数。
+    if rest == ["--version"]:
+        return argparse.Namespace(command="version", json=flags.json)
     root = Parser(
-        description="KnowTrace Skill · 支持全局参数 --project ID 和 --json",
+        description="KnowTrace Skill · 使用 --version 离线查看本地版本，支持全局参数 --project ID 和 --json",
         epilog="登录后用 project list 查看项目，使用 --project 项目ID 指定项目。仅需绑定 Git 仓库时运行 init。智能体调用请添加 --json。",
     )
     commands = root.add_subparsers(dest="command", required=True)

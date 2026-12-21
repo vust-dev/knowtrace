@@ -1,0 +1,10 @@
+{
+  "name": "knowtrace",
+  "version": "0.4.1",
+  "description": "KnowTrace 知识库智能体技能",
+  "license": "MIT",
+  "requires": {
+    "python": ">=3.11"
+  },
+  "repository": "https://github.com/vust-dev/knowtrace"
+}

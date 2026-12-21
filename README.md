@@ -36,7 +36,9 @@
 
 > 帮我查一下项目的验收流程。和上一版相比，哪些步骤变了？请附上两版原文的链接。
 
-智能体需要能加载 `SKILL.md`、运行本地脚本并访问 KnowTrace 服务。脚本依赖 Python 3.11 或更高版本，只使用标准库，无需额外安装 CLI 或 MCP 服务。
+智能体需要能加载 `SKILL.md`、运行本地脚本并访问 KnowTrace 服务。脚本依赖 Python 3.11 或更高版本。
+
+从 [GitHub Releases](https://github.com/vust-dev/knowtrace/releases) 下载 `knowtrace-skill-vX.Y.Z.zip` 并解压，或从源码复制 `skills/knowtrace/`。将完整的 `knowtrace` 目录放入智能体的技能目录，保留 `manifest.json`。在该目录下运行 `python3 scripts/knowtrace.py --version` 可离线查看本地版本。登录后可用 `python3 scripts/knowtrace.py status` 对照本地 Skill 和远端服务版本。
 
 ## 快速开始
 

@@ -75,6 +75,11 @@ fn plan(root: &Path, current: &str, new: &str) -> Result<Vec<Change>> {
             r#"(?m)^    "version": "([^"]+)"\r?$"#,
             1,
         ),
+        (
+            "skills/knowtrace/manifest.json",
+            r#"(?m)^  "version": "([^"]+)",\r?$"#,
+            1,
+        ),
     ] {
         let path = root.join(name);
         let before = fs::read_to_string(&path).with_context(|| name)?;
@@ -246,6 +251,14 @@ mod tests {
         }
         let changes = plan(tmp.path(), CURRENT, &target)?;
         apply(&changes)?;
+        plan(tmp.path(), &target, &target)?;
+        let manifest = tmp.path().join("skills/knowtrace/manifest.json");
+        let updated = fs::read_to_string(&manifest)?;
+        let skill: serde_json::Value = serde_json::from_str(&updated)?;
+        assert_eq!(skill["version"], target);
+        fs::write(&manifest, updated.replace(&target, CURRENT))?;
+        assert!(plan(tmp.path(), &target, &target).is_err());
+        fs::write(&manifest, updated)?;
         plan(tmp.path(), &target, &target)?;
         let log = fs::read_to_string(tmp.path().join("CHANGELOG.md"))?;
         assert!(log.contains(&format!("## [{CURRENT}](")));

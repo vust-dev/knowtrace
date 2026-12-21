@@ -89,15 +89,31 @@ fn skill_http() {
     };
     let run = |args: &[&str]| invoke(args, "", false);
     let fail = |args: &[&str]| invoke(args, "", true);
+    // 离线查询不依赖登录、当前目录或仓库绑定。
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        human(&["--version"]).trim(),
+        format!("KnowTrace Skill {version}")
+    );
+    assert_eq!(run(&["--version"]), json!({"skill_version":version}));
     fail(&["login", "http://192.168.1.1"]);
     run(&["login", &s.base]);
     let status = run(&["status"]);
     assert_eq!(status["authenticated"], true);
+    assert_eq!(status["skill_version"], version);
+    assert_eq!(status["server_version"], version);
     assert_eq!(status["repository"], false);
     assert_eq!(status["has_binding"], false);
     assert_eq!(status["available_project_count"], 0);
     assert!(status["project"].is_null());
-    assert!(human(&["status"]).contains("在对话中选择项目无需绑定"));
+    let summary = human(&["status"]);
+    assert!(summary.starts_with(&format!(
+        "KnowTrace Skill  v{version}\n\n  登录状态    已登录\n"
+    )));
+    assert!(summary.contains(&format!("  服务版本    v{version}\n")));
+    assert!(summary.contains("\n\n  选择方式    未选择\n"));
+    assert!(!summary.contains('\x1b'));
+    assert!(summary.contains("在对话中选择项目无需绑定"));
     assert_eq!(fail(&["doc", "list"])["code"], "PROJECT_REQUIRED");
     assert!(human(&["whoami"]).contains("已授权项目（0）"));
     assert_eq!(run(&["project", "list"]), json!([]));
@@ -144,7 +160,15 @@ fn skill_http() {
         run(&["status", "--project", &p])["project"]["workspace_description"],
         "技能总结"
     );
-    assert!(human(&["status", "--project", &p]).contains("工程实践"));
+    let selected = human(&["status", "--project", &p]);
+    assert!(selected.ends_with(concat!(
+        "  工作空间    演示\n",
+        "  空间描述    技能总结\n",
+        "  当前项目    项目1\n",
+        "  项目描述    工程实践\n",
+        "  项目角色    所有者\n",
+        "  选择方式    本次指定\n"
+    )));
     assert_eq!(run(&["status"])["available_project_count"], 1);
     assert_eq!(run(&["status", "--project", &p])["project"]["id"], p);
     assert!(run(&["--project", &p, "doc", "list"]).is_array());
@@ -181,14 +205,21 @@ fn skill_http() {
     assert!(!binding.exists());
     fs::write(&binding, "broken").unwrap();
     fail(&["status"]);
+    let broken = human(&["status"]);
+    assert!(broken.contains("选择方式    未选择") && broken.contains("当前绑定不可用"));
     fs::remove_file(&binding).unwrap();
     c.patch(
         format!("projects/{other}"),
-        json!({"name":"项目2","description":"仓库用途"}),
+        json!({"name":"项目2","description":"仓库用途\n第二行"}),
     );
     let first = human(&["init", "--project", &other]);
-    assert_eq!(run(&["status"])["project"]["description"], "仓库用途");
-    assert!(human(&["status"]).contains("仓库用途"));
+    assert_eq!(
+        run(&["status"])["project"]["description"],
+        "仓库用途\n第二行"
+    );
+    let bound = human(&["status"]);
+    assert!(bound.contains("  项目描述    仓库用途\n              第二行\n"));
+    assert!(bound.ends_with("  选择方式    仓库绑定\n"));
     assert!(first.contains("项目2") && first.contains("未找到 .gitignore"));
     assert!(!ignore.exists());
     fs::write(&ignore, "*.log").unwrap();
