@@ -13,7 +13,9 @@ import {
   NodeExpandOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
-import type { Doc, Item } from "./api";
+import { statuses, type Doc, type Item } from "./api";
+import { TreeStatusFilter } from "./TreeStatusFilter";
+import { matchingFolderIds, type TreeFilter } from "./treeFilter";
 
 function loadExpanded(key: string): string[] {
   try {
@@ -27,10 +29,12 @@ function loadExpanded(key: string): string[] {
 type Props = {
   project?: string;
   storageKey: string;
+  filter: TreeFilter;
   docs: Doc[];
   folders: Item[];
   view: string;
   id?: string;
+  unavailableId?: string;
   menuOpen: boolean;
   go: (path: string) => void;
   refresh?: () => void;
@@ -41,10 +45,12 @@ type Props = {
 export function KnowledgeTree({
   project,
   storageKey,
+  filter,
   folders,
   docs,
   view,
   id,
+  unavailableId,
   menuOpen,
   go,
   manage,
@@ -56,10 +62,29 @@ export function KnowledgeTree({
     (a, b) =>
       (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id),
   );
+  const current = ["doc", "edit", "history"].includes(view)
+    ? docs.find((d) => d.id === id)
+    : undefined;
+  const temporary =
+    current && !filter.selected.includes(current.status)
+      ? current.id
+      : undefined;
+  const visible = docs.filter(
+    (d) =>
+      d.id !== unavailableId &&
+      (d.id === temporary || filter.selected.includes(d.status)),
+  );
+  const parents = new Map(folders.map((f) => [f.id, f.parent_id]));
+  const kept = filter.hideEmpty
+    ? matchingFolderIds(parents, visible, filter.created)
+    : undefined;
+  const shownFolders = kept ? folders.filter((f) => kept.has(f.id)) : folders;
   const drag = useTreeMove(
     project,
     folders,
     docs,
+    { docs: visible, folders: shownFolders },
+    filter.selected.join() + ":" + filter.hideEmpty,
     view === "edit" ? id : undefined,
     !!manage,
   );
@@ -67,33 +92,41 @@ export function KnowledgeTree({
     ids: loadExpanded(storageKey),
     manualAt: "",
   }));
-  const selected = ["doc", "edit", "history"].includes(view)
-    ? "doc/" + id
+  const selected = current
+    ? "doc/" + current.id
     : view === "folder"
       ? "folder/" + id
       : "";
-  const parents = new Map(folders.map((f) => [f.id, f.parent_id]));
+  // 只在末尾追加临时落点。原位插入会让起拖时指针下的目标变成另一行。
+  const dropFolders =
+    drag.dragging && kept ? folders.filter((f) => !kept.has(f.id)) : [];
+  const latest = filter.created.at(-1);
+  const focusFolder = latest && parents.has(latest) ? latest : undefined;
+  const focus = focusFolder ? "folder/" + focusFolder : selected;
+  const position = location.key + ":" + (focusFolder ?? "");
   const branches = new Set<string>();
-  for (const parent of parents.values()) if (parent) branches.add(parent);
-  for (const doc of docs) if (doc.folder_id) branches.add(doc.folder_id);
+  for (const folder of shownFolders)
+    if (folder.parent_id) branches.add(folder.parent_id);
+  for (const doc of visible) if (doc.folder_id) branches.add(doc.folder_id);
   const expanded = new Set(preferences.ids.filter((key) => branches.has(key)));
-  // Reveal only the current path, until the user changes the tree on this page.
-  if (selected && preferences.manualAt !== location.key) {
-    let parent =
-      view === "folder"
-        ? parents.get(id ?? "")
-        : docs.find((d) => d.id === id)?.folder_id;
-    const visited = new Set<string>();
-    while (parent && !visited.has(parent)) {
-      visited.add(parent);
-      expanded.add(parent);
-      parent = parents.get(parent);
+  // 新建目录时展开父路径，不切换当前阅读或编辑页面。
+  if (preferences.manualAt !== position) {
+    for (let parent of [
+      view === "folder" ? parents.get(id ?? "") : current?.folder_id,
+      parents.get(focusFolder ?? ""),
+    ]) {
+      const visited = new Set<string>();
+      while (parent && !visited.has(parent)) {
+        visited.add(parent);
+        expanded.add(parent);
+        parent = parents.get(parent);
+      }
     }
   }
   for (const key of drag.opened) expanded.add(key);
   function remember(ids: string[]) {
     drag.clearOpened();
-    setPreferences({ ids, manualAt: location.key });
+    setPreferences({ ids, manualAt: position });
     try {
       localStorage.setItem(storageKey, JSON.stringify(ids));
     } catch {
@@ -132,11 +165,11 @@ export function KnowledgeTree({
         observer.disconnect();
       };
     },
-    [menuOpen, selected],
+    [menuOpen, focus, filter.selected, filter.hideEmpty],
   );
   function tree(parent: string | null): TreeDataNode[] {
     return [
-      ...folders
+      ...shownFolders
         .filter((f) => f.parent_id === parent)
         .map((f) => {
           const children = tree(f.id);
@@ -154,7 +187,7 @@ export function KnowledgeTree({
                 })}
               >
                 <span
-                  ref={selected === key ? reveal : undefined}
+                  ref={focus === key ? reveal : undefined}
                   className="tree-label"
                   title={f.name}
                 >
@@ -184,7 +217,7 @@ export function KnowledgeTree({
             children,
           };
         }),
-      ...docs
+      ...visible
         .filter((d) => d.folder_id === parent)
         .map((d) => ({
           key: "doc/" + d.id,
@@ -197,11 +230,20 @@ export function KnowledgeTree({
                 name: d.title,
                 revision: d.current_revision_id,
               })}
-              ref={selected === "doc/" + d.id ? reveal : undefined}
-              className="tree-label"
+              ref={focus === "doc/" + d.id ? reveal : undefined}
+              className="tree-article"
               title={d.title}
             >
-              {d.title}
+              <span className="tree-label">{d.title}</span>
+              {(d.id === temporary || d.status !== "active") && (
+                <span
+                  data-slot="article-status"
+                  data-temporary={d.id === temporary}
+                >
+                  {d.id === temporary && "临时 · "}
+                  {statuses[d.status]}
+                </span>
+              )}
             </span>
           ),
           icon: <FileTextOutlined />,
@@ -211,7 +253,7 @@ export function KnowledgeTree({
 
   return (
     <>
-      <div className="row muted" style={{ position: "relative" }}>
+      <div className="row muted" data-ui="knowledge-tree-toolbar">
         {drag.dragging && (
           <div className="tree-drop" {...drag.bind()}>
             移到根目录
@@ -219,6 +261,7 @@ export function KnowledgeTree({
         )}
         知识目录
         <div className="actions">
+          {project && <TreeStatusFilter {...filter} />}
           {refresh && (
             <Button
               data-ui="refresh-knowledge-tree"
@@ -266,7 +309,7 @@ export function KnowledgeTree({
           if (e.clientY > r.bottom - 24) el.scrollTop += 14;
         }}
       >
-        {folders.length + docs.length ? (
+        {shownFolders.length + visible.length ? (
           <Tree
             showIcon
             blockNode
@@ -279,8 +322,37 @@ export function KnowledgeTree({
             treeData={tree(null)}
             onSelect={(_, info) => go(String(info.node.key))}
           />
+        ) : docs.length || folders.length ? (
+          <p>
+            {docs.length ? "当前筛选条件下暂无文章" : "当前没有可显示的目录"}
+            <br />
+            <Button type="link" size="small" onClick={filter.showAll}>
+              显示全部
+            </Button>
+          </p>
         ) : (
           <p>暂无目录和文档</p>
+        )}
+        {dropFolders.length > 0 && (
+          <div data-ui="hidden-folder-targets">
+            <small>其他可移入目录</small>
+            {dropFolders.map((folder) => (
+              <div
+                key={folder.id}
+                className="tree-folder"
+                {...drag.bind({
+                  id: folder.id,
+                  parent: folder.parent_id,
+                  folder: true,
+                  name: folder.name,
+                  insideOnly: true,
+                })}
+              >
+                <FolderOutlined className="folder-icon" />
+                <span>{drag.folderPath(folder.id)}</span>
+              </div>
+            ))}
+          </div>
         )}
       </div>
       {drag.hint && <small className="tree-hint">目标 · {drag.hint}</small>}

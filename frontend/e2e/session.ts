@@ -1,5 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 
+/** 整理目录的场景需要空目录可见，保留已有的文章状态筛选。 */
+export async function showEmptyFolders(page: Page) {
+  await page.locator('[data-ui="filter-knowledge-tree"]').click();
+  await page.getByLabel("隐藏空目录").uncheck();
+  await page.keyboard.press("Escape");
+}
+
 export async function signIn(page: Page) {
   const post = async (path: string, data: object) => {
     const result = await page.request.post("/api/v1/" + path, {

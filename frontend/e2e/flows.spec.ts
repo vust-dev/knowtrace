@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { showEmptyFolders } from "./session";
 test("初始化、保存、编辑、恢复、检索和备忘转换", async ({ page }) => {
   page.setDefaultTimeout(10000);
   const errors: string[] = [];
@@ -59,6 +60,7 @@ test("初始化、保存、编辑、恢复、检索和备忘转换", async ({ pa
   );
   await page.reload();
   const sidebar = page.locator(".tree");
+  await showEmptyFolders(page);
   const parent = sidebar
     .locator(".ant-tree-treenode")
     .filter({ hasText: "业务组织" });

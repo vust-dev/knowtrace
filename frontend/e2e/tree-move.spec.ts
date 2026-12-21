@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./session";
+import { showEmptyFolders, signIn } from "./session";
 
 test("知识树跨层移动和组内排序刷新后仍生效", async ({ page }) => {
   await signIn(page);
@@ -30,6 +30,7 @@ test("知识树跨层移动和组内排序刷新后仍生效", async ({ page }) 
     ids.set(title, (await create("documents", { title })).id);
   }
   await page.goto("/#/library");
+  await showEmptyFolders(page);
   const node = (label: string) =>
     page.locator('[data-ui="tree-node"]').filter({ hasText: label }).first();
   // 模拟起拖前滚屏后原鼠标坐标落在另一行，浏览器必须取消该次拖动。

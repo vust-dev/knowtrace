@@ -21,6 +21,8 @@ test("鼠标和回车都可搜索，清空后返回当前知识库", async ({ pa
   await input.fill("   ");
   await submit.click();
   await expect(page).toHaveURL(/#\/library$/);
+  // 路由先更新，等知识库的空搜索框替换旧输入框后再输入下一次查询。
+  await expect(input).toHaveValue("");
   await input.fill(term);
   await input.press("Enter");
   await expect(empty).toBeVisible();

@@ -8,12 +8,14 @@ type TreeItem = {
   parent: string | null;
   name: string;
   revision?: string;
+  insideOnly?: boolean;
 };
 type Target = {
   key: string;
   parent: string | null;
   side: "before" | "inside" | "after";
   index: number;
+  insideOnly?: boolean;
 };
 
 /** 拖动只改变临时展开和插入提示，写入结果由服务端重新读取。 */
@@ -21,18 +23,28 @@ export function useTreeMove(
   project: string | undefined,
   folders: Item[],
   docs: Doc[],
+  visible: { docs: Doc[]; folders: Item[] },
+  filter: string,
   editing: string | undefined,
   enabled: boolean,
 ) {
   const [source, start] = useState<
-    TreeItem & { folders: Item[]; docs: Doc[]; project?: string }
+    TreeItem & {
+      folders: Item[];
+      docs: Doc[];
+      project?: string;
+      visibleIds: Set<string>;
+      filter: string;
+    }
   >();
   const [target, show] = useState<Target>();
   const [pending, busy] = useState(false);
   const [opened, expand] = useState<string[]>([]);
   const timer = useRef<number>(0);
   const pressed = useRef<string | null>(null);
-  const hover = target?.side === "inside" ? target.parent : null;
+  const hover =
+    target?.side === "inside" && !target.insideOnly ? target.parent : null;
+  const byId = new Map(folders.map((f) => [f.id, f]));
   useEffect(() => {
     if (!hover) return;
     timer.current = window.setTimeout(
@@ -47,6 +59,8 @@ export function useTreeMove(
     show(undefined);
     expand([]);
   }
+  // 条件改变后原落点可能已经消失，不能继续按旧视图提交。
+  if (source && source.filter !== filter) cancel();
   /** 同层只比较同类节点，文章与目录不混排。 */
   function group(folder: boolean, parent: string | null) {
     return (
@@ -59,7 +73,7 @@ export function useTreeMove(
   function path(parent: string | null) {
     const chain: Item[] = [];
     while (parent) {
-      const f = folders.find((f) => f.id === parent);
+      const f = byId.get(parent);
       if (!f || chain.includes(f)) break;
       chain.unshift(f);
       parent = f.parent_id;
@@ -72,7 +86,9 @@ export function useTreeMove(
     const box = e.currentTarget.getBoundingClientRect();
     const y = (e.clientY - box.top) / box.height;
     const side =
-      !node || (node.folder && (!source.folder || (y > 0.25 && y < 0.75)))
+      !node ||
+      node.insideOnly ||
+      (node.folder && (!source.folder || (y > 0.25 && y < 0.75)))
         ? "inside"
         : y < 0.5
           ? "before"
@@ -80,19 +96,31 @@ export function useTreeMove(
     if (node && !node.folder && source.folder) return;
     const parent = node ? (side === "inside" ? node.id : node.parent) : null;
     if (source.folder && path(parent).some((f) => f.id === source.id)) return;
-    const ids = group(source.folder, parent).filter((id) => id !== source.id);
+    const siblings = group(source.folder, parent);
+    const ids = siblings.filter((id) => id !== source.id);
     if (side !== "inside" && !ids.includes(node!.id)) return;
     const index =
       side === "inside"
         ? ids.length
         : ids.indexOf(node!.id) + Number(side === "after");
-    if (
-      parent === source.parent &&
-      (side === "inside" ||
-        group(source.folder, parent).indexOf(source.id) === index)
-    )
-      return;
-    return { key: node?.id ?? "root", parent, side, index };
+    if (parent === source.parent) {
+      const from = siblings.indexOf(source.id);
+      if (side === "inside" || from === index) return;
+      // 仅跨过被隐藏的同级节点时，可见顺序未变，不应写回。
+      if (
+        !ids
+          .slice(Math.min(from, index), Math.max(from, index))
+          .some((id) => source.visibleIds.has(id))
+      )
+        return;
+    }
+    return {
+      key: node?.id ?? "root",
+      parent,
+      side,
+      index,
+      insideOnly: node?.insideOnly,
+    };
   }
   /** 提交拖动时看到的顺序，冲突或响应丢失后刷新列表，不自动重放。 */
   async function move(to: Target) {
@@ -139,7 +167,13 @@ export function useTreeMove(
     return {
       "data-ui": node ? "tree-node" : "tree-root-drop",
       "data-drop": target?.key === key ? target.side : undefined,
-      draggable: !!(enabled && node && !pending && node.id !== editing),
+      draggable: !!(
+        enabled &&
+        node &&
+        !node.insideOnly &&
+        !pending &&
+        node.id !== editing
+      ),
       onMouseDownCapture: () => {
         pressed.current = node?.id ?? null;
       },
@@ -149,6 +183,7 @@ export function useTreeMove(
         pressed.current = null;
         if (
           !node ||
+          node.insideOnly ||
           node.id !== origin ||
           !enabled ||
           pending ||
@@ -159,7 +194,16 @@ export function useTreeMove(
         }
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("application/x-knowtrace", key);
-        start({ ...node, folders, docs, project });
+        start({
+          ...node,
+          folders,
+          docs,
+          project,
+          filter,
+          visibleIds: new Set(
+            (node.folder ? visible.folders : visible.docs).map((d) => d.id),
+          ),
+        });
       },
       onDragEnd: cancel,
       onDragOver: (e: DragEvent) => {
@@ -185,13 +229,19 @@ export function useTreeMove(
   }
   return {
     bind,
+    folderPath: (id: string) =>
+      path(id)
+        .map((folder) => folder.name)
+        .join(" / "),
     opened,
     clearOpened: () => expand([]),
     dragging: !!source,
-    hint: target
-      ? path(target.parent)
-          .map((d) => d.name)
-          .join(" / ") || "根目录"
-      : "",
+    // 临时落点已显示完整路径，避免重复提示挤占底部的可拖入区域。
+    hint:
+      target && !target.insideOnly
+        ? path(target.parent)
+            .map((d) => d.name)
+            .join(" / ") || "根目录"
+        : "",
   };
 }

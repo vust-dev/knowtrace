@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./session";
+import { showEmptyFolders, signIn } from "./session";
 
 test("目录按项目记忆，搜索和引用自动定位深层文章", async ({ page }) => {
   await signIn(page);
@@ -50,6 +50,7 @@ test("目录按项目记忆，搜索和引用自动定位深层文章", async ({
   await expect(tree.getByText("设计")).toBeHidden();
   await toggle("全部展开");
   await expect(nested).toBeVisible();
+  await showEmptyFolders(page);
   // 模拟其他客户端写入，刷新后保留展开分支和当前文章。
   await post(root + "folders", { name: "其他端目录" });
   await post(root + "documents", { title: "其他端文章", folder_id: child.id });

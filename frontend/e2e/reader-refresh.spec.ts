@@ -74,7 +74,10 @@ test("仅修改正文也能一键刷新最新版，保留目录定位和阅读�
   });
   await refresh.click();
   await expect(main.locator("h1")).toHaveText("新的阅读标题");
-  await expect(selected).toHaveText("新的阅读标题");
+  await expect(selected.locator(".tree-label")).toHaveText("新的阅读标题");
+  await expect(selected.locator('[data-temporary="true"]')).toHaveText(
+    "临时 · 已归档",
+  );
   await expect(main).toContainText("已归档");
   await expect(main).toContainText("复核");
   await expect(main).toContainText("R3");
@@ -173,6 +176,7 @@ test("详情请求慢时等待，短暂失败可重试，失去权限后隐藏�
   await refresh.click();
   await expect(main).toContainText("资源不存在或无权访问");
   await expect(main).not.toContainText("重试后的正文");
+  await expect(page.locator(".tree")).not.toContainText("等待查询结束");
 });
 
 test("成员被移除后刷新，目录和阅读区不再展示已失权的文章", async ({

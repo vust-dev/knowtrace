@@ -306,6 +306,30 @@ aside [data-ui="navigation-notice"][data-mention="true"] {
 aside .muted {
   margin: 0 10px 10px;
 }
+aside [data-ui="knowledge-tree-toolbar"] {
+  position: relative;
+  gap: 4px;
+  white-space: nowrap;
+  margin-right: 0;
+}
+[data-ui="knowledge-tree-toolbar"] .actions {
+  flex-wrap: nowrap;
+  gap: 1px;
+}
+[data-ui="knowledge-tree-toolbar"] .ant-btn {
+  width: 34px;
+}
+[data-ui="tree-status-options"] {
+  display: grid;
+  gap: 10px;
+  min-width: 174px;
+}
+[data-ui="tree-status-options"] .row,
+[data-ui="tree-status-options"]
+  .ant-checkbox-wrapper:has([data-ui="hide-empty-folders"]) {
+  border-top: 1px solid #e3ebe7;
+  padding-top: 8px;
+}
 .tree {
   flex: 1;
   min-height: 90px;
@@ -354,15 +378,46 @@ aside .muted {
 .tree .folder-icon {
   color: #14816a;
 }
+.tree [data-ui="hidden-folder-targets"] {
+  border-top: 1px solid #d3e0db;
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.tree [data-ui="hidden-folder-targets"] .tree-folder {
+  padding: 6px;
+  gap: 8px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.tree [data-ui="hidden-folder-targets"] [data-drop="inside"] {
+  background: #d5efe7;
+}
 .tree .ant-tree-title,
 .tree-label {
   min-width: 0;
   flex: 1;
 }
-.tree-folder {
+.tree-folder,
+.tree-article {
   display: flex;
   gap: 4px;
   align-items: center;
+}
+.tree-article [data-slot="article-status"] {
+  flex: none;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #536761;
+  background: #e9eeec;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.tree-article [data-temporary="true"] {
+  color: #895311;
+  background: #fff1d6;
+}
+.tree-folder {
   font-weight: 500;
 }
 .tree-label {

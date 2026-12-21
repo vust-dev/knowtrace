@@ -22,6 +22,7 @@ import {
 import { useLocation, useNavigate } from "react-router";
 import {
   useIsFetching,
+  useQueries,
   useQueryClient,
   type QueryFilters,
 } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ import {
   InputNumber,
 } from "antd";
 import { KnowledgeTree } from "./KnowledgeTree";
+import { useTreeFilter } from "./treeFilter";
 import {
   BookOutlined,
   DownOutlined,
@@ -68,6 +70,7 @@ import {
   api,
   date,
   isUnavailable,
+  read,
   report,
   folderOptions,
   statuses,
@@ -298,15 +301,28 @@ function useTreeRefresh(
   revision: string | null,
 ) {
   const client = useQueryClient();
-  const paths = [root + "folders", root + "documents"];
   const article = "documents/" + id;
+  const details: string[] = [];
   if (view === "doc") {
-    paths.push(
+    details.push(
       revision === null ? article : article + "/revisions/" + revision,
     );
   } else if (view === "history") {
-    paths.push(article + "/revisions", article + "/activity");
+    details.push(article + "/revisions", article + "/activity");
+  } else if (view === "edit") {
+    details.push(article);
   }
+  // 只订阅当前页面的授权结果，不发起请求，也不将编辑器加入刷新范围。
+  const observed = useQueries({
+    queries: details.map((path) => ({
+      queryKey: [path],
+      queryFn: () => read(path),
+      enabled: false,
+    })),
+  });
+  const articleUnavailable = observed.some(({ error }) => isUnavailable(error));
+  const paths = [root + "folders", root + "documents"];
+  if (view !== "edit") paths.push(...details);
   const targets: QueryFilters = {
     type: "active",
     predicate: ({ queryKey }) =>
@@ -336,7 +352,7 @@ function useTreeRefresh(
       );
     }
   }
-  return { refresh, refreshing };
+  return { refresh, refreshing, articleUnavailable };
 }
 
 export function Workspace({ me, StartupScreen }: WorkspaceProps) {
@@ -352,7 +368,7 @@ export function Workspace({ me, StartupScreen }: WorkspaceProps) {
 
 function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
+  const { pathname, search, key: page } = useLocation();
   const {
     spaces,
     space,
@@ -370,6 +386,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   } = useWorkbench(me.id);
   const revision = new URLSearchParams(search).get("revision");
   const treeKey = "knowtrace:" + me.id + ":tree:" + (project?.id ?? "");
+  const filter = useTreeFilter(treeKey, page);
   const root = project ? "projects/" + project.id + "/" : "";
   const documents = useDataQuery<Doc[]>(root && root + "documents");
   const directory = useDataQuery<Item[]>(root && root + "folders");
@@ -377,7 +394,12 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     isUnavailable(directory.error) || isUnavailable(documents.error);
   const docs = projectUnavailable ? [] : documents.data || [];
   const folders = projectUnavailable ? [] : directory.data || [];
-  const { refresh, refreshing } = useTreeRefresh(root, view, id, revision);
+  const { refresh, refreshing, articleUnavailable } = useTreeRefresh(
+    root,
+    view,
+    id,
+    revision,
+  );
   const trash =
     useData<Doc[]>(
       root && view === "trash" ? root + "documents?trash=true" : "",
@@ -445,7 +467,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
       </h1>
     </div>
   );
-  const list =
+  const scoped =
     view === "trash"
       ? trash
       : docs.filter((d) => {
@@ -454,6 +476,11 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             return tag ? d.tags.includes(tag) : d.tags.length > 0;
           return true;
         });
+  const browsing = view === "library" || view === "folder";
+  const list = browsing
+    ? scoped.filter((d) => filter.selected.includes(d.status))
+    : scoped;
+  const filteredEmpty = scoped.length > 0 && !list.length;
   return (
     <Layout className="shell">
       {notices.holder}
@@ -542,6 +569,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             key={treeKey}
             project={project?.id}
             storageKey={treeKey}
+            filter={filter}
             folders={folders}
             docs={docs}
             go={go}
@@ -549,14 +577,20 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             refreshing={refreshing}
             manage={canEdit && project ? setFolder : undefined}
             view={view}
-            id={id}
+            unavailableId={unavailable || articleUnavailable ? id : undefined}
+            id={
+              pending || articleUnavailable || (view === "edit" && !canEdit)
+                ? undefined
+                : id
+            }
             menuOpen={menu}
           />
           <Decoration slot="scene" />
         </aside>
         <Content key={root + pathname + search}>
           {unavailable ||
-          (projectUnavailable && (view === "doc" || view === "history")) ? (
+          (projectUnavailable &&
+            (browsing || view === "doc" || view === "history")) ? (
             <Empty description="资源不存在或无权访问">
               <Button onClick={() => go("library")}>返回知识库</Button>
             </Empty>
@@ -580,6 +614,11 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                 前往空间设置
               </Button>
             </Empty>
+          ) : browsing &&
+            (documents.isLoadingError || directory.isLoadingError) ? (
+            <Empty description="知识目录加载失败，请刷新重试" />
+          ) : browsing && (documents.isPending || directory.isPending) ? (
+            <Spin />
           ) : view === "search" ? (
             <Search {...context} q={query} pid={project.id} navigate={open} />
           ) : view === "rooms" ? (
@@ -778,16 +817,32 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               {view !== "tags" && !list.length && (
                 <Empty
                   description={
-                    view === "trash" ? "回收站为空" : "这里还没有知识文档"
+                    filteredEmpty
+                      ? "当前筛选条件下暂无文章"
+                      : view === "trash"
+                        ? "回收站为空"
+                        : "这里还没有知识文档"
                   }
                 >
-                  {canEdit && view !== "trash" && (
+                  {filteredEmpty ? (
                     <Button
-                      type="primary"
-                      onClick={() => go("new/" + (view === "folder" ? id : ""))}
+                      data-ui="show-all-articles"
+                      onClick={filter.showAll}
                     >
-                      创建第一篇知识
+                      显示全部
                     </Button>
+                  ) : (
+                    canEdit &&
+                    view !== "trash" && (
+                      <Button
+                        type="primary"
+                        onClick={() =>
+                          go("new/" + (view === "folder" ? id : ""))
+                        }
+                      >
+                        创建第一篇知识
+                      </Button>
+                    )
                   )}
                 </Empty>
               )}
@@ -806,11 +861,14 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
           layout="vertical"
           initialValues={{ ...folder, parent_id: folder?.parent_id ?? "" }}
           onFinish={(v) =>
-            act(
+            act<Item>(
               folder?.id ? "folders/" + folder.id : root + "folders",
               folder?.id ? "PATCH" : "POST",
               { ...v, parent_id: v.parent_id || null },
-              () => setFolder(undefined),
+              (saved) => {
+                if (!folder?.id) filter.revealFolder(saved.id);
+                setFolder(undefined);
+              },
             )
           }
         >
