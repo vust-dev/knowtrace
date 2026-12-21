@@ -312,6 +312,17 @@ aside [data-ui="knowledge-tree-toolbar"] {
   white-space: nowrap;
   margin-right: 0;
 }
+[data-ui="open-catalog"] {
+  color: #057760;
+  font: inherit;
+}
+[data-ui="open-catalog"]:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+[data-ui="open-catalog"][aria-current="page"] {
+  font-weight: 700;
+}
 [data-ui="knowledge-tree-toolbar"] .actions {
   flex-wrap: nowrap;
   gap: 1px;

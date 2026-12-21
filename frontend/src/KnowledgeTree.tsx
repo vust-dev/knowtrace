@@ -1,3 +1,4 @@
+import { documentOrder, groupByParent } from "./catalogTree";
 import { useTreeMove } from "./useTreeMove";
 import { useCallback, useState } from "react";
 import { useLocation } from "react-router";
@@ -58,10 +59,7 @@ export function KnowledgeTree({
   refreshing,
 }: Props) {
   const location = useLocation();
-  docs = [...docs].sort(
-    (a, b) =>
-      (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id),
-  );
+  docs = [...docs].sort(documentOrder);
   const current = ["doc", "edit", "history"].includes(view)
     ? docs.find((d) => d.id === id)
     : undefined;
@@ -167,87 +165,85 @@ export function KnowledgeTree({
     },
     [menuOpen, focus, filter.selected, filter.hideEmpty],
   );
+  const byParent = groupByParent(shownFolders, (f) => f.parent_id);
+  const byFolder = groupByParent(visible, (d) => d.folder_id);
   function tree(parent: string | null): TreeDataNode[] {
     return [
-      ...shownFolders
-        .filter((f) => f.parent_id === parent)
-        .map((f) => {
-          const children = tree(f.id);
-          const key = "folder/" + f.id;
-          return {
-            key,
-            title: (
-              <span
-                className="tree-folder"
-                {...drag.bind({
-                  id: f.id,
-                  parent: f.parent_id,
-                  folder: true,
-                  name: f.name,
-                })}
-              >
-                <span
-                  ref={focus === key ? reveal : undefined}
-                  className="tree-label"
-                  title={f.name}
-                >
-                  {f.name}
-                </span>
-                {manage && (
-                  <Button
-                    size="small"
-                    type="text"
-                    aria-label={"管理目录：" + f.name}
-                    title="管理目录"
-                    icon={<EditOutlined />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      manage(f);
-                    }}
-                  />
-                )}
-              </span>
-            ),
-            icon:
-              children.length && expanded.has(f.id) ? (
-                <FolderOpenOutlined className="folder-icon" />
-              ) : (
-                <FolderOutlined className="folder-icon" />
-              ),
-            children,
-          };
-        }),
-      ...visible
-        .filter((d) => d.folder_id === parent)
-        .map((d) => ({
-          key: "doc/" + d.id,
+      ...(byParent.get(parent) ?? []).map((f) => {
+        const children = tree(f.id);
+        const key = "folder/" + f.id;
+        return {
+          key,
           title: (
             <span
+              className="tree-folder"
               {...drag.bind({
-                id: d.id,
-                parent: d.folder_id ?? null,
-                folder: false,
-                name: d.title,
-                revision: d.current_revision_id,
+                id: f.id,
+                parent: f.parent_id,
+                folder: true,
+                name: f.name,
               })}
-              ref={focus === "doc/" + d.id ? reveal : undefined}
-              className="tree-article"
-              title={d.title}
             >
-              <span className="tree-label">{d.title}</span>
-              {(d.id === temporary || d.status !== "active") && (
-                <span
-                  data-slot="article-status"
-                  data-temporary={d.id === temporary}
-                >
-                  {d.id === temporary && "临时 · "}
-                  {statuses[d.status]}
-                </span>
+              <span
+                ref={focus === key ? reveal : undefined}
+                className="tree-label"
+                title={f.name}
+              >
+                {f.name}
+              </span>
+              {manage && (
+                <Button
+                  size="small"
+                  type="text"
+                  aria-label={"管理目录：" + f.name}
+                  title="管理目录"
+                  icon={<EditOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    manage(f);
+                  }}
+                />
               )}
             </span>
           ),
-          icon: <FileTextOutlined />,
-        })),
+          icon:
+            children.length && expanded.has(f.id) ? (
+              <FolderOpenOutlined className="folder-icon" />
+            ) : (
+              <FolderOutlined className="folder-icon" />
+            ),
+          children,
+        };
+      }),
+      ...(byFolder.get(parent) ?? []).map((d) => ({
+        key: "doc/" + d.id,
+        title: (
+          <span
+            {...drag.bind({
+              id: d.id,
+              parent: d.folder_id ?? null,
+              folder: false,
+              name: d.title,
+              revision: d.current_revision_id,
+            })}
+            ref={focus === "doc/" + d.id ? reveal : undefined}
+            className="tree-article"
+            title={d.title}
+          >
+            <span className="tree-label">{d.title}</span>
+            {(d.id === temporary || d.status !== "active") && (
+              <span
+                data-slot="article-status"
+                data-temporary={d.id === temporary}
+              >
+                {d.id === temporary && "临时 · "}
+                {statuses[d.status]}
+              </span>
+            )}
+          </span>
+        ),
+        icon: <FileTextOutlined />,
+      })),
     ];
   }
 
@@ -259,7 +255,19 @@ export function KnowledgeTree({
             移到根目录
           </div>
         )}
-        知识目录
+        {project ? (
+          <button
+            data-ui="open-catalog"
+            aria-label="打开目录全景视图"
+            title="打开目录全景视图"
+            aria-current={view === "catalog" ? "page" : undefined}
+            onClick={() => go("catalog")}
+          >
+            知识目录
+          </button>
+        ) : (
+          "知识目录"
+        )}
         <div className="actions">
           {project && <TreeStatusFilter {...filter} />}
           {refresh && (

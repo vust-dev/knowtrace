@@ -6,6 +6,7 @@ import { editorKey } from "./editorKeys";
 import { DATE_MINUTE } from "./datetime";
 import { Author } from "./Contributions";
 import { useState, useRef, useEffect, useId } from "react";
+import { useBlocker } from "react-router";
 import {
   Input,
   Typography,
@@ -283,29 +284,56 @@ function Writing({
       .catch(handleFailure);
     return pending.current;
   }
-  /** 返回前立即保存尚在防抖窗口内的输入，网络失败或并发冲突时留在编辑器。 */
-  async function backToArticle() {
-    if (!dirty) {
-      go("doc/" + id);
-      return;
-    }
+  /** 返回或进入目录前立即保存防抖期间的输入，失败时保留编辑器。 */
+  async function saveBeforeLeaving() {
+    if (!dirty) return true;
     if (invalid) {
       message.warning(invalid);
-      return;
+      return false;
     }
     if (latest || blocked.current) {
       message.warning("请先核对冲突并填写标题，当前修改尚未保存");
-      return;
+      return false;
     }
     clearTimeout(timer.current);
     busy(true);
     try {
       await flushDraft();
-      if (lastSaved.current === v && currentInput.current === v)
-        go("doc/" + id);
+      return lastSaved.current === v && currentInput.current === v;
     } finally {
       busy(false);
     }
+  }
+  const catalog = useBlocker(
+    ({ nextLocation }) =>
+      nextLocation.pathname === "/catalog" &&
+      (dirty ||
+        saving ||
+        uploading ||
+        (!id && !!(uploadId || sessionStorage.getItem(draftKey)))),
+  );
+  // 新建时沿用保留/放弃选择，已有文章则等待最新快照写入后再继续原导航。
+  useEffect(() => {
+    if (catalog.state !== "blocked") return;
+    if (saving || uploading) {
+      message.warning("请等待当前操作完成");
+      catalog.reset();
+    } else if (id) {
+      void saveBeforeLeaving().then((saved) => {
+        if (saved) catalog.proceed();
+        else catalog.reset();
+      });
+    }
+  }, [catalog]);
+  /** 无论从哪个入口离开，都可在草稿对话框中取消导航。 */
+  function keepEditing() {
+    if (catalog.state === "blocked") catalog.reset();
+    setLeaving(false);
+  }
+  /** 保留或放弃新建草稿后，回到发起操作时选择的页面。 */
+  function leaveNewDraft() {
+    if (catalog.state === "blocked") catalog.proceed();
+    else go("library");
   }
   useEffect(() => {
     currentInput.current = v;
@@ -334,7 +362,7 @@ function Writing({
         await request(root + "draft-attachments/" + uploadId, "DELETE");
       clearLocalDraft();
       void query.invalidateQueries();
-      go("library");
+      leaveNewDraft();
     } catch (error) {
       report(error);
     } finally {
@@ -405,22 +433,23 @@ function Writing({
         <div className="actions">
           <Button
             disabled={saving || uploading}
-            onClick={() => {
+            onClick={async () => {
               if (
                 !id &&
                 (dirty || uploadId || sessionStorage.getItem(draftKey))
               )
                 setLeaving(true);
-              else if (id) void backToArticle();
-              else go("library");
+              else if (id) {
+                if (await saveBeforeLeaving()) go("doc/" + id);
+              } else go("library");
             }}
           >
             返回
           </Button>
           <Modal
             title="保留这份草稿吗？"
-            open={leaving}
-            onCancel={() => setLeaving(false)}
+            open={leaving || (!id && catalog.state === "blocked")}
+            onCancel={keepEditing}
             closable={!discarding}
             keyboard={!discarding}
             mask={{ closable: !discarding }}
@@ -429,13 +458,13 @@ function Writing({
                 <Button danger loading={discarding} onClick={discardDraft}>
                   放弃草稿
                 </Button>
-                <Button disabled={discarding} onClick={() => setLeaving(false)}>
+                <Button disabled={discarding} onClick={keepEditing}>
                   继续编辑
                 </Button>
                 <Button
                   type="primary"
                   disabled={discarding || !sessionStorage.getItem(draftKey)}
-                  onClick={() => go("library")}
+                  onClick={leaveNewDraft}
                 >
                   保留草稿
                 </Button>

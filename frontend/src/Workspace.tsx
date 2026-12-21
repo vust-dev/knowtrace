@@ -42,6 +42,7 @@ import {
   InputNumber,
 } from "antd";
 import { KnowledgeTree } from "./KnowledgeTree";
+import type { CatalogSnapshot } from "./Catalog";
 import { useTreeFilter } from "./treeFilter";
 import {
   BookOutlined,
@@ -115,6 +116,7 @@ const History = lazy(() =>
   import("./Writing").then((m) => ({ default: m.History })),
 );
 
+const Catalog = lazy(() => import("./Catalog"));
 const Rooms = lazy(() => import("./Rooms"));
 const tabs = [
   { id: "rooms", name: "协作室", icon: <CommentOutlined /> },
@@ -387,6 +389,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const revision = new URLSearchParams(search).get("revision");
   const treeKey = "knowtrace:" + me.id + ":tree:" + (project?.id ?? "");
   const filter = useTreeFilter(treeKey, page);
+  const [catalogHistory] = useState(() => new Map<string, CatalogSnapshot>());
   const root = project ? "projects/" + project.id + "/" : "";
   const documents = useDataQuery<Doc[]>(root && root + "documents");
   const directory = useDataQuery<Item[]>(root && root + "folders");
@@ -416,7 +419,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const owner = space?.role === "owner";
   function go(path: string) {
     setMenu(false);
-    open(path);
+    if (path !== "catalog" || view !== "catalog") open(path);
   }
   const notices = useRoomNotifications(root, go);
   const context = {
@@ -456,7 +459,10 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     { key: "about", label: "关于知迹" },
     { key: "logout", label: "退出登录" },
   ];
-  const title = tabs.find((t) => t.id === view)?.name || "知识库";
+  const title =
+    view === "catalog"
+      ? "知识目录"
+      : tabs.find((t) => t.id === view)?.name || "知识库";
   const heading = (
     <div>
       <small>
@@ -619,6 +625,18 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             <Empty description="知识目录加载失败，请刷新重试" />
           ) : browsing && (documents.isPending || directory.isPending) ? (
             <Spin />
+          ) : view === "catalog" ? (
+            <Catalog
+              key={page}
+              root={root}
+              project={project.name}
+              entry={treeKey + ":" + page}
+              history={catalogHistory}
+              filter={filter}
+              go={go}
+              canEdit={canEdit}
+              refresh={refresh}
+            />
           ) : view === "search" ? (
             <Search {...context} q={query} pid={project.id} navigate={open} />
           ) : view === "rooms" ? (

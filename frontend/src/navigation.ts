@@ -5,7 +5,7 @@ import { read, useDataQuery, type Item } from "./api";
 
 type Selection = { wid: string; pid: string };
 const workbench =
-  /^\/(?:(?:library|rooms|memory|memos|annotations|drafts|recent|tags|files|trash|search)|new(?:\/[a-f0-9-]{36})?|(?:doc|edit|folder|history|rooms)\/[a-f0-9-]{36})(?:\?|$)/;
+  /^\/(?:(?:library|catalog|rooms|memory|memos|annotations|drafts|recent|tags|files|trash|search)|new(?:\/[a-f0-9-]{36})?|(?:doc|edit|folder|history|rooms)\/[a-f0-9-]{36})(?:\?|$)/;
 export function workbenchPath(path: string) {
   return workbench.test(path) ? path : "/library";
 }

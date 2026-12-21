@@ -51,6 +51,9 @@ test("知识库箭头独立切换导航，保留文章、目录定位和跨项�
     height + 300,
   );
   await toggle.press("Tab");
+  const catalog = page.locator('[data-ui="open-catalog"]');
+  await expect(catalog).toBeFocused();
+  await catalog.press("Tab");
   const filter = page.locator('[data-ui="filter-knowledge-tree"]');
   await expect(filter).toBeFocused();
   await filter.press("Tab");
