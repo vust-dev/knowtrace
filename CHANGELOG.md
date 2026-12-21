@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/vust-dev/knowtrace/compare/v0.4.1...v0.5.0) - 2026-12-21
+
 ### Added
 
 - **默认工作空间和项目**　每位成员都可以在「系统设置 → 空间设置」为自己选择默认工作空间和各空间的默认项目。首次进入工作台或切换空间时优先使用个人偏好，刷新页面和打开文章链接时保留明确选择。[#33](https://github.com/vust-dev/knowtrace/issues/33)
