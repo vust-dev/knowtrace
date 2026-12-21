@@ -1,16 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signIn } from "./session";
+import { choose } from "./select";
 
 const headers = { "X-KnowTrace": "1" };
-
-/** 通过可见的空间、项目选择器验证工作台真实跳转，不依赖浏览器存储的内部格式。 */
-async function choose(page: Page, label: string, name: string) {
-  await page.getByRole("combobox", { name: label, exact: true }).click();
-  await page
-    .locator(".ant-select-dropdown:visible")
-    .getByTitle(name, { exact: true })
-    .click();
-}
 
 /** 各用例创建独立的成员和项目，不影响其他用例的默认选择。 */
 async function create(page: Page, path: string, data: object) {

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./session";
+import { choose } from "./select";
 
 test("项目转移须确认来源，成功后仅在目标空间可见", async ({ page }) => {
   await signIn(page);
@@ -16,17 +17,7 @@ test("项目转移须确认来源，成功后仅在目标空间可见", async ({
   const occupied = await create("workspaces/" + b.id + "/projects", "产品资料");
   await create("workspaces/" + a.id + "/projects", "产品资料");
   await page.goto("/#/settings/workspaces");
-  const choose = async (label: string, name: string) => {
-    const input = page.getByRole("combobox", { name: label });
-    await input.click();
-    const list = await input.getAttribute("aria-controls");
-    await page
-      .locator(".ant-select-dropdown")
-      .filter({ has: page.locator('[id="' + list + '"]') })
-      .getByTitle(name, { exact: true })
-      .click();
-  };
-  await choose("管理空间", "转移源");
+  await choose(page, "管理空间", "转移源");
   const row = page.locator(".center-line").filter({ hasText: "产品资料" });
   const action = row.locator('[data-ui="transfer-project"]');
   await action.click();
@@ -36,7 +27,7 @@ test("项目转移须确认来源，成功后仅在目标空间可见", async ({
   await expect(dialog).toBeHidden();
   await action.click();
   const confirm = dialog.getByRole("button", { name: "确认转移" });
-  await choose("目标工作空间", "转移目标");
+  await choose(page, "目标工作空间", "转移目标");
   await dialog.getByRole("textbox").fill("产品资料");
   await expect(confirm).toBeDisabled();
   await dialog.getByRole("textbox").fill("转移源/产品资料");
@@ -52,7 +43,7 @@ test("项目转移须确认来源，成功后仅在目标空间可见", async ({
   await confirm.click();
   await expect(dialog).toBeHidden();
   await expect(row).toHaveCount(0);
-  await choose("管理空间", "转移目标");
+  await choose(page, "管理空间", "转移目标");
   await expect(row).toBeVisible();
   await page.goto("/#/settings/audit");
   await page
