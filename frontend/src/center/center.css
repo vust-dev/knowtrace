@@ -280,17 +280,32 @@
   border-color: #167a64;
 }
 
+.activity-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  min-width: 0;
+  white-space: nowrap;
+}
+.activity-line [data-slot="target"],
 .activity-filter {
-  max-width: 55%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.activity-filter {
+  font: inherit;
   padding: 0;
   color: #057760;
   background: transparent;
   border: 0;
   cursor: pointer;
-  vertical-align: bottom;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+}
+[data-ui="filter-activity-project"]:not(:only-child) {
+  flex-shrink: 0;
+  max-width: 55%;
 }
 .activity-filter:hover {
   text-decoration: underline;

@@ -84,6 +84,52 @@ function ActivityList({ userId, scope }: { userId: string; scope: string }) {
     resetControls(version + 1);
     select("");
   }
+  /** 宽屏与窄屏使用同一令牌筛选入口，展示短编号，筛选使用完整编号。 */
+  function renderSource(row: Entry) {
+    const tokenId = row.token_id;
+    if (!agent || !tokenId) return origin(row);
+    return (
+      <button
+        className="activity-filter"
+        data-ui="filter-activity-token"
+        title={origin(row)}
+        onClick={() => filter({ token_id: tokenId })}
+      >
+        {origin(row)}
+      </button>
+    );
+  }
+  /** 项目与对象分别省略，项目自身的操作只展示一次项目名。 */
+  function renderTarget(row: Entry) {
+    if (login) return row.client_ip || "未知";
+    const projectId = row.project_id;
+    const target = row.target || "对象不可用";
+    if (!agent || !row.project_name || !projectId) {
+      return row.project_name && row.kind !== "project" && wide
+        ? row.project_name + " / " + target
+        : target;
+    }
+    return (
+      <span className="activity-line" data-ui="activity-object">
+        <button
+          className="activity-filter"
+          data-ui="filter-activity-project"
+          title={row.project_name}
+          onClick={() => filter({ project_id: projectId })}
+        >
+          {row.project_name}
+        </button>
+        {row.kind !== "project" && (
+          <>
+            <span>/</span>
+            <span data-slot="target" title={target}>
+              {target}
+            </span>
+          </>
+        )}
+      </span>
+    );
+  }
   const filtered = Object.keys(filters).length > 0;
   return (
     <>
@@ -187,18 +233,7 @@ function ActivityList({ userId, scope }: { userId: string; scope: string }) {
               title: "来源",
               responsive: ["lg"],
               ellipsis: true,
-              render: (_, r) =>
-                agent && r.token_id ? (
-                  <button
-                    className="activity-filter"
-                    title={origin(r)}
-                    onClick={() => filter({ token_id: r.token_id! })}
-                  >
-                    {origin(r)}
-                  </button>
-                ) : (
-                  origin(r)
-                ),
+              render: (_, r) => renderSource(r),
             },
             {
               title: "操作",
@@ -210,41 +245,19 @@ function ActivityList({ userId, scope }: { userId: string; scope: string }) {
               title: login ? "客户端 IP" : "对象",
               responsive: ["lg"],
               ellipsis: true,
-              render: (_, r) =>
-                login ? (
-                  r.client_ip || "未知"
-                ) : (
-                  <>
-                    {r.project_name &&
-                      (agent || r.kind !== "project") &&
-                      (agent ? (
-                        <button
-                          className="activity-filter"
-                          title={r.project_name}
-                          onClick={() => filter({ project_id: r.project_id! })}
-                        >
-                          {r.project_name}
-                        </button>
-                      ) : (
-                        r.project_name
-                      ))}
-                    {r.project_name && r.kind !== "project" ? " / " : ""}
-                    {agent && r.kind === "project" && r.project_name
-                      ? null
-                      : r.target || "对象不可用"}
-                  </>
-                ),
+              render: (_, r) => renderTarget(r),
             },
             {
               title: "操作记录",
               hidden: !!wide,
               render: (_, r) => (
                 <>
-                  <strong>{actions[r.action]}</strong> ·{" "}
-                  {login ? r.client_ip || "未知" : r.target || "对象不可用"}
-                  <br />
-                  <small>
-                    {date(r.created_at)} · {origin(r)}
+                  <span className={agent ? "activity-line" : undefined}>
+                    <strong>{actions[r.action]}</strong> · {renderTarget(r)}
+                  </span>
+                  {!agent && <br />}
+                  <small className={agent ? "activity-line" : undefined}>
+                    {date(r.created_at)} · {renderSource(r)}
                   </small>
                 </>
               ),
@@ -300,38 +313,23 @@ function ActivityList({ userId, scope }: { userId: string; scope: string }) {
                 { label: "记录编号", children: detail.id },
               ]}
             />
-            <div className="center-tools">
-              {agent && detail.token_id && (
-                <Button onClick={() => filter({ token_id: detail.token_id! })}>
-                  只看此令牌
-                </Button>
-              )}
-              {agent && detail.project_id && (
-                <Button
-                  onClick={() => filter({ project_id: detail.project_id! })}
-                >
-                  只看此项目
-                </Button>
-              )}
-              {detail.document_id && (
+            {detail.document_id && (
+              <div className="center-tools" data-ui="activity-document-links">
                 <a href={"#/history/" + detail.document_id}>查看文章历史</a>
-              )}
-              {detail.revision_id && (
-                <a
-                  href={
-                    "#/doc/" +
-                    detail.document_id +
-                    "?revision=" +
-                    detail.revision_id
-                  }
-                >
-                  查看固定修订
-                </a>
-              )}
-              {detail.token_id && (
-                <a href="#/settings/ai?tab=tokens">管理访问令牌</a>
-              )}
-            </div>
+                {detail.revision_id && (
+                  <a
+                    href={
+                      "#/doc/" +
+                      detail.document_id +
+                      "?revision=" +
+                      detail.revision_id
+                    }
+                  >
+                    查看固定修订
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Modal>
