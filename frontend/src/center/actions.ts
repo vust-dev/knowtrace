@@ -10,6 +10,7 @@ export const personalActions: Record<string, string> = {
   document_created: "创建知识",
   document_links_updated: "修改知识关联",
   document_updated: "修改知识",
+  document_export: "下载文章",
   folder_created: "创建目录",
   folder_updated: "修改目录",
   folder_deleted: "删除目录",

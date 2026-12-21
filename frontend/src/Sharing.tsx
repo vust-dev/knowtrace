@@ -48,7 +48,7 @@ type Share = {
   created_at: string;
 };
 type Created = { token: string; expires_at: string };
-type Settings = {
+export type Settings = {
   max_share_days: number;
   public_url: string;
   default_public_url: string;
@@ -329,6 +329,11 @@ function ManagedShares({
   );
 }
 
+/** 分享仅对已开启分享的空间和非草稿文章开放，调用方还需具备编辑权限。 */
+export function canShare(doc: Doc, space?: Item): space is Item {
+  return !!space?.sharing_enabled && doc.status !== "draft";
+}
+
 export function ShareButton({ doc, space }: { doc: Doc; space: Item }) {
   const [selected, select] = useState<Doc>();
   const settings = useData<Settings>("system/info");
@@ -353,7 +358,7 @@ export function ShareButton({ doc, space }: { doc: Doc; space: Item }) {
   );
 }
 
-function ShareDialog({
+export function ShareDialog({
   doc,
   space,
   settings,

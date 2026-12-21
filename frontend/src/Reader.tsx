@@ -11,7 +11,8 @@ import {
   DeleteOutlined,
 } from "@ant-design/icons";
 import { Preview } from "./Preview";
-import { ShareButton } from "./Sharing";
+import { canShare, ShareButton } from "./Sharing";
+import { DownloadArticle } from "./ArticleActions";
 import {
   act,
   date,
@@ -107,7 +108,8 @@ export function Reader({
           </Button>
           {canEdit && (
             <>
-              {!!space?.sharing_enabled && d.status !== "draft" && (
+              {owner && <DownloadArticle doc={d} space={space} />}
+              {canShare(d, space) && (
                 <ShareButton key={d.id} doc={d} space={space} />
               )}
               <Button

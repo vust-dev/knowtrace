@@ -30,12 +30,16 @@ fn role_lifecycle() {
         assert_eq!(find(&spaces, "id", k)["role"], role["grants"][k]);
     }
     let restricted = |allowed| {
+        status(
+            r.send("GET", format!("{docs}?trash=true"), V::Null),
+            if allowed { 200 } else { 403 },
+        );
         for url in [
-            format!("{docs}?trash=true"),
             format!("projects/{p}/export"),
+            format!("projects/{p}/export?history=false"),
             format!("projects/{p}/export?history=true"),
         ] {
-            status(r.send("GET", url, V::Null), if allowed { 200 } else { 403 });
+            status(r.send("GET", url, V::Null), 403);
         }
     };
     r.error("POST", &docs, json!({"title":"禁止编辑"}), 403);

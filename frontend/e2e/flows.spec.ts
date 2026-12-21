@@ -199,7 +199,7 @@ test("初始化、保存、编辑、恢复、检索和备忘转换", async ({ pa
   }
   await second.reload();
   await second.locator("aside nav").getByText("标签", { exact: true }).click();
-  const titles = main.locator(".entryRow button");
+  const titles = main.locator('[data-slot="article-title"]');
   await expect(titles).toHaveCount(2);
   await expect(main).not.toContainText("目录导入");
   await main.getByText("账号", { exact: true }).first().click();

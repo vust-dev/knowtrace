@@ -30,6 +30,7 @@
   "document_created": "document",
   "document_links_updated": "document",
   "document_updated": "document",
+  "document_export": "document",
   "document_deleted": "document",
   "document_recovered": "document",
   "document_purged": "document",

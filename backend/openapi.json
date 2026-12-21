@@ -4038,6 +4038,122 @@
         }
       }
     },
+    "/api/v1/documents/{id}/export": {
+      "post": {
+        "summary": "下载所见修订的单篇文章，仅限网页登录的原空间有效所有者",
+        "operationId": "export_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentExport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Markdown 原文，含本项目正式附件时返回离线 ZIP",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "需要网页登录和所属工作空间所有者权限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文章或项目不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订、项目归属已变化或附件不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "下载内容超过大小限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "输入无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "打包繁忙，请稍后重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/{id}/shares": {
       "post": {
         "summary": "Create",
@@ -4624,7 +4740,7 @@
     },
     "/api/v1/projects/{id}/export": {
       "get": {
-        "summary": "Export",
+        "summary": "导出整个项目，仅限网页登录的系统管理员且须具备目标空间编辑及以上权限",
         "operationId": "export_api_v1_projects__id__export_get",
         "parameters": [
           {
@@ -4648,11 +4764,24 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful Response",
+          "403": {
+            "description": "仅系统管理员且具备目标空间编辑及以上权限时可导出",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "项目 Markdown ZIP",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -9039,6 +9168,10 @@
       "ServerCapabilities": {
         "type": "object",
         "properties": {
+          "document_export": {
+            "type": "boolean",
+            "description": "支持单篇文章下载，具体权限以当前会话为准"
+          },
           "server_version": {
             "type": "string"
           },
@@ -10900,6 +11033,29 @@
           "fixed"
         ],
         "additionalProperties": false
+      },
+      "DocumentExport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workspace_id",
+          "project_id",
+          "revision_id"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "TreeMove": {
         "type": "object",

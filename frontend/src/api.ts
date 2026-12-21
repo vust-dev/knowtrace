@@ -21,6 +21,7 @@ export type Item = {
   username: string;
 };
 export type Doc = Save & {
+  project_id: string;
   sort_order?: number;
   status: NonNullable<Save["status"]>;
   last_action?: string | null;
@@ -147,6 +148,27 @@ async function send(
 }
 export async function request<T>(...args: Parameters<typeof send>): Promise<T> {
   return (await send(...args)).json();
+}
+
+/** 只保存服务端交付的文件，错误响应沿用登录失效与 API 错误处理。 */
+export async function downloadArticle(doc: Doc, workspace: string) {
+  const body: components["schemas"]["DocumentExport"] = {
+    workspace_id: workspace,
+    project_id: doc.project_id,
+    revision_id: doc.current_revision_id,
+  };
+  const response = await send("documents/" + doc.id + "/export", "POST", body);
+  const name = response.headers
+    .get("content-disposition")
+    ?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const type = response.headers.get("content-type")?.split(";")[0];
+  if (!name || (type !== "application/zip" && type !== "text/markdown"))
+    throw new Error("下载响应无效，请刷新后重试");
+  const link = document.createElement("a");
+  link.download = decodeURIComponent(name);
+  link.href = URL.createObjectURL(await response.blob());
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 export async function readPage<T>(path: string) {
   const response = await send(path);

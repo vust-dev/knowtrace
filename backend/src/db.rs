@@ -156,7 +156,7 @@ impl Ctx {
             self,
             "INSERT INTO audit_logs(id,created_at,actor,actor_id,action,target,target_id,client_ip,request_id,context,
              audit_only,source_kind,source_token_id,source_token_name,revision_id)
-             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT current_revision_id FROM documents WHERE id=? AND ? IN ('document_created','document_updated','document_links_updated','room_published','memo_published','memory_updated','memory_removed')))",
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,(SELECT current_revision_id FROM documents WHERE id=? AND ? IN ('document_created','document_updated','document_export','document_links_updated','room_published','memo_published','memory_updated','memory_removed')))",
             uid(),
             now(),
             actor,

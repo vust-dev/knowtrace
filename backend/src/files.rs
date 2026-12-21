@@ -1,3 +1,4 @@
+pub mod document;
 use super::*;
 use axum::extract::{FromRequest, Multipart, Request};
 use std::io::Write;
@@ -323,6 +324,7 @@ pub fn options() -> SimpleFileOptions {
 }
 
 async fn export(c: &mut Ctx, id: &str, history: bool) -> Result<V> {
+    c.admin()?;
     let p = c.project(id, "editor", false).await?;
     let file = NamedTempFile::new()?;
     let mut z = ZipWriter::new(file.reopen()?);

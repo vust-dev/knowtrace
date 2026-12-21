@@ -1,4 +1,5 @@
 import { fieldRule, fieldCount } from "./fieldLimits";
+import { ArticleRows } from "./ArticleActions";
 import { useRoomNotifications } from "./RoomNotifications";
 import { useSharingNoticeCount } from "./KnowledgeSharing";
 import { ProjectMemory } from "./ProjectMemory";
@@ -705,7 +706,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                         }}
                       />
                     </label>
-                    {view === "library" && (
+                    {view === "library" && me.is_admin && (
                       <Dropdown
                         menu={{
                           items: [
@@ -726,7 +727,12 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                           ],
                         }}
                       >
-                        <Button icon={<ExportOutlined />}>导出</Button>
+                        <Button
+                          data-ui="export-project"
+                          icon={<ExportOutlined />}
+                        >
+                          导出
+                        </Button>
                       </Dropdown>
                     )}
                   </div>
@@ -745,12 +751,19 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                   ))}
                 </div>
               )}
-              <div className="list">
-                {list.map((d) => (
-                  <div className="row entryRow" key={d.id}>
+              <ArticleRows
+                key={root + page + tag + filter.selected.join()}
+                list={list}
+                space={space}
+                editable={canEdit && view !== "trash"}
+                go={go}
+              >
+                {(d) => (
+                  <>
                     <FileTextOutlined />
                     <div className="grow">
                       <button
+                        data-slot="article-title"
                         disabled={view === "trash"}
                         onClick={() => go("doc/" + d.id)}
                       >
@@ -815,9 +828,9 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                         )}
                       </div>
                     )}
-                  </div>
-                ))}
-              </div>
+                  </>
+                )}
+              </ArticleRows>
               {view === "trash" &&
                 purging &&
                 trash.some((d) => d.id === purging.id) && (

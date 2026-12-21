@@ -989,6 +989,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下载所见修订的单篇文章，仅限网页登录的原空间有效所有者 */
+        post: operations["export_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/shares": {
         parameters: {
             query?: never;
@@ -1184,7 +1201,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export */
+        /** 导出整个项目，仅限网页登录的系统管理员且须具备目标空间编辑及以上权限 */
         get: operations["export_api_v1_projects__id__export_get"];
         put?: never;
         post?: never;
@@ -2473,6 +2490,8 @@ export interface components {
             status: string;
         };
         ServerCapabilities: {
+            /** @description 支持单篇文章下载，具体权限以当前会话为准 */
+            document_export?: boolean;
             server_version: string;
             api_version: string;
             annotations: boolean;
@@ -2922,6 +2941,14 @@ export interface components {
             revision_number: number;
             /** @description 发送者是否显式指定了修订。 */
             fixed: boolean;
+        };
+        DocumentExport: {
+            /** Format: uuid */
+            workspace_id: string;
+            /** Format: uuid */
+            project_id: string;
+            /** Format: uuid */
+            revision_id: string;
         };
         /** @description 按原目录和目标目录同组 ID 快照校验。index 为去掉自身后的零基位置，文章必须传 base_revision_id。 */
         TreeMove: {
@@ -5672,6 +5699,96 @@ export interface operations {
             };
         };
     };
+    export_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentExport"];
+            };
+        };
+        responses: {
+            /** @description Markdown 原文，含本项目正式附件时返回离线 ZIP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                    "application/zip": string;
+                };
+            };
+            /** @description 请先登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 需要网页登录和所属工作空间所有者权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 文章或项目不可用 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 修订、项目归属已变化或附件不可用 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 下载内容超过大小限制 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 输入无效 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description 打包繁忙，请稍后重试 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     create_api_v1_documents__id__shares_post: {
         parameters: {
             query?: never;
@@ -6080,13 +6197,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description 项目 Markdown ZIP */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/zip": string;
+                };
+            };
+            /** @description 仅系统管理员且具备目标空间编辑及以上权限时可导出 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description 输入无效 */

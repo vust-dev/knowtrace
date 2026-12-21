@@ -468,7 +468,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "rooms":true,"room_images":true,"workspace_knowledge":true,"active_documents_only":true,
+            "rooms":true,"room_images":true,"workspace_knowledge":true,"active_documents_only":true,"document_export":true,
             "project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
@@ -593,6 +593,12 @@ async fn run(
             .await?,
         );
     }
+    // 单篇打包只在准备和交付时访问数据库，文件复制期间不持有写锁。
+    let document_export = if op == Op::ExportDocument {
+        Some(files::document::prepare(&app, &i, &source).await?)
+    } else {
+        None
+    };
     let write = method != "get"
         || i.headers.contains_key("authorization")
         || matches!(op, Op::ExportProject | Op::ReadContext | Op::ContextChanges);
@@ -743,6 +749,9 @@ async fn run(
         | Op::SharedFile
         | Op::ShareLink
         | Op::RotateShare => Box::pin(shares::handle(&mut c, &i)).await,
+        Op::ExportDocument => {
+            files::document::deliver(&mut c, &i, document_export.context("missing export")?).await
+        }
         Op::Files
         | Op::Upload
         | Op::Download
@@ -935,6 +944,7 @@ pub enum Op {
     DiscardDraft,
     DeleteAttachment,
     ExportProject,
+    ExportDocument,
 }
 
 fn operation(method: &str, path: &str) -> Op {
@@ -1082,6 +1092,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("delete", "/api/v1/projects/{id}/draft-attachments/{draft_id}") => Op::DiscardDraft,
         ("delete", "/api/v1/attachments/{id}") => Op::DeleteAttachment,
         ("get", "/api/v1/projects/{id}/export") => Op::ExportProject,
+        ("post", "/api/v1/documents/{id}/export") => Op::ExportDocument,
         _ => unreachable!("missing OpenAPI operation"),
     }
 }

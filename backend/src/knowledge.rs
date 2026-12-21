@@ -6,12 +6,16 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub fn destinations(content: &str) -> impl Iterator<Item = (bool, String)> + '_ {
+/// 链接识别与离线导出共用同一套 Markdown 语法。
+pub fn markdown(content: &str) -> Parser<'_> {
     Parser::new_ext(
         content,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     )
-    .filter_map(|event| match event {
+}
+
+pub fn destinations(content: &str) -> impl Iterator<Item = (bool, String)> + '_ {
+    markdown(content).filter_map(|event| match event {
         Event::Start(Tag::Link { dest_url, .. }) => Some((false, dest_url.into_string())),
         Event::Start(Tag::Image { dest_url, .. }) => Some((true, dest_url.into_string())),
         _ => None,
