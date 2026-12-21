@@ -3,10 +3,13 @@ import { signIn } from "./session";
 
 /** 提示覆盖复选框及文字，不改变选项的可访问名称。 */
 async function checkProjectHint(page: Page) {
-  const checkbox = page.getByRole("checkbox", {
+  const dialog = page.getByRole("dialog");
+  const checkbox = dialog.getByRole("checkbox", {
     name: "创建项目",
     exact: true,
   });
+  // 入场动画会同时改变透明度和缩放比例，过早悬停会让选项移出鼠标位置。
+  await expect(dialog).toHaveCSS("opacity", "1");
   await checkbox.hover();
   await expect(page.getByRole("tooltip")).toContainText(
     "仅工作空间所有者可创建项目",
