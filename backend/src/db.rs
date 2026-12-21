@@ -32,6 +32,7 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
         } else if matches!(
             name,
             "is_active"
+                | "is_default"
                 | "is_admin"
                 | "downloads"
                 | "enabled"

@@ -67,8 +67,13 @@ fn portable_instance() {
         "roles",
         json!({"name":"迁移角色","grants":{(&w):"editor"},"user_ids":[uid]}),
     );
-    s.login("migration-user")
-        .error("POST", "system/export", V::Null, 403);
+    let editor = s.login("migration-user");
+    editor.error("POST", "system/export", V::Null, 403);
+    editor.put(format!("workspaces/{w}/default"), json!({"enabled":true}));
+    editor.put(
+        format!("workspaces/{w}/default-project"),
+        json!({"project_id":p,"enabled":true}),
+    );
     let a = c.file(&p, "transfer.txt");
     let mut policy = c.get("system/info");
     policy["attachment_extensions"] = json!([".html", ".custom"]);
@@ -180,6 +185,11 @@ fn portable_instance() {
         )
     });
     let user = dst.login("migration-user");
+    assert_eq!(find(&user.get("workspaces"), "id", &w)["is_default"], true);
+    assert_eq!(
+        find(&user.get(format!("workspaces/{w}/projects")), "id", &p)["is_default"],
+        true
+    );
     assert_eq!(
         find(&user.get("workspaces"), "id", &w)["description"],
         "空间用途"

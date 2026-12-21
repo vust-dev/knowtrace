@@ -12,8 +12,10 @@ const TABLES: &[&str] = &[
     "user_avatars",
     "user_badges",
     "workspaces",
+    "user_default_workspaces",
     "members",
     "projects",
+    "workspace_default_projects",
     "knowledge_folders",
     "documents",
     "document_revisions",
@@ -434,6 +436,8 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
     let mut manifest = manifest;
     for key in [
         "appearance_preferences",
+        "user_default_workspaces",
+        "workspace_default_projects",
         "user_avatars",
         "user_badges",
         "document_activity",
@@ -491,6 +495,10 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
         }
     }
     memory::validate_import(c).await?;
+    // 迁移包中的个人默认项不能指向别的空间、回收站或已删除的账号。
+    valid(count!(c, "SELECT count(*) FROM workspace_default_projects d
+        JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=d.user_id
+        WHERE p.workspace_id<>d.workspace_id OR p.deleted_at IS NOT NULL OR u.deleted_at IS NOT NULL") == 0)?;
     check(
         manifest["counts"] == counts && manifest["sha256"] == format!("{:x}", sha.finalize()),
         400,
@@ -507,6 +515,8 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
                 FROM users u
                 WHERE u.deleted_at IS NOT NULL
                 AND (EXISTS (SELECT 1
+                FROM user_default_workspaces
+                WHERE user_id=u.id) OR EXISTS (SELECT 1
                 FROM members
                 WHERE user_id=u.id) OR EXISTS (SELECT 1
                 FROM role_users

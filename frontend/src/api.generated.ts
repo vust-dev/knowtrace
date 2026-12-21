@@ -596,6 +596,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置或取消当前登录成员的默认工作空间 */
+        put: operations["set_default_workspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{id}/default-project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置或取消当前登录成员在此空间的默认显示项目 */
+        put: operations["set_default_project"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{id}/projects": {
         parameters: {
             query?: never;
@@ -2549,7 +2583,13 @@ export interface components {
         Success: {
             ok: boolean;
         };
+        DefaultWorkspace: {
+            /** @description 开启会替换本人的默认工作空间，关闭只取消当前空间。 */
+            enabled: boolean;
+        };
         WorkspaceEntry: {
+            /** @description 仅表示当前登录成员是否将该空间设为默认。 */
+            is_default?: boolean;
             id: string;
             name: string;
             created_at: string;
@@ -2558,7 +2598,15 @@ export interface components {
             /** @description 空间所有者维护的纯文本描述，未填写时为空字符串。 */
             description?: string;
         };
+        DefaultProject: {
+            /** Format: uuid */
+            project_id: string;
+            /** @description 开启会替换本人在当前空间的旧选择，关闭只取消指定项目。 */
+            enabled: boolean;
+        };
         ProjectEntry: {
+            /** @description 空间项目列表中，仅表示当前登录成员的默认显示偏好。 */
+            is_default?: boolean;
             id: string;
             workspace_id: string;
             name: string;
@@ -4470,6 +4518,76 @@ export interface operations {
             };
             /** @description 输入无效 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    set_default_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultWorkspace"];
+            };
+        };
+        responses: {
+            /** @description 已更新个人偏好，关闭时仅取消指定空间 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+            /** @description 未登录、无空间权限、参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    set_default_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultProject"];
+            };
+        };
+        responses: {
+            /** @description 已更新个人偏好，关闭时仅取消指定项目 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+            /** @description 未登录、无空间权限、项目不属于此空间或已删除、参数错误 */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

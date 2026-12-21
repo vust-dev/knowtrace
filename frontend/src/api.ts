@@ -13,6 +13,7 @@ export type User = {
 export type Item = {
   description?: string;
   sharing_enabled?: boolean;
+  is_default?: boolean;
   id: string;
   name: string;
   role: string;

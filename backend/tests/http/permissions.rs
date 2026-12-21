@@ -1,5 +1,125 @@
 use super::*;
 
+/// 空间偏好只跟随登录账号，撤权后不可见，清空或删除默认空间不影响其他空间。
+#[test]
+fn personal_default_workspace() {
+    let (s, admin, w, p) = owner();
+    let another = admin.post("workspaces", json!({"name":"另一个空间"}));
+    let second = id(&another);
+    let path = format!("workspaces/{w}/default");
+    let other = format!("workspaces/{second}/default");
+    let enable = json!({"enabled":true});
+    let disable = json!({"enabled":false});
+    let chosen = |api: &Api| {
+        list(&api.get("workspaces"))
+            .iter()
+            .filter(|space| space["is_default"] == true)
+            .map(id)
+            .collect::<Vec<_>>()
+    };
+    assert!(chosen(&admin).is_empty());
+    let uid = admin.user("member");
+    let member = s.login("member");
+    member.error("PUT", &path, enable.clone(), 403);
+    admin.assign(&w, "member", "viewer");
+    member.put(&path, enable.clone());
+    assert_eq!(chosen(&s.login("member")), [w.as_str()]);
+    assert!(chosen(&admin).is_empty());
+    admin.put(&path, enable.clone());
+    admin.put(&other, json!({"enabled":true,"user_id":uid}));
+    admin.put(&path, disable.clone());
+    assert_eq!(chosen(&admin), [second.as_str()]);
+    assert_eq!(chosen(&member), [w.as_str()]);
+    admin.assign(&w, "member", "remove");
+    assert!(chosen(&member).is_empty());
+    member.error("PUT", &path, disable.clone(), 403);
+    admin.put(&other, disable);
+    assert!(chosen(&admin).is_empty());
+    admin.error("PUT", &path, json!({}), 422);
+    let token = admin.post("tokens", json!({"name":"读取","project_ids":[p]}));
+    admin
+        .bearer(&token)
+        .error("PUT", &path, enable.clone(), 403);
+    admin.put(&other, enable);
+    admin.post(
+        format!("workspaces/{second}/purge"),
+        json!({"confirm_name":"另一个空间"}),
+    );
+    assert!(chosen(&admin).is_empty());
+}
+
+/// 同一空间的角色只读成员和所有者各自选择，任何成员都不能代写他人的默认项目。
+#[test]
+fn personal_default_project() {
+    let (s, owner, w, p) = owner();
+    let q = owner.project(&w);
+    let other = owner.workspace();
+    let elsewhere = owner.project(&other);
+    let setting = format!("workspaces/{w}/default-project");
+    let projects = format!("workspaces/{w}/projects");
+    let select = |project: &str, enabled: bool| json!({"project_id":project,"enabled":enabled});
+    let chosen = |api: &Api| {
+        list(&api.get(&projects))
+            .iter()
+            .filter(|project| project["is_default"] == true)
+            .map(id)
+            .collect::<Vec<_>>()
+    };
+    let uid = owner.user("reader");
+    let reader = s.login("reader");
+    reader.error("PUT", &setting, select(&q, true), 403);
+    let role = owner.post(
+        "roles",
+        json!({"name":"成员","grants":{(&w):"viewer"},"user_ids":[uid]}),
+    );
+    assert!(chosen(&reader).is_empty());
+    owner.put(&setting, select(&p, true));
+    reader.put(&setting, select(&q, true));
+    assert_eq!(chosen(&owner), [p.as_str()]);
+    assert_eq!(chosen(&s.login("reader")), [q.as_str()]);
+    owner.put(&setting, select(&q, true));
+    owner.put(&setting, select(&p, false));
+    assert_eq!(chosen(&owner), [q.as_str()]);
+    owner.put(&setting, select(&q, false));
+    assert!(chosen(&owner).is_empty());
+    owner.error("PUT", &setting, select(&elsewhere, true), 404);
+    // 额外字段按通用请求规则忽略，不能改变偏好归属。
+    owner.put(
+        &setting,
+        json!({"project_id":p,"enabled":true,"user_id":uid}),
+    );
+    assert_eq!(chosen(&owner), [p.as_str()]);
+    assert_eq!(chosen(&reader), [q.as_str()]);
+    owner.error("PUT", &setting, json!({"enabled":true}), 422);
+    let token = owner.post("tokens", json!({"name":"读取","project_ids":[p]}));
+    owner
+        .bearer(&token)
+        .error("PUT", &setting, select(&p, true), 403);
+    assert_eq!(chosen(&reader), [q.as_str()]);
+    owner.delete(format!("projects/{q}"));
+    reader.error("PUT", &setting, select(&q, true), 404);
+    owner.post(format!("projects/{q}/recover"), json!({}));
+    assert!(chosen(&reader).is_empty());
+    owner.put(&setting, select(&p, true));
+    owner.put(
+        format!("workspaces/{other}/default-project"),
+        select(&elsewhere, true),
+    );
+    owner.post(
+        format!("projects/{p}/transfer"),
+        json!({
+            "source_workspace_id":w,"target_workspace_id":other,"confirm_name":"测试空间/测试项目"
+        }),
+    );
+    assert!(chosen(&owner).is_empty());
+    let target = owner.get(format!("workspaces/{other}/projects"));
+    assert_eq!(find(&target, "id", &p)["is_default"], false);
+    assert_eq!(find(&target, "id", &elsewhere)["is_default"], true);
+    owner.delete(format!("roles/{}?version={}", id(&role), role["version"]));
+    reader.error("PUT", &setting, select(&q, true), 403);
+    reader.error("GET", &projects, V::Null, 403);
+}
+
 #[test]
 fn role_lifecycle() {
     let (s, c, w, p) = owner();

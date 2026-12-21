@@ -1998,6 +1998,114 @@
         }
       }
     },
+    "/api/v1/workspaces/{id}/default": {
+      "put": {
+        "summary": "设置或取消当前登录成员的默认工作空间",
+        "operationId": "set_default_workspace",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultWorkspace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新个人偏好，关闭时仅取消指定空间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "未登录、无空间权限、参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{id}/default-project": {
+      "put": {
+        "summary": "设置或取消当前登录成员在此空间的默认显示项目",
+        "operationId": "set_default_project",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新个人偏好，关闭时仅取消指定项目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "未登录、无空间权限、项目不属于此空间或已删除、参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{id}/projects": {
       "get": {
         "summary": "Projects",
@@ -9365,9 +9473,26 @@
           "ok"
         ]
       },
+      "DefaultWorkspace": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "开启会替换本人的默认工作空间，关闭只取消当前空间。"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
       "WorkspaceEntry": {
         "type": "object",
         "properties": {
+          "is_default": {
+            "type": "boolean",
+            "description": "仅表示当前登录成员是否将该空间设为默认。"
+          },
           "id": {
             "type": "string"
           },
@@ -9397,9 +9522,31 @@
           "sharing_enabled"
         ]
       },
+      "DefaultProject": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "开启会替换本人在当前空间的旧选择，关闭只取消指定项目。"
+          }
+        },
+        "required": [
+          "project_id",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
       "ProjectEntry": {
         "type": "object",
         "properties": {
+          "is_default": {
+            "type": "boolean",
+            "description": "空间项目列表中，仅表示当前登录成员的默认显示偏好。"
+          },
           "id": {
             "type": "string"
           },

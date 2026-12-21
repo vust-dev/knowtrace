@@ -79,6 +79,64 @@ async fn edit_details(c: &mut Ctx, i: &Input, current: V) -> Result<V> {
     Ok(one!(c, sql, name, description, &i.id))
 }
 
+/// 切换默认空间只更新本人偏好，不改动各空间内已经选好的项目。
+async fn set_default_workspace(c: &mut Ctx, i: &Input) -> Result<V> {
+    c.access(&i.id, "viewer").await?;
+    if i.body["enabled"] == true {
+        exec!(
+            c,
+            "INSERT INTO user_default_workspaces(id,created_at,user_id,workspace_id)
+             VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET workspace_id=excluded.workspace_id",
+            uid(),
+            now(),
+            c.me.s("id"),
+            &i.id
+        );
+    } else {
+        exec!(
+            c,
+            "DELETE FROM user_default_workspaces WHERE user_id=? AND workspace_id=?",
+            c.me.s("id"),
+            &i.id
+        );
+    }
+    Ok(ok())
+}
+
+/// 默认显示属于当前登录成员。关闭旧页面上的开关时，只撤销该行，避免清掉另一端的新选择。
+async fn set_default_project(c: &mut Ctx, i: &Input) -> Result<V> {
+    let workspace = &i.id;
+    let project = i.body.s("project_id");
+    c.access(workspace, "viewer").await?;
+    check(
+        count!(
+            c,
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE workspace_id=? AND id=? AND deleted_at IS NULL)",
+            workspace,
+            project
+        ) == 1,
+        404,
+        "项目已不可用，请刷新项目列表",
+    )?;
+    if i.body["enabled"] == true {
+        exec!(
+            c,
+            "INSERT INTO workspace_default_projects(id, created_at, user_id, workspace_id, project_id)
+             VALUES(?,?,?,?,?) ON CONFLICT(user_id, workspace_id) DO UPDATE SET project_id=excluded.project_id",
+            uid(), now(), c.me.s("id"), workspace, project
+        );
+    } else {
+        exec!(
+            c,
+            "DELETE FROM workspace_default_projects WHERE user_id=? AND workspace_id=? AND project_id=?",
+            c.me.s("id"),
+            workspace,
+            project
+        );
+    }
+    Ok(ok())
+}
+
 pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     let id = i.id.as_str();
     let user = c.me.s("id").to_owned();
@@ -91,13 +149,15 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     match i.op {
         Op::Spaces => Ok(V::Array(rows!(
             c,
-            "SELECT w.*,m.role
+            "SELECT w.*,m.role,w.id IS d.workspace_id AS is_default
                 FROM workspaces w
                 JOIN effective_members m ON w.id=m.workspace_id
+                LEFT JOIN user_default_workspaces d ON d.user_id=m.user_id
                 WHERE m.user_id=?
                 ORDER BY w.created_at",
             &user
         ))),
+        Op::SetDefaultWorkspace => set_default_workspace(c, i).await,
         Op::CreateSpace => {
             let w = c
                 .insert(
@@ -196,12 +256,17 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         Op::TransferProject => transfer_project(c, i).await,
         Op::ProjectPurgePreview | Op::PurgeProject => purge_project(c, i).await,
         Op::PurgeWorkspace => purge_workspace(c, id, b.s("confirm_name")).await,
+        Op::SetDefaultProject => set_default_project(c, i).await,
         Op::Projects => {
             let trash = i.params["trash"] == true;
             c.access(id, if trash { "owner" } else { "viewer" }).await?;
             Ok(V::Array(rows!(
                 c,
-                "SELECT * FROM projects WHERE workspace_id=? AND (deleted_at IS NOT NULL)=? ORDER BY created_at",
+                "SELECT p.*, p.id IS d.project_id AS is_default
+                 FROM projects p LEFT JOIN workspace_default_projects d
+                 ON d.workspace_id=p.workspace_id AND d.user_id=?
+                 WHERE p.workspace_id=? AND (p.deleted_at IS NOT NULL)=? ORDER BY p.created_at",
+                user,
                 id,
                 trash
             )))

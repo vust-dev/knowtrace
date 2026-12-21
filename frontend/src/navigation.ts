@@ -10,7 +10,16 @@ export function workbenchPath(path: string) {
   return workbench.test(path) ? path : "/library";
 }
 
-// Menu URLs use tab-local selection. Each history entry remembers its own project.
+/** 手动选择、历史记录和资源定位优先；默认项只能从当前授权列表中选取。 */
+function resolveSelection(items: Item[] | undefined, id?: string | null) {
+  return (
+    items?.find((item) => item.id === id) ||
+    items?.find((item) => item.is_default) ||
+    items?.[0]
+  );
+}
+
+/** 菜单使用标签页独立的选择，每条历史记录保留自己的空间和项目。 */
 export function useWorkbench(userId: string) {
   const navigate = useNavigate();
   const { pathname, search, state } = useLocation();
@@ -42,17 +51,20 @@ export function useWorkbench(userId: string) {
           pid: sessionStorage.getItem(key + "project"),
         });
   const spacesQuery = useDataQuery<Item[]>("workspaces");
-  const spaces = spacesQuery.data;
-  const space = spaces?.find((s) => s.id === selection.wid) || spaces?.[0];
+  // 首次进入或切换空间时等待最新偏好，避免将缓存里的旧默认项写回标签页。
+  const selectingSpace = !selection.wid && spacesQuery.isFetching;
+  const spaces = selectingSpace ? undefined : spacesQuery.data;
+  const space = resolveSelection(spaces, selection.wid);
   const canEdit = space?.role === "owner" || space?.role === "editor";
   const restricted = view === "trash" && !canEdit;
   const canonical = restricted ? "/library" : requested;
   const projectsQuery = useDataQuery<Item[]>(
     space ? "workspaces/" + space.id + "/projects" : "",
   );
-  const projects = projectsQuery.data;
-  const project =
-    projects?.find((p) => p.id === selection.pid) || projects?.[0];
+  const selectedProject = space?.id === selection.wid ? selection.pid : null;
+  const selectingProject = !selectedProject && projectsQuery.isFetching;
+  const projects = selectingProject ? undefined : projectsQuery.data;
+  const project = resolveSelection(projects, selectedProject);
   const wid = space?.id || "",
     pid = project?.id || "";
   const ready =
@@ -111,6 +123,9 @@ export function useWorkbench(userId: string) {
         : "",
     open,
     unavailable,
-    pending: !!resource && (!ready || unavailable),
+    pending:
+      selectingSpace ||
+      selectingProject ||
+      (!!resource && (!ready || unavailable)),
   };
 }

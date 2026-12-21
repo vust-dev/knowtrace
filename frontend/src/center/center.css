@@ -90,6 +90,15 @@
   min-width: 0;
   flex: 1 1 260px;
 }
+.scope-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+  color: #526763;
+  font-size: 14px;
+  cursor: pointer;
+}
 .scope-description {
   margin: 4px 0 0;
   white-space: pre-wrap;

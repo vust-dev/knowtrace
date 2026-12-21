@@ -8,6 +8,7 @@
 
 ### Added
 
+- **默认工作空间和项目**　每位成员都可以在「系统设置 → 空间设置」为自己选择默认工作空间和各空间的默认项目。首次进入工作台或切换空间时优先使用个人偏好，刷新页面和打开文章链接时保留明确选择。[#33](https://github.com/vust-dev/knowtrace/issues/33)
 - **单篇文章下载**　工作空间所有者可在阅读页直接下载当前修订，或在文章列表右键、点击行尾「⋯」后选择「下载文章」。纯正文保存为 Markdown，引用项目附件时自动打包为 ZIP。菜单也会按权限显示编辑和分享。[#32](https://github.com/vust-dev/knowtrace/issues/32)
 - **KnowTrace Skill**　可从 GitHub Release 单独下载 Skill 安装包。使用 `--version` 离线查看本地版本，登录后使用 `status` 同时查看 Skill 和服务端版本。
 

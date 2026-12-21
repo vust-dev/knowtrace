@@ -698,11 +698,13 @@ async fn run(
         | Op::DeleteAnnotation => Box::pin(annotations::handle(&mut c, &i)).await,
         Op::ExportInstance | Op::RestoreInstance => Box::pin(transfer::handle(&mut c, &i)).await,
         Op::Spaces
+        | Op::SetDefaultWorkspace
         | Op::CreateSpace
         | Op::RenameSpace
         | Op::Members
         | Op::Assign
         | Op::Projects
+        | Op::SetDefaultProject
         | Op::CreateProject
         | Op::TransferProject
         | Op::RenameProject
@@ -882,11 +884,13 @@ pub enum Op {
     ExportInstance,
     RestoreInstance,
     Spaces,
+    SetDefaultWorkspace,
     CreateSpace,
     RenameSpace,
     Members,
     Assign,
     Projects,
+    SetDefaultProject,
     CreateProject,
     TransferProject,
     RenameProject,
@@ -1035,6 +1039,8 @@ fn operation(method: &str, path: &str) -> Op {
         ("get", "/api/v1/workspaces/{id}/members") => Op::Members,
         ("put", "/api/v1/workspaces/{id}/members") => Op::Assign,
         ("get", "/api/v1/workspaces/{id}/projects") => Op::Projects,
+        ("put", "/api/v1/workspaces/{id}/default-project") => Op::SetDefaultProject,
+        ("put", "/api/v1/workspaces/{id}/default") => Op::SetDefaultWorkspace,
         ("post", "/api/v1/workspaces/{id}/projects") => Op::CreateProject,
         ("post", "/api/v1/projects/{id}/transfer") => Op::TransferProject,
         ("patch", "/api/v1/projects/{id}") => Op::RenameProject,

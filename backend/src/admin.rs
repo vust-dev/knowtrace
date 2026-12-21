@@ -440,6 +440,12 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     exec!(c, "DELETE FROM members WHERE user_id=?", id);
     exec!(c, "DELETE FROM drafts WHERE created_by=?", id);
     exec!(c, "DELETE FROM appearance_preferences WHERE user_id=?", id);
+    exec!(c, "DELETE FROM user_default_workspaces WHERE user_id=?", id);
+    exec!(
+        c,
+        "DELETE FROM workspace_default_projects WHERE user_id=?",
+        id
+    );
     exec!(c, "DELETE FROM user_avatars WHERE user_id=?", id);
     for file in files {
         files::remove(c, &file, false).await?;

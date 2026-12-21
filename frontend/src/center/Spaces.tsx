@@ -12,11 +12,22 @@ import {
   Modal,
   Popconfirm,
   Select,
+  Switch,
   Table,
   Tag,
   Empty,
 } from "antd";
-import { act, resourceLabels, useData, type Item, type User } from "../api";
+import {
+  act,
+  query,
+  report,
+  request,
+  resourceLabels,
+  useData,
+  type Item,
+  type User,
+} from "../api";
+import type { components } from "../api.generated";
 import { colors, levelOptions, levels, type Level } from "./shared";
 
 type Member = {
@@ -45,6 +56,30 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
   const active = useData<Item[]>(ws && ws + "/projects");
   const trash = useData<Item[]>(owner ? ws + "/projects?trash=true" : "");
   const projects = active ?? [];
+  const [savingDefault, setSavingDefault] = useState<string>();
+  /** 两级偏好独立保存，只刷新发生变化的列表，不切换工作台当前页面。 */
+  async function saveDefault(enabled: boolean, projectId?: string) {
+    if (!space || savingDefault) return;
+    const body:
+      | components["schemas"]["DefaultProject"]
+      | components["schemas"]["DefaultWorkspace"] = projectId
+      ? { project_id: projectId, enabled }
+      : { enabled };
+    const list = projectId ? ws + "/projects" : "workspaces";
+    setSavingDefault(projectId ?? space.id);
+    try {
+      await request(
+        ws + (projectId ? "/default-project" : "/default"),
+        "PUT",
+        body,
+      );
+    } catch (error) {
+      report(error);
+    } finally {
+      await query.invalidateQueries({ queryKey: [list] });
+      setSavingDefault(undefined);
+    }
+  }
   const deleted = trash ?? [];
   const spaceLabel = resourceLabels(spaces);
   const projectLabel = resourceLabels([...projects, ...deleted]);
@@ -74,6 +109,23 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
             label: spaceLabel(w),
           }))}
         />
+        {space && (
+          <label
+            className="scope-default"
+            title="仅对自己生效，首次打开工作台时优先进入此空间"
+          >
+            默认显示
+            <Switch
+              size="small"
+              data-ui="default-workspace"
+              aria-label={spaceLabel(space) + " 工作空间默认显示"}
+              checked={!!space.is_default}
+              loading={savingDefault === space.id}
+              disabled={!!savingDefault}
+              onChange={(enabled) => saveDefault(enabled)}
+            />
+          </label>
+        )}
         {owner && (
           <Button
             onClick={() =>
@@ -220,6 +272,11 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
           )}
           <div className="center-tools">
             <h3>项目管理</h3>
+            {!!projects.length && (
+              <small>
+                「默认显示」仅对自己生效，切换到此空间时优先打开所选项目。
+              </small>
+            )}
             {owner && (
               <Button
                 onClick={() =>
@@ -241,39 +298,55 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
                   </div>
                 )}
               </div>
-              {owner && (
-                <div className="actions">
-                  <Button
-                    type="link"
-                    onClick={() =>
-                      setEdit({
-                        path: "projects/" + p.id,
-                        item: p,
-                        title: "编辑项目",
-                      })
-                    }
-                  >
-                    编辑项目
-                  </Button>
-                  {canTransfer && (
+              <div className="actions">
+                <label className="scope-default">
+                  默认显示
+                  <Switch
+                    size="small"
+                    data-ui="default-project"
+                    aria-label={projectLabel(p) + " 默认显示"}
+                    checked={!!p.is_default}
+                    loading={savingDefault === p.id}
+                    disabled={!!savingDefault}
+                    onChange={(enabled) => saveDefault(enabled, p.id)}
+                  />
+                </label>
+                {owner && (
+                  <>
                     <Button
                       type="link"
-                      data-ui="transfer-project"
-                      onClick={() => setTransfer({ source: space, project: p })}
+                      onClick={() =>
+                        setEdit({
+                          path: "projects/" + p.id,
+                          item: p,
+                          title: "编辑项目",
+                        })
+                      }
                     >
-                      转移
+                      编辑项目
                     </Button>
-                  )}
-                  <Popconfirm
-                    title="将项目移入回收站？"
-                    onConfirm={() => act("projects/" + p.id, "DELETE")}
-                  >
-                    <Button type="link" danger>
-                      删除
-                    </Button>
-                  </Popconfirm>
-                </div>
-              )}
+                    {canTransfer && (
+                      <Button
+                        type="link"
+                        data-ui="transfer-project"
+                        onClick={() =>
+                          setTransfer({ source: space, project: p })
+                        }
+                      >
+                        转移
+                      </Button>
+                    )}
+                    <Popconfirm
+                      title="将项目移入回收站？"
+                      onConfirm={() => act("projects/" + p.id, "DELETE")}
+                    >
+                      <Button type="link" danger>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </>
+                )}
+              </div>
             </div>
           ))}
           {!!deleted.length && <h3>已删除项目</h3>}
