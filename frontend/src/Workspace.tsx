@@ -54,7 +54,7 @@ import {
   HistoryOutlined,
   TagsOutlined,
   DeleteOutlined,
-  InboxOutlined,
+  SnippetsOutlined,
   CommentOutlined,
   FormOutlined,
   PaperClipOutlined,
@@ -125,11 +125,11 @@ const Catalog = lazy(() => import("./Catalog"));
 const Rooms = lazy(() => import("./Rooms"));
 const tabs = [
   { id: "rooms", name: "协作室", icon: <CommentOutlined /> },
-  { id: "memory", name: "项目记忆", icon: <BulbOutlined /> },
-  { id: "memos", name: "工作备忘", icon: <InboxOutlined /> },
+  { id: "memos", name: "备忘录", icon: <SnippetsOutlined /> },
   { id: "annotations", name: "我的批注", icon: <FormOutlined /> },
   { id: "drafts", name: "我的草稿", icon: <FileTextOutlined /> },
   { id: "recent", name: "最近更新", icon: <HistoryOutlined /> },
+  { id: "memory", name: "项目记忆", icon: <BulbOutlined /> },
   { id: "tags", name: "标签", icon: <TagsOutlined /> },
   { id: "files", name: "附件", icon: <PaperClipOutlined /> },
   { id: "trash", name: "回收站", icon: <DeleteOutlined /> },

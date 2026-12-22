@@ -214,6 +214,7 @@ SCOPES = {
     "doc:delete": "删除文章",
     "folder:manage": "管理目录",
     "memo:manage": "管理备忘",
+    "memo:delete": "删除备忘",
     "room:read": "查看协作室",
     "room:send": "协作室发言",
     "room:manage": "管理协作室",
@@ -835,6 +836,7 @@ def annotation(api: Client, a: argparse.Namespace, scopes: list[str]):
 
 
 def memo(api, a, base):
+    """列表默认只查待整理，按 ID 操作时也允许访问已归档备忘。"""
     path = base + "memos"
     if a.action == "create":
         return api.call(
@@ -851,10 +853,11 @@ def memo(api, a, base):
             "folder_id": a.folder,
         }
         return article(api, api.call("memos/" + a.id + "/convert", "POST", data))
-    rows = api.call(path)
+    if a.action == "delete":
+        return api.call("memos/" + a.id, "DELETE")
     if a.action == "list":
-        return rows
-    row = find(rows, a.id)
+        return api.call(path, status=a.status)
+    row = find(api.call(path, status="all"), a.id)
     if a.action == "get":
         return row
     data = {k: row[k] for k in ("title", "content", "status")}
@@ -1382,7 +1385,7 @@ def parse():
         "project": "list use create",
         "doc": "list get create update delete history revision backlinks link images image",
         "folder": "list tree create rename move delete",
-        "memo": "list get create update archive unarchive convert",
+        "memo": "list get create update archive unarchive convert delete",
         "annotation": "list get create update resolve reopen delete",
         "attachment": "list upload link",
     }.items():
@@ -1405,6 +1408,10 @@ def parse():
                 )
             if action not in ("list", "use", "tree", "create", "upload"):
                 parser.add_argument("id", type=ident)
+            if group == "memo" and action == "list":
+                parser.add_argument(
+                    "--status", choices=["inbox", "archived", "all"], default="inbox"
+                )
             if group == "annotation":
                 if action == "list":
                     parser.add_argument("--status", choices=["pending", "resolved"])

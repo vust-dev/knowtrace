@@ -131,6 +131,7 @@ fn project_scope_and_drafts() {
         format!("projects/{p}/memos"),
         json!({"title":"备忘","content":"资料"}),
     );
+    h.error("DELETE", format!("memos/{}", id(&memo)), V::Null, 403);
     h.error(
         "POST",
         format!("memos/{}/convert", id(&memo)),

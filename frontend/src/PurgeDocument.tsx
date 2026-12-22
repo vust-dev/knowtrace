@@ -89,7 +89,7 @@ export function PurgeDocument({
     >
       <p>
         《{doc.title}
-        》的正文、全部历史版本和个人草稿将永久删除，无法恢复。关联的备忘将回到待整理列表。
+        》的正文、全部历史版本和个人草稿将永久删除，无法恢复。
       </p>
       {incoming?.length ? (
         <Alert

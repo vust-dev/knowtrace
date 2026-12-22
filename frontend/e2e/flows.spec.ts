@@ -151,12 +151,28 @@ test("初始化、保存、编辑、恢复、检索和备忘转换", async ({ pa
   await page.locator("input.search,.search input").fill("登录");
   await page.keyboard.press("Enter");
   await expect(page.locator("section.entryRow")).toContainText("登录规则");
-  await button("工作备忘").click();
+  await button("备忘录").click();
+  await button("新建备忘").click();
+  await page.getByPlaceholder("备忘标题").fill("丢弃片段");
+  await page.locator("textarea").fill("待删除");
+  await button("保存备忘").click();
+  await page
+    .locator('[data-ui="memo-entry"]')
+    .getByRole("button", { name: /删\s*除/ })
+    .click();
+  await page.getByRole("button", { name: "彻底删除" }).click();
+  await expect(page.getByText("丢弃片段")).toHaveCount(0);
   await button("新建备忘").click();
   await page.getByPlaceholder("备忘标题").fill("临时提示");
   await page.locator("textarea").fill("临时内容");
   await button("保存备忘").click();
-  await button("转换为知识").click();
+  const memos = page.locator('[data-page="memos"]');
+  await memos.getByRole("button", { name: /归\s*档/ }).click();
+  await memos.getByText("已归档 1").click();
+  await expect(memos.getByText("转为文章")).toHaveCount(0);
+  await memos.getByText("恢复待整理").click();
+  await memos.getByText("待整理 1").click();
+  await button("转为文章").click();
   await page.locator(".ant-modal-footer .ant-btn-primary").click();
   await expect(page.locator("article")).toContainText("临时内容");
   await button("编辑").click();

@@ -90,7 +90,7 @@ export function DeleteUser({ user, close }: { user: User; close: () => void }) {
               <div>{data.documents} 篇创建的文章</div>
               <div>{data.revisions} 条版本记录</div>
               <div>{data.attachments} 个项目附件</div>
-              <div>{data.memos} 条工作备忘</div>
+              <div>{data.memos} 条备忘</div>
             </section>
           </div>
           <p>空间、项目和审计日志都会保留。历史作者将标记为「已删除」。</p>

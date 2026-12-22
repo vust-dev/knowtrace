@@ -109,16 +109,8 @@ pub async fn saved(c: &mut Ctx, d: &V) -> Result<()> {
     Ok(())
 }
 
-// Reconstruct the reference index and infer pre-migration memo conversions
-// only where the saved revision can be identified.
+/// 重建引用索引，并按可见的文章修订重新核算勋章。
 pub async fn rebuild(c: &mut Ctx) -> Result<()> {
-    exec!(
-        c,
-        "UPDATE memos SET converted_by=(SELECT r.created_by FROM document_revisions r
-        WHERE r.document_id=memos.document_id AND r.change_summary='来自备忘：'||memos.title
-        AND abs(julianday(r.created_at)-julianday(memos.resolved_at))*86400<5
-        ORDER BY r.revision_number LIMIT 1) WHERE document_id IS NOT NULL AND converted_by IS NULL"
-    );
     let mut cursor = 0;
     loop {
         let docs = rows!(

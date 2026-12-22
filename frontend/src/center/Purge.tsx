@@ -121,7 +121,7 @@ export function Purge({
               <Descriptions.Item label="历史版本">
                 {data.history} 个
               </Descriptions.Item>
-              <Descriptions.Item label="工作备忘">
+              <Descriptions.Item label="备忘录">
                 {data.memos} 条
               </Descriptions.Item>
               <Descriptions.Item label="附件（含草稿）">

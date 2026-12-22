@@ -33,6 +33,7 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
             name,
             "is_active"
                 | "is_default"
+                | "from_memo"
                 | "is_admin"
                 | "downloads"
                 | "enabled"

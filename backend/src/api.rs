@@ -744,6 +744,7 @@ async fn run(
         | Op::RestoreRevision
         | Op::Notes
         | Op::NewNote
+        | Op::DeleteNote
         | Op::EditNote
         | Op::Convert
         | Op::Backlinks
@@ -948,6 +949,7 @@ pub enum Op {
     Notes,
     NewNote,
     EditNote,
+    DeleteNote,
     Convert,
     Backlinks,
     Search,
@@ -1100,6 +1102,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("delete", "/api/v1/annotations/{id}") => Op::DeleteAnnotation,
         ("get", "/api/v1/projects/{id}/memos") => Op::Notes,
         ("post", "/api/v1/projects/{id}/memos") => Op::NewNote,
+        ("delete", "/api/v1/memos/{id}") => Op::DeleteNote,
         ("patch", "/api/v1/memos/{id}") => Op::EditNote,
         ("post", "/api/v1/memos/{id}/convert") => Op::Convert,
         ("get", "/api/v1/documents/{id}/backlinks") => Op::Backlinks,

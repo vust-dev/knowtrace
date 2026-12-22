@@ -66,7 +66,7 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
   await expect(page.locator("aside > .tree")).toBeVisible();
   await expect(page).toHaveURL(/\/library$/);
   for (const [label, path] of [
-    ["工作备忘", "memos"],
+    ["备忘录", "memos"],
     ["最近更新", "recent"],
     ["标签", "tags"],
     ["附件", "files"],
@@ -180,9 +180,13 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
     data: { username: "陈晓", password: "test-account-2026" },
   });
   expect(r.ok()).toBeTruthy();
-  await member.goto("/#/settings/profile");
-  await expect(member.getByRole("main")).toContainText("测试空间");
-  await expect(member.getByRole("main")).toContainText("研发资料");
+  await member.goto("/#/settings/workspaces");
+  const picker = member.getByRole("combobox", { name: "管理空间" });
+  await picker.click();
+  const options = member.locator(".ant-select-dropdown:visible");
+  await expect(options).toContainText("测试空间");
+  await expect(options).toContainText("研发资料");
+  await picker.press("Escape");
   await expect(member.locator("nav")).not.toContainText("用户管理");
   await nav("角色权限").click();
 

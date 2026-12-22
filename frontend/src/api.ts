@@ -63,14 +63,7 @@ export type Revision = Save & {
   created_at: string;
   author: string;
 };
-export type Memo = {
-  id: string;
-  title: string;
-  content: string;
-  document_id: string;
-  status: string;
-  updated_at: string;
-};
+export type Memo = components["schemas"]["MemoEntry"];
 export type FileInfo = {
   id: string;
   original_filename: string;

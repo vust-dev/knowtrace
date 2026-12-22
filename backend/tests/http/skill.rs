@@ -12,7 +12,7 @@ fn skill_http() {
             "name": "Skill",
             "scopes": [
                 "workspace:create", "project:create", "doc:create", "doc:update",
-                "doc:delete", "memo:manage","annotation:read","annotation:manage","context:manage","room:read","room:send","room:manage", "folder:manage", "attachment:upload", "doc:image"
+                "doc:delete", "memo:manage","memo:delete","annotation:read","annotation:manage","context:manage","room:read","room:send","room:manage", "folder:manage", "attachment:upload", "doc:image"
             ]
         }),
     );
@@ -630,8 +630,20 @@ fn skill_http() {
         false,
     ));
     assert_eq!(run(&["memo", "archive", &memo])["status"], "archived");
+    assert_eq!(run(&["memo", "list"]), json!([]));
+    assert_eq!(
+        run(&["memo", "list", "--status", "archived"])[0]["id"],
+        memo
+    );
     run(&["memo", "unarchive", &memo]);
     let src = run(&["memo", "convert", &memo]);
+    assert_eq!(run(&["memo", "list", "--status", "all"]), json!([]));
+    let discard = id(&invoke(
+        &["memo", "create", "--title", "临时", "--file", "-"],
+        "删除测试",
+        false,
+    ));
+    assert_eq!(run(&["memo", "delete", &discard])["deleted"], true);
     assert_eq!(run(&["doc", "backlinks", &doc])[0]["id"], src["id"]);
     assert_eq!(
         run(&[

@@ -15,5 +15,7 @@
 ## 目录、备忘与附件
 
 - `folder tree` 查看结构。使用 `folder create --name 名称 [--parent 目录ID]`、`folder rename 目录ID --name 新名称`、`folder move 目录ID --parent root`。只对用户指定的空目录执行 `folder delete 目录ID`。
-- `memo list`、`memo get 备忘ID` 核对内容。`memo create --title 标题 --file 路径` 新增，`memo update 备忘ID --file 路径` 更新。archive 和 unarchive 用于归档和恢复。用 `memo convert 备忘ID` 沉淀为新文章，追加到已有文章须先阅读原文并加 `--document 文章ID --base 基准ID`。
+- 备忘录属于当前项目，成员共享。备忘是待核实的临时资料，引用时标明来源，与有效文章冲突时提示差异。用 `memo list` 查询待整理（`inbox`），`--status archived` 查询已归档，`--status all` 查询两种状态。`memo get 备忘ID` 核对原文。
+- `memo create --title 标题 --file 路径` 新增，`memo update 备忘ID --file 路径` 更新。`memo archive 备忘ID` 归档，`memo unarchive 备忘ID` 恢复待整理。
+- 仅按用户明确要求转换或删除。用 `memo convert 备忘ID` 将待整理备忘转为新文章，追加到已有文章须先阅读原文并加 `--document 文章ID --base 基准ID`。转换需管理备忘和对应文章写权限，成功后自动删除原备忘，失败时保留。`memo delete 备忘ID` 需要独立的 `memo:delete` 权限，彻底删除后无法恢复。
 - `attachment list` 查重，`attachment link 附件ID` 获取引用。`attachment upload 文件路径` 直接保存正式附件，使用返回的 `markdown` 写入指定文章。若后续保存失败，告知用户已上传附件的名称和 ID。

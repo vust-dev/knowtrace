@@ -3636,6 +3636,20 @@
               "type": "string",
               "title": "Id"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "inbox",
+                "archived",
+                "all"
+              ],
+              "default": "inbox"
+            }
           }
         ],
         "responses": {
@@ -3782,6 +3796,70 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemoEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "彻底删除备忘",
+        "operationId": "delete_note_api_v1_memos__id__delete",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "X-KnowTrace",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
                 }
               }
             }
@@ -4039,7 +4117,7 @@
             "name": "active_documents_only",
             "in": "query",
             "required": false,
-            "description": "仅保留当前状态为 active 的文章及其修订，不影响备忘和附件。分页前应用，与 status 同时指定时取交集。",
+            "description": "仅保留当前状态为 active 的文章及其修订，不影响待整理备忘和附件。分页前应用，与 status 同时指定时取交集。",
             "schema": {
               "type": "boolean",
               "default": false
@@ -9543,7 +9621,7 @@
           },
           "active_documents_only": {
             "type": "boolean",
-            "description": "检索可单独过滤文章状态，同时保留备忘和附件。"
+            "description": "检索可单独过滤文章状态，同时保留待整理备忘和附件。"
           }
         },
         "required": [
@@ -10343,31 +10421,17 @@
             "type": "string"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "inbox",
+              "archived"
+            ]
           },
           "created_at": {
             "type": "string"
           },
           "updated_at": {
             "type": "string"
-          },
-          "resolved_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "converted_by": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "document_id": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -10378,10 +10442,7 @@
           "content",
           "status",
           "created_at",
-          "updated_at",
-          "resolved_at",
-          "converted_by",
-          "document_id"
+          "updated_at"
         ]
       },
       "SearchHit": {
@@ -10441,7 +10502,7 @@
               "string",
               "null"
             ],
-            "description": "文章及历史修订所属文章的当前状态，备忘和附件为 null。"
+            "description": "文章或历史修订所属文章的当前状态，备忘为 inbox，附件为 null。"
           }
         },
         "required": [
@@ -10768,6 +10829,7 @@
           "doc:delete",
           "folder:manage",
           "memo:manage",
+          "memo:delete",
           "doc:image",
           "attachment:upload",
           "annotation:read",

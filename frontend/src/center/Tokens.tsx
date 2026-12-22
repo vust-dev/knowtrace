@@ -54,6 +54,7 @@ const scopes: Record<Token["scopes"][number], string> = {
   "doc:delete": "删除文章",
   "folder:manage": "管理目录",
   "memo:manage": "管理备忘",
+  "memo:delete": "删除备忘",
   "room:read": "查看协作室",
   "room:send": "协作室发言",
   "room:manage": "管理协作室",
@@ -602,7 +603,7 @@ export function Tokens() {
                   )}
                   {selected.includes("memo:manage") && (
                     <p>
-                      将备忘转为新文章需勾选「创建文章」，追加到已有文章需勾选「更新文章」。
+                      将备忘转为新文章需勾选「创建文章」，追加到已有文章需勾选「更新文章」。转换成功后原备忘自动删除，直接删除需单独授权。
                     </p>
                   )}
                 </>

@@ -30,9 +30,8 @@ type Profile = User & {
     recent: {
       title: string;
       at: string;
-      document_id: string | null;
-      memo_id: string | null;
-      revision: number | null;
+      document_id: string;
+      revision: number;
     }[];
   };
 };
@@ -163,7 +162,7 @@ function Heatmap({ stats }: { stats: Profile["stats"] }) {
         </div>
       </div>
       <div className="heat-note">
-        <small>北京时间，同一篇文章每天计一次，备忘按条计。</small>
+        <small>北京时间，同一篇文章每天计一次。</small>
         <small>
           少{" "}
           {[0, 1, 2, 3, 4].map((n) => (
@@ -265,12 +264,8 @@ export default function ContributionPage({ me }: { me: User }) {
         {!stats.recent.length && <p>暂无可见贡献</p>}
         {stats.recent.map((r, i) => (
           <div key={i} className="contribution-row">
-            <small>{r.revision ? "R" + r.revision : "备忘"}</small>
-            {r.document_id ? (
-              <Link to={"/doc/" + r.document_id}>{r.title}</Link>
-            ) : (
-              <span>{r.title}</span>
-            )}
+            <small>R{r.revision}</small>
+            <Link to={"/doc/" + r.document_id}>{r.title}</Link>
             <small>{date(r.at)}</small>
           </div>
         ))}

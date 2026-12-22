@@ -37,13 +37,17 @@ import { localDrafts, removeDraftUpload } from "./localDrafts";
 import type { Context } from "./Workspace";
 
 type PanelProps = Context & { heading: React.ReactNode };
+/** 分开呈现待整理和已归档的项目备忘，转换成功后跳转到目标文章。 */
 export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
-  const rows = useData<Memo[]>(root + "memos") || [];
+  const [status, setStatus] = useState<Memo["status"]>("inbox");
+  const all = useData<Memo[]>(root + "memos?status=all") || [];
+  const rows = all.filter((item) => item.status === status);
+  const archived = all.filter((item) => item.status === "archived").length;
   const [memo, setMemo] = useState<Partial<Memo>>();
   const [target, setTarget] = useState<string>();
   const [convert, setConvert] = useState<Memo>();
   return (
-    <>
+    <div data-page="memos">
       <div className="row wrap">
         {heading}
         {canEdit && (
@@ -52,58 +56,71 @@ export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
           </Button>
         )}
       </div>
-      {!rows.length && <Empty description="还没有备忘" />}
+      <div className="actions" data-ui="memo-filter">
+        <Segmented<Memo["status"]>
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "inbox", label: `待整理 ${all.length - archived}` },
+            { value: "archived", label: `已归档 ${archived}` },
+          ]}
+        />
+      </div>
+      {!rows.length && (
+        <Empty
+          description={
+            status === "inbox" ? "没有待整理的备忘" : "还没有已归档的备忘"
+          }
+        />
+      )}
       {rows.map((m) => (
-        <section className="entryRow" key={m.id}>
+        <section className="entryRow" data-ui="memo-entry" key={m.id}>
           <div className="row">
             <h3>{m.title}</h3>
             <small>{date(m.updated_at)}</small>
           </div>
           <p className="plain">{m.content}</p>
-          <div className="actions">
-            <Tag>
-              {m.document_id
-                ? "已沉淀"
-                : m.status === "archived"
-                  ? "已归档"
-                  : "待整理"}
-            </Tag>
-            {m.document_id ? (
-              <Button onClick={() => go("doc/" + m.document_id)}>
-                查看知识
+          {canEdit && (
+            <div className="actions" data-slot="memo-actions">
+              <Button onClick={() => setMemo(m)}>编辑</Button>
+              {m.status === "inbox" && (
+                <Button
+                  onClick={() => {
+                    setConvert(m);
+                    setTarget(undefined);
+                  }}
+                >
+                  转为文章
+                </Button>
+              )}
+              <Button
+                onClick={() =>
+                  act("memos/" + m.id, "PATCH", {
+                    title: m.title,
+                    content: m.content,
+                    status: m.status === "archived" ? "inbox" : "archived",
+                  })
+                }
+              >
+                {m.status === "archived" ? "恢复待整理" : "归档"}
               </Button>
-            ) : (
-              canEdit && (
-                <>
-                  <Button onClick={() => setMemo(m)}>编辑</Button>
-                  <Button
-                    onClick={() => {
-                      setConvert(m);
-                      setTarget(undefined);
-                    }}
-                  >
-                    转换为知识
-                  </Button>
-                  <Button
-                    onClick={() =>
-                      act("memos/" + m.id, "PATCH", {
-                        ...m,
-                        status: m.status === "archived" ? "inbox" : "archived",
-                      })
-                    }
-                  >
-                    {m.status === "archived" ? "移回收件箱" : "归档"}
-                  </Button>
-                </>
-              )
-            )}
-          </div>
+              <Popconfirm
+                title="彻底删除这条备忘？"
+                description="项目成员将无法再查看这条备忘，删除后无法恢复。"
+                okText="彻底删除"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => act("memos/" + m.id, "DELETE")}
+              >
+                <Button danger>删除</Button>
+              </Popconfirm>
+            </div>
+          )}
         </section>
       ))}
       <Modal
         open={!!memo}
         destroyOnHidden
-        title="工作备忘"
+        title={memo?.id ? "编辑备忘" : "新建备忘"}
         footer={null}
         onCancel={() => setMemo(undefined)}
       >
@@ -113,8 +130,11 @@ export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
             act(
               memo?.id ? "memos/" + memo.id : root + "memos",
               memo?.id ? "PATCH" : "POST",
-              { ...memo, ...v },
-              () => setMemo(undefined),
+              { ...v, status: memo?.status ?? "inbox" },
+              () => {
+                if (!memo?.id) setStatus("inbox");
+                setMemo(undefined);
+              },
             )
           }
         >
@@ -130,7 +150,7 @@ export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
         </Form>
       </Modal>
       <Modal
-        title="转换为知识"
+        title="转为文章"
         open={!!convert}
         onCancel={() => setConvert(undefined)}
         onOk={() =>
@@ -146,17 +166,19 @@ export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
           )
         }
       >
-        <p>默认创建新文档，也可以选择合并到现有文档末尾。</p>
+        <p>
+          默认创建新文章，也可以追加到已有文章末尾。保存成功后将自动删除原备忘。
+        </p>
         <Select
           style={{ width: "100%" }}
           allowClear
-          placeholder="新建知识文档"
+          placeholder="新建文章"
           value={target}
           onChange={setTarget}
           options={docs.map((d) => ({ value: d.id, label: d.title }))}
         />
       </Modal>
-    </>
+    </div>
   );
 }
 

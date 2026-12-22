@@ -119,6 +119,7 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
             Op::MoveFolder | Op::CreateFolder | Op::EditFolder | Op::RemoveFolder => {
                 "folder:manage"
             }
+            Op::DeleteNote => "memo:delete",
             Op::NewNote | Op::EditNote | Op::Convert => "memo:manage",
             Op::DocumentImages | Op::ReadDocumentImage => "doc:image",
             Op::Upload => "attachment:upload",

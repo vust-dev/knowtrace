@@ -298,6 +298,7 @@ pub(super) async fn save_as(
         "document_id": id,
         "created_by": c.me["id"],
         "revision_number": old["revision_number"].as_i64().unwrap_or(0)+1,
+        "from_memo": action == Some("memo_published"),
         "restored_from_revision_id": source
     });
     for k in ["content", "product_version"] {
@@ -480,11 +481,6 @@ async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
     );
     exec!(
         c,
-        "UPDATE memos SET document_id=NULL,converted_by=NULL,status='inbox',resolved_at=NULL WHERE document_id=?",
-        id
-    );
-    exec!(
-        c,
         "DELETE
             FROM search_index
             WHERE resource=?1 OR resource IN (SELECT id
@@ -500,6 +496,18 @@ async fn purge(c: &mut Ctx, i: &Input) -> Result<V> {
     Ok(json!({"deleted_attachments": removed}))
 }
 
+/// 在当前事务内同时清理原文和全文索引，避免删除后仍能搜到片段。
+async fn remove_memo(c: &mut Ctx, id: &str) -> Result<()> {
+    exec!(
+        c,
+        "DELETE FROM search_index WHERE kind='memo' AND resource=?",
+        id
+    );
+    exec!(c, "DELETE FROM memos WHERE id=?", id);
+    Ok(())
+}
+
+/// 备忘仅在待整理与归档之间流转，转为文章后由修订记录承担来源统计。
 async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
     let id = i.id.as_str();
     let b = &i.body;
@@ -507,8 +515,9 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
         c.project(id, "viewer", false).await?;
         return Ok(V::Array(rows!(
             c,
-            "SELECT * FROM memos WHERE project_id=? ORDER BY updated_at DESC",
-            id
+            "SELECT * FROM memos WHERE project_id=? AND (?2='all' OR status=?2) ORDER BY updated_at DESC",
+            id,
+            i.params.s("status")
         )));
     }
     let status = b["status"].as_str().unwrap_or("inbox");
@@ -530,8 +539,13 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
         .to_owned()
     } else {
         let m = c.resource("memos", id, "editor").await?;
-        check(m["document_id"].is_null(), 409, "备忘已沉淀")?;
+        if i.op == Op::DeleteNote {
+            remove_memo(c, id).await?;
+            c.audit("memo_deleted", m.s("title"), id).await?;
+            return Ok(json!({"deleted":true}));
+        }
         if i.op == Op::Convert {
+            check(m["status"] == "inbox", 409, "请先恢复为待整理再转为文章")?;
             let (d, mut data) = if let Some(target) = b["document_id"].as_str() {
                 c.require("doc:update")?;
                 let d = c.doc(target, "editor").await?;
@@ -553,15 +567,9 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
                 )
             };
             data["change_summary"] = json!(format!("来自备忘：{}", m.s("title")));
-            exec!(
-                c,
-                "UPDATE memos SET document_id=?,status='processed',resolved_at=?,converted_by=? WHERE id=?",
-                d.s("id"),
-                now(),
-                c.me.s("id"),
-                id
-            );
-            return save_as(c, d, &data, None, Some("memo_published")).await;
+            let article = save_as(c, d, &data, None, Some("memo_published")).await?;
+            remove_memo(c, id).await?;
+            return Ok(article);
         }
         if m["title"] == b["title"] && m["content"] == b["content"] && m["status"] == status {
             return Ok(m);
@@ -593,9 +601,6 @@ async fn notes(c: &mut Ctx, i: &Input) -> Result<V> {
         &key,
     )
     .await?;
-    if i.op == Op::NewNote {
-        contributions::grant_actor(c).await?;
-    }
     Ok(one!(c, "SELECT * FROM memos WHERE id=?", key))
 }
 

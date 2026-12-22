@@ -319,8 +319,8 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
         "room_messages" => {
             obj.entry("article_refs").or_insert(json!([]));
         }
-        "memos" => {
-            obj.entry("converted_by").or_insert(V::Null);
+        "document_revisions" => {
+            obj.entry("from_memo").or_insert(json!(false));
         }
         "drafts" => {
             obj.entry("version").or_insert(json!(1));

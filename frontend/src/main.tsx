@@ -152,7 +152,7 @@ function Entry({ setup }: { setup: boolean }) {
           <Brand />
           <small>PROJECT KNOWLEDGE BASE</small>
           <h1>沉淀知识，追溯变更。</h1>
-          <p>从零散的工作备忘，到完整的项目知识库。</p>
+          <p>从零散的想法，到完整的项目知识库。</p>
         </div>
         <div className="entry-art">
           <KnowledgeArt />

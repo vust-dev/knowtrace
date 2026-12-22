@@ -948,7 +948,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** 彻底删除备忘 */
+        delete: operations["delete_note_api_v1_memos__id__delete"];
         options?: never;
         head?: never;
         /** Edit Note */
@@ -2597,7 +2598,7 @@ export interface components {
             document_images?: boolean;
             room_images?: boolean;
             workspace_knowledge?: boolean;
-            /** @description 检索可单独过滤文章状态，同时保留备忘和附件。 */
+            /** @description 检索可单独过滤文章状态，同时保留待整理备忘和附件。 */
             active_documents_only?: boolean;
         };
         ProfileSummary: {
@@ -2800,12 +2801,10 @@ export interface components {
             created_by: string;
             title: string;
             content: string;
-            status: string;
+            /** @enum {string} */
+            status: "inbox" | "archived";
             created_at: string;
             updated_at: string;
-            resolved_at: string | null;
-            converted_by: string | null;
-            document_id: string | null;
         };
         SearchHit: {
             id: string;
@@ -2821,7 +2820,7 @@ export interface components {
             folder_path?: string;
             product_version?: string | null;
             sources?: components["schemas"]["KnowledgeSource"][];
-            /** @description 文章及历史修订所属文章的当前状态，备忘和附件为 null。 */
+            /** @description 文章或历史修订所属文章的当前状态，备忘为 inbox，附件为 null。 */
             status?: string | null;
         };
         AttachmentEntry: {
@@ -2889,7 +2888,7 @@ export interface components {
             events: components["schemas"]["AnnotationChange"][];
         };
         /** @enum {string} */
-        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "doc:image" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage" | "room:read" | "room:send" | "room:manage";
+        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "memo:delete" | "doc:image" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage" | "room:read" | "room:send" | "room:manage";
         /** @description summary=true 仅返回 pending。其余请求返回 items、sources、page 和 total。 */
         AnnotationResult: {
             items?: components["schemas"]["PersonalAnnotation"][];
@@ -5643,7 +5642,9 @@ export interface operations {
     };
     notes_api_v1_projects__id__memos_get: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "inbox" | "archived" | "all";
+            };
             header?: never;
             path: {
                 id: string;
@@ -5696,6 +5697,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoEntry"];
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    delete_note_api_v1_memos__id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-KnowTrace": "1";
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                    };
                 };
             };
             /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
@@ -5824,7 +5860,7 @@ export interface operations {
                 tag?: string | null;
                 /** @description 按文章当前状态精确筛选，仅匹配文章及其修订。省略时不指定状态。 */
                 status?: string | null;
-                /** @description 仅保留当前状态为 active 的文章及其修订，不影响备忘和附件。分页前应用，与 status 同时指定时取交集。 */
+                /** @description 仅保留当前状态为 active 的文章及其修订，不影响待整理备忘和附件。分页前应用，与 status 同时指定时取交集。 */
                 active_documents_only?: boolean;
                 offset?: number;
                 /** @description 提供 project_id，auto 在有配置时检索关联知识，否则沿用原项目范围。 */

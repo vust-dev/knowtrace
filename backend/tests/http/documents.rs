@@ -490,3 +490,57 @@ fn active_document_search() {
         assert_eq!(c.get(format!("{filtered}&status=deprecated")), json!([]));
     }
 }
+
+/// 备忘本身不计贡献，归档、冲突与成功转换分别验证搜索及原文的生命周期。
+#[test]
+fn memo_lifecycle() {
+    let (_s, c, _, p) = owner();
+    let profile = format!("profiles/{}", id(&c.get("auth/me")));
+    let root = format!("projects/{p}/memos");
+    let original = c.get(&profile);
+    let mut body = json!({"title":"临时片段","content":"片段内容"});
+    let m = c.post(&root, body.clone());
+    let item = format!("memos/{}", id(&m));
+    let convert = format!("{item}/convert");
+    let search = "search?q=临时片段&kind=memo";
+    assert_eq!(c.get(search)[0]["status"], "inbox");
+    assert_eq!(c.get(&profile)["stats"], original["stats"]);
+    body["status"] = json!("archived");
+    c.patch(&item, body.clone());
+    assert_eq!(c.get(&root), json!([]));
+    assert_eq!(c.get(search), json!([]));
+    for status in ["archived", "all"] {
+        assert_eq!(c.get(format!("{root}?status={status}"))[0]["id"], m["id"]);
+    }
+    c.error("POST", &convert, V::Null, 409);
+    body["status"] = json!("inbox");
+    c.patch(&item, body.clone());
+    let d = c.doc(&p, json!({"title":"目标","content":"原文"}));
+    let new = c.patch(
+        path(&d),
+        json!({"title":"新标题","base_revision_id":revision(&d)}),
+    );
+    c.error(
+        "POST",
+        &convert,
+        json!({"document_id":id(&d),"base_revision_id":revision(&d)}),
+        409,
+    );
+    assert_eq!(c.get(&root)[0]["content"], body["content"]);
+    let article = c.post(
+        &convert,
+        json!({"document_id":id(&d),"base_revision_id":revision(&new)}),
+    );
+    assert_eq!(article["content"], "原文\n\n## 临时片段\n\n片段内容");
+    assert_eq!(c.get(&root), json!([]));
+    assert_eq!(c.get(search), json!([]));
+    assert_eq!(c.get(&profile)["stats"]["converted"], 1);
+    let other = c.post(&root, body);
+    assert_eq!(
+        c.send("DELETE", format!("memos/{}", id(&other)), V::Null)
+            .status(),
+        200
+    );
+    assert_eq!(c.get(&root), json!([]));
+    assert_eq!(c.get(search), json!([]));
+}

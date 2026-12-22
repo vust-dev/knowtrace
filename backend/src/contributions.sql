@@ -8,7 +8,7 @@ WITH visible AS (
     SELECT e.*,date(at_time,'+8 hours') day FROM contribution_events e
     JOIN visible v ON v.id=e.project_id WHERE actor=?1
 ), days AS (
-    SELECT day,count(DISTINCT document_id)+count(memo_id) n FROM events GROUP BY day
+    SELECT day,count(DISTINCT document_id) n FROM events GROUP BY day
 ), citing_documents AS (
     SELECT DISTINCT src.id,src.creator FROM document_citations c
     JOIN published_documents src ON src.id=c.source_id
@@ -26,8 +26,7 @@ SELECT count(*) FILTER(WHERE revision=1) created,
           SELECT cast(julianday(max(at_time))-julianday(min(at_time)) AS INTEGER) duration
           FROM events WHERE document_id IS NOT NULL GROUP BY document_id
        )) maintained_days,
-       (SELECT count(*) FROM memos m JOIN visible v ON m.project_id=v.id
-          JOIN published_documents d ON m.document_id=d.id WHERE m.converted_by=?1) converted,
+       count(*) FILTER(WHERE from_memo) converted,
        (SELECT count(*) FROM citing_documents) cited,
        (SELECT count(*) FROM citing_documents WHERE creator<>?1) cited_by_others,
        (SELECT count(DISTINCT dst.id) FROM document_citations c
@@ -41,5 +40,5 @@ SELECT count(*) FILTER(WHERE revision=1) created,
        (SELECT json_group_object(day,n) FROM days WHERE day BETWEEN date('now','+8 hours','-364 days')
           AND date('now','+8 hours')) heatmap,
        (SELECT json_group_array(json_object('title',title,'at',at_time,'revision',revision,
-          'document_id',document_id,'memo_id',memo_id)) FROM recent) recent
+          'document_id',document_id)) FROM recent) recent
 FROM events
