@@ -217,6 +217,8 @@ struct Ctx {
     token: V,
     headers: HeaderMap,
     output: Option<Response>,
+    /// 已校验归属的正文图片，提交事务后再读取文件头。
+    article_images: Option<Vec<V>>,
     commit_failure: bool,
     files: files::Changes,
 }

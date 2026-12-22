@@ -539,6 +539,12 @@ article {
 article p {
   color: inherit;
 }
+article [data-ui="article-image"] {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  line-height: 0;
+}
 article .ant-image,
 article img {
   max-width: 100%;

@@ -4425,7 +4425,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "解锁后的快照可含 image_sizes，按附件 ID 提供原图 [宽, 高] 像素尺寸。",
             "content": {
               "application/json": {
                 "schema": {}
@@ -4476,6 +4476,18 @@
               "type": "string",
               "title": "X-Share-Proof"
             }
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "description": "正文预览最大宽度，静态图片按需缩小为 WebP，动画或无法转换时返回原文件。省略时获取原件。",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                640,
+                1080
+              ]
+            }
           }
         ],
         "responses": {
@@ -4484,6 +4496,12 @@
             "content": {
               "application/json": {
                 "schema": {}
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -4496,6 +4514,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "权限校验通过且预览缓存仍有效"
           }
         }
       }
@@ -4730,6 +4751,18 @@
               "type": "string",
               "title": "Id"
             }
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "description": "正文预览最大宽度，静态图片按需缩小为 WebP，动画或无法转换时返回原文件。省略时获取原件。",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                640,
+                1080
+              ]
+            }
           }
         ],
         "responses": {
@@ -4737,6 +4770,12 @@
             "description": "成功",
             "content": {
               "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -4753,6 +4792,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "权限校验通过且预览缓存仍有效"
           }
         },
         "security": [
@@ -9970,6 +10012,18 @@
                 "type": "null"
               }
             ]
+          },
+          "image_sizes": {
+            "type": "object",
+            "description": "正文附件 ID 到原图 [宽, 高] 的映射，单位为像素。未提供尺寸时按实际图片展示。",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
           }
         },
         "required": [
@@ -10101,6 +10155,18 @@
               "string",
               "null"
             ]
+          },
+          "image_sizes": {
+            "type": "object",
+            "description": "正文附件 ID 到原图 [宽, 高] 的映射，单位为像素。未提供尺寸时按实际图片展示。",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
           }
         },
         "required": [

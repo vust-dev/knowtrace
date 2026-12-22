@@ -156,6 +156,7 @@ async fn public(c: &mut Ctx, i: &Input) -> Result<V> {
             "UPDATE document_shares SET views=views+1 WHERE id=?",
             s.s("id")
         );
+        files::preview::prepare(c, r.s("project_id"), r.s("content")).await?;
         return Ok(json!({
             "title": r["title"],
             "content": r["content"],
@@ -193,7 +194,7 @@ async fn public(c: &mut Ctx, i: &Input) -> Result<V> {
         404,
         "附件不可用",
     )?;
-    files::response(c, &a).await
+    Ok(a)
 }
 
 pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {

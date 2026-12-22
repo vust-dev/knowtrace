@@ -235,7 +235,8 @@ pub async fn deliver(c: &mut Ctx, i: &Input, prepared: Prepared) -> Result<V> {
     } else {
         "application/zip"
     };
-    stream(c, prepared.file, &prepared.name, mime)
+    c.output = Some(stream(prepared.file, &prepared.name, mime)?);
+    Ok(V::Null)
 }
 
 #[test]

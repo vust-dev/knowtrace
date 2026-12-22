@@ -64,7 +64,7 @@ export function FixedReader({
             R{r.revision_number} · {date(r.created_at)} {r.product_version}
           </small>
           <AnnotatedReading key={rid} id={id} revision={rid}>
-            <Preview text={r.content} />
+            <Preview text={r.content} sizes={r.image_sizes} />
           </AnnotatedReading>
         </>
       ) : (
@@ -155,7 +155,7 @@ export function Reader({
           term={searchTerm}
           title={heading}
         >
-          <Preview text={d.content} />
+          <Preview text={d.content} sizes={d.image_sizes} />
         </SearchReading>
       </AnnotatedReading>
       {d.links.map((l, i) => (

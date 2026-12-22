@@ -72,6 +72,14 @@ fn terms(dir: &Path, name: &str, version: &str) -> String {
             }
         }
     }
+    // 绑定包声明 MIT，随包静态编译的 libwebp 另附许可与专利声明。
+    if name == "libwebp-sys" && version == "0.9.6" {
+        files.extend([
+            PathBuf::from("notices/libwebp-sys-0.9.6.MIT"),
+            dir.join("vendor/COPYING"),
+            dir.join("vendor/PATENTS"),
+        ]);
+    }
     files.sort();
     // 两个发布包仅在上游仓库根目录提供许可，来源 Nugine/simd@d74c030d。
     if files.is_empty() && matches!(name, "uuid-simd" | "vsimd") && version == "0.8.0" {

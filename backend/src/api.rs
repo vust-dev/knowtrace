@@ -323,7 +323,7 @@ async fn protect(
     let headers = res.headers_mut();
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
     headers.insert("x-frame-options", "DENY".parse().unwrap());
-    if api {
+    if api && !headers.contains_key("cache-control") {
         headers.insert("cache-control", "no-store".parse().unwrap());
     }
     res
@@ -444,6 +444,7 @@ pub(crate) async fn context(app: &App, write: bool) -> Result<Ctx> {
         token: V::Null,
         headers: HeaderMap::new(),
         output: None,
+        article_images: None,
         commit_failure: false,
         files: files::Changes::default(),
     })
@@ -770,7 +771,14 @@ async fn run(
         c.tx.commit().await?;
         c.files.finish();
     }
-    let value = result?;
+    let mut value = result?;
+    if let Some(images) = c.article_images {
+        value["image_sizes"] = files::preview::sizes(c.cfg.data.clone(), images).await?;
+    }
+    // 文件权限已校验。释放数据库事务后再等待缩放和编码。
+    if matches!(op, Op::Download | Op::SharedFile) {
+        c.output = Some(files::preview::download(&c.cfg.data, &value, &i).await?);
+    }
     if matches!(
         op,
         Op::PublishRoomKnowledge

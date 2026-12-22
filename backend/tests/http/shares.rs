@@ -364,3 +364,68 @@ fn short_link_survives_restart() {
         "分享正文"
     );
 }
+
+/// 预览缓存只节省传输，不能跳过项目鉴权或分享撤销检查。
+#[test]
+fn image_preview_revalidation() {
+    let (s, c, w, p) = owner();
+    let pixels = image::RgbImage::from_fn(1280, 640, |x, y| {
+        image::Rgb([(x * y) as u8, x as u8, y as u8])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    pixels.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let original = png.into_inner();
+    let a = decode(c.upload(
+        format!("projects/{p}/attachments"),
+        "test.png",
+        original.clone(),
+    ));
+    let d = c.doc(
+        &p,
+        json!({"title":"配图","content":format!("![图]({})",a["url"].as_str().unwrap())}),
+    );
+    assert_eq!(c.get(path(&d))["image_sizes"][id(&a)], json!([1280, 640]));
+    let url = format!("attachments/{}/content", id(&a));
+    let preview = format!("{url}?preview=640");
+    let r = c.request("GET", &preview).send().unwrap();
+    assert_eq!(r.headers()["content-type"], "image/webp");
+    assert_eq!(
+        r.headers()["cache-control"],
+        "private, no-cache, must-revalidate"
+    );
+    let tag = r.headers()["etag"].clone();
+    let bytes = r.bytes().unwrap();
+    assert!(bytes.len() < original.len());
+    assert_eq!(image::load_from_memory(&bytes).unwrap().width(), 640);
+    let r = c.request("GET", &url).send().unwrap();
+    assert_eq!(r.headers()["cache-control"], "no-store");
+    assert_eq!(r.bytes().unwrap(), original);
+    c.error("GET", format!("{url}?preview=999"), V::Null, 422);
+    let guest = s.client();
+    for (client, code) in [(&c, 304), (&guest, 401)] {
+        status(
+            client
+                .request("GET", &preview)
+                .header("If-None-Match", &tag)
+                .send()
+                .unwrap(),
+            code,
+        );
+    }
+    toggle(&c, &w, true);
+    let share = c.post(endpoint(&d), json!({"revision_id":revision(&d),"hours":1}));
+    let snapshot = guest.post("public/read", json!({"token":share["token"]}));
+    assert_eq!(snapshot["image_sizes"][id(&a)], json!([1280, 640]));
+    let request = || {
+        guest
+            .request("GET", format!("public/files/{}?preview=640", id(&a)))
+            .header("X-Share-Token", share["token"].as_str().unwrap())
+            .header("X-Share-Proof", snapshot["proof"].as_str().unwrap())
+            .header("If-None-Match", &tag)
+            .send()
+            .unwrap()
+    };
+    status(request(), 304);
+    c.delete(format!("shares/{}", id(&share)));
+    status(request(), 404);
+}

@@ -103,7 +103,8 @@ pub(super) async fn get(c: &mut Ctx, i: &Input) -> Result<V> {
         );
         return Ok(V::Null);
     }
-    files::response(c, &a).await
+    c.output = Some(files::response(&c.cfg.data, &a)?);
+    Ok(V::Null)
 }
 
 /// 独立附件与聊天图片使用不同标识，二者任一被清理时另一份仍然可读。

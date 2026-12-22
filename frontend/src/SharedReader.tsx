@@ -9,6 +9,7 @@ import { Preview } from "./Preview";
 
 type Snapshot = {
   locked?: false;
+  image_sizes?: Record<string, [number, number]>;
   title: string;
   content: string;
   revision_number: number;
@@ -144,6 +145,7 @@ function SharedContent({ token }: { token: string }) {
           </small>
           <Preview
             text={snapshot.content}
+            sizes={snapshot.image_sizes}
             share={{
               token,
               proof: snapshot.proof,

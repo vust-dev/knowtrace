@@ -679,6 +679,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             );
             d["sharing_impact"] = json!(sharing::consumers(c, &d).await?);
             d["reference_impact"] = impact;
+            files::preview::prepare(c, d.s("project_id"), d.s("content")).await?;
             Ok(d)
         }
         Op::UpdateDocument | Op::Draft | Op::DropDraft | Op::MyDrafts => {
@@ -762,10 +763,13 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             )))
         }
         Op::Snapshot => {
-            c.doc(id, "viewer").await?;
-            Ok(c.revision(id, p.s("revision_id"))
+            let d = c.doc(id, "viewer").await?;
+            let r = c
+                .revision(id, p.s("revision_id"))
                 .await?
-                .without(&["content_hash"]))
+                .without(&["content_hash"]);
+            files::preview::prepare(c, d.s("project_id"), r.s("content")).await?;
+            Ok(r)
         }
         Op::RestoreRevision => {
             let d = c.doc(id, "editor").await?;

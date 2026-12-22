@@ -2715,6 +2715,10 @@ export interface components {
             backlinks?: components["schemas"]["DocumentReference"][];
             draft?: components["schemas"]["Save"] | null;
             draft_meta?: components["schemas"]["DraftMeta"] | null;
+            /** @description 正文附件 ID 到原图 [宽, 高] 的映射，单位为像素。未提供尺寸时按实际图片展示。 */
+            image_sizes?: {
+                [key: string]: number[];
+            };
         };
         RevisionEntry: {
             id: string;
@@ -2744,6 +2748,10 @@ export interface components {
             revision_number: number;
             effective_at: string | null;
             restored_from_revision_id: string | null;
+            /** @description 正文附件 ID 到原图 [宽, 高] 的映射，单位为像素。未提供尺寸时按实际图片展示。 */
+            image_sizes?: {
+                [key: string]: number[];
+            };
         };
         MemoEntry: {
             id: string;
@@ -6045,7 +6053,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description 解锁后的快照可含 image_sizes，按附件 ID 提供原图 [宽, 高] 像素尺寸。 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6067,7 +6075,10 @@ export interface operations {
     };
     shared_file_api_v1_public_files__id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 正文预览最大宽度，静态图片按需缩小为 WebP，动画或无法转换时返回原文件。省略时获取原件。 */
+                preview?: 640 | 1080;
+            };
             header: {
                 "x-share-token": string;
                 "x-share-proof": string;
@@ -6086,7 +6097,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                    "image/webp": string;
                 };
+            };
+            /** @description 权限校验通过且预览缓存仍有效 */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description 输入无效 */
             422: {
@@ -6235,7 +6254,10 @@ export interface operations {
     };
     download_api_v1_attachments__id__content_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 正文预览最大宽度，静态图片按需缩小为 WebP，动画或无法转换时返回原文件。省略时获取原件。 */
+                preview?: 640 | 1080;
+            };
             header?: never;
             path: {
                 id: string;
@@ -6251,7 +6273,15 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                    "image/webp": string;
                 };
+            };
+            /** @description 权限校验通过且预览缓存仍有效 */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
             default: {

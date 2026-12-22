@@ -1,4 +1,5 @@
 pub mod document;
+pub mod preview;
 use super::*;
 use axum::extract::{FromRequest, Multipart, Request};
 use std::io::Write;
@@ -284,37 +285,34 @@ pub async fn finish_uploads(c: &mut Ctx, p: &str, draft: &str, content: &str) ->
     Ok(())
 }
 
-fn stream(c: &mut Ctx, file: std::fs::File, name: &str, mime: &str) -> Result<V> {
+fn stream(file: std::fs::File, name: &str, mime: &str) -> Result<Response> {
     let disposition = if mime.starts_with("image/") {
         "inline"
     } else {
         "attachment"
     };
     let encoded = percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
-    c.output = Some(
-        Response::builder()
-            .header("content-type", mime)
-            .header("content-length", file.metadata()?.len())
-            .header(
-                "content-disposition",
-                format!("{disposition}; filename*=UTF-8''{encoded}"),
-            )
-            .header("content-security-policy", "default-src 'none'; sandbox")
-            .body(Body::from_stream(tokio_util::io::ReaderStream::new(
-                tokio::fs::File::from_std(file),
-            )))?,
-    );
-    Ok(V::Null)
+    Ok(Response::builder()
+        .header("content-type", mime)
+        .header("content-length", file.metadata()?.len())
+        .header(
+            "content-disposition",
+            format!("{disposition}; filename*=UTF-8''{encoded}"),
+        )
+        .header("content-security-policy", "default-src 'none'; sandbox")
+        .body(Body::from_stream(tokio_util::io::ReaderStream::new(
+            tokio::fs::File::from_std(file),
+        )))?)
 }
 
-pub async fn response(c: &mut Ctx, a: &V) -> Result<V> {
-    let file =
-        std::fs::File::open(path(&c.cfg.data, a.s("id"))?).map_err(|_| error(404, "附件不存在"))?;
-    stream(c, file, a.s("original_filename"), a.s("content_type"))
+pub fn response(data: &Path, a: &V) -> Result<Response> {
+    let file = std::fs::File::open(path(data, a.s("id"))?).map_err(|_| error(404, "附件不存在"))?;
+    stream(file, a.s("original_filename"), a.s("content_type"))
 }
 
 pub fn archive(c: &mut Ctx, file: NamedTempFile, name: &str) -> Result<V> {
-    stream(c, file.reopen()?, name, "application/zip")
+    c.output = Some(stream(file.reopen()?, name, "application/zip")?);
+    Ok(V::Null)
 }
 
 pub fn options() -> SimpleFileOptions {
@@ -482,7 +480,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                 "附件不存在",
             )?;
             if read {
-                return response(c, &a).await;
+                return Ok(a);
             }
             if a["created_by"] != c.me["id"] {
                 c.project(a.s("project_id"), "owner", false).await?;

@@ -23,6 +23,7 @@ export type Item = {
   username: string;
 };
 export type Doc = Save & {
+  image_sizes?: Record<string, [number, number]>;
   project_id: string;
   sort_order?: number;
   status: NonNullable<Save["status"]>;
@@ -54,6 +55,7 @@ export type Doc = Save & {
   backlinks: { id: string; title: string }[];
 };
 export type Revision = Save & {
+  image_sizes?: Record<string, [number, number]>;
   created_by: string;
   avatar?: string | null;
   id: string;

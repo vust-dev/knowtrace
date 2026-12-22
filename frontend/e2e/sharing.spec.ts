@@ -300,3 +300,90 @@ test("阅读期间到期后清除正文并显示失效插画", async ({ page }) 
   await expect(page.locator("article")).toHaveCount(0);
   await expect(page.getByText("限时文章")).toHaveCount(0);
 });
+
+test("多图正文预留尺寸，滚动加载预览，放大才取原图", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page);
+  const headers = { "X-KnowTrace": "1" };
+  const [space] = await (await page.request.get("/api/v1/workspaces")).json();
+  const [project] = await (
+    await page.request.get("/api/v1/workspaces/" + space.id + "/projects")
+  ).json();
+  const root = "/api/v1/projects/" + project.id;
+  const buffer = await page.screenshot({
+    clip: { x: 0, y: 0, width: 800, height: 400 },
+  });
+  const urls: string[] = [];
+  for (const name of ["first.png", "last.png"]) {
+    const upload = await page.request.post(root + "/attachments", {
+      headers,
+      multipart: { file: { name, mimeType: "image/png", buffer } },
+    });
+    urls.push((await upload.json()).url);
+  }
+  const doc = await (
+    await page.request.post(root + "/documents", {
+      headers,
+      data: {
+        title: "多图预览",
+        content:
+          "![首图](" +
+          urls[0] +
+          ")\n\n" +
+          "间隔段落\n\n".repeat(80) +
+          "![尾图](" +
+          urls[1] +
+          ")",
+      },
+    })
+  ).json();
+  await page.request.put("/api/v1/workspaces/" + space.id + "/sharing", {
+    headers,
+    data: { enabled: true },
+  });
+  const share = await (
+    await page.request.post("/api/v1/documents/" + doc.id + "/shares", {
+      headers,
+      data: { revision_id: doc.current_revision_id, hours: 1 },
+    })
+  ).json();
+  const guest = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  for (const [reader, route, width] of [
+    [page, "/doc/" + doc.id, 1080],
+    [guest, "/s/" + share.token, 640],
+  ] as const) {
+    const requests: string[] = [];
+    reader.on("request", (r) => {
+      const url = new URL(r.url());
+      if (
+        url.pathname.includes("/public/files/") ||
+        url.pathname.endsWith("/content")
+      )
+        requests.push(url.search);
+    });
+    await reader.goto("/#" + route);
+    const images = reader.locator('[data-ui="article-image"]');
+    await expect(images).toHaveCount(2);
+    await expect(reader.getByAltText("首图")).toBeVisible();
+    expect(
+      await images.last().evaluate((el) => el.clientHeight),
+    ).toBeGreaterThan(100);
+    await expect(images.last().locator("img")).toHaveCount(0);
+    expect(requests).toEqual(["?preview=" + width]);
+    await images.last().scrollIntoViewIfNeeded();
+    await reader.getByAltText("尾图").click();
+    await expect(reader.locator(".ant-image-preview-img")).toHaveJSProperty(
+      "naturalWidth",
+      800,
+    );
+    await expect
+      .poll(() => requests)
+      .toEqual(["?preview=" + width, "?preview=" + width, ""]);
+    await reader.keyboard.press("Escape");
+  }
+  await guest.close();
+});
