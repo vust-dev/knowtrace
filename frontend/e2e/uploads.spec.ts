@@ -58,17 +58,25 @@ test("新建草稿可保留或放弃，附件卡片预览并复制引用", async
     .locator(".attachment-card")
     .filter({ hasText: "预览测试.png" });
   /** 项目和草稿附件都要下载原始文件并保留中文文件名。 */
-  async function downloadPicture() {
+  async function downloadPicture(original: string) {
+    await expect(card.locator("img")).toHaveAttribute(
+      "src",
+      original + "?preview=640",
+    );
+    await expect(card.locator("img")).toHaveAttribute("loading", "lazy");
     const pending = page.waitForEvent("download", { timeout: 5000 });
     await card.locator('[data-ui="download-attachment"]').click();
     const file = await pending;
+    expect(new URL(file.url()).pathname + new URL(file.url()).search).toBe(
+      original,
+    );
     expect(file.suggestedFilename()).toBe("预览测试.png");
     expect(await file.failure()).toBeNull();
   }
   await expect(card).toHaveCount(0);
   await page.getByText("我的草稿附件").click();
   await expect(card.locator("img")).toBeVisible();
-  await downloadPicture();
+  await downloadPicture(url);
   await create.click();
   await page.reload();
   await expect(title).toHaveValue("附件草稿");
@@ -96,7 +104,7 @@ test("新建草稿可保留或放弃，附件卡片预览并复制引用", async
   await expect(page).toHaveURL(/#\/doc\//);
   await files.click();
   await expect(card.locator("img")).toBeVisible();
-  await downloadPicture();
+  await downloadPicture(saved);
   // 最小卡片宽度下，三个操作应同高、同排、居中且不溢出。
   await card.evaluate((el) => (el.style.width = "220px"));
   const actions = card.locator('[data-ui="attachment-actions"]');
@@ -126,6 +134,10 @@ test("新建草稿可保留或放弃，附件卡片预览并复制引用", async
   await card.locator("img").evaluate((el: HTMLImageElement) => el.decode());
   await card.locator("img").click();
   await expect(page.locator(".ant-image-preview-img")).toBeVisible();
+  await expect(page.locator(".ant-image-preview-img")).toHaveAttribute(
+    "src",
+    saved,
+  );
   await page.keyboard.press("Escape");
   await card.getByText("复制引用").click();
   await expect

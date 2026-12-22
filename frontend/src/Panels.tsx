@@ -245,13 +245,13 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
               <div className="attachment-thumb">
                 {image ? (
                   <Image
-                    src={url}
+                    src={url + "?preview=640"}
                     alt={a.original_filename}
                     loading="lazy"
                     width="100%"
                     height="100%"
                     styles={{ image: { objectFit: "contain" } }}
-                    preview={{ cover: "放大查看" }}
+                    preview={{ cover: "放大查看", src: url }}
                   />
                 ) : (
                   <a href={url} title="下载附件">
