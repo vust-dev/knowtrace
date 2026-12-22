@@ -560,11 +560,18 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
         >
           <Tooltip
             title={accountOpen ? null : me.username}
+            color="#087963"
             placement="bottomRight"
             trigger="hover"
             styles={{
               root: { maxWidth: "min(280px, calc(100vw - 24px))" },
-              container: { overflowWrap: "anywhere", whiteSpace: "normal" },
+              container: {
+                color: "#fff",
+                borderRadius: 6,
+                boxShadow: "0 4px 12px rgb(8 121 99 / 18%)",
+                overflowWrap: "anywhere",
+                whiteSpace: "normal",
+              },
             }}
           >
             <button
@@ -574,7 +581,11 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               aria-haspopup="menu"
               aria-expanded={accountOpen}
             >
-              <UserAvatar name={me.username} avatar={me.avatar} />
+              <UserAvatar
+                userId={me.id}
+                name={me.username}
+                avatar={me.avatar}
+              />
             </button>
           </Tooltip>
         </Dropdown>

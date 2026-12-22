@@ -168,7 +168,12 @@ export function Center({ me }: { me: User }) {
       <div className="center-body">
         <nav>
           <div className="center-user">
-            <UserAvatar name={me.username} avatar={me.avatar} size={40} />
+            <UserAvatar
+              userId={me.id}
+              name={me.username}
+              avatar={me.avatar}
+              size={40}
+            />
             <div>
               <strong>{me.username}</strong>
               <small>{me.is_admin ? "系统管理员" : "普通用户"}</small>

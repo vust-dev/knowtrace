@@ -61,7 +61,12 @@ export function AvatarPicker({ me }: { me: User }) {
   }
   return (
     <section className="avatar-picker" aria-label="个人头像">
-      <UserAvatar name={me.username} avatar={me.avatar} size={80} />
+      <UserAvatar
+        userId={me.id}
+        name={me.username}
+        avatar={me.avatar}
+        size={80}
+      />
       <div>
         <div className="actions">
           <Button
@@ -101,7 +106,12 @@ export function AvatarPicker({ me }: { me: User }) {
               aria-pressed={me.avatar === key}
               onClick={() => save(key)}
             >
-              <UserAvatar name={me.username} avatar={key} size={38} />
+              <UserAvatar
+                userId={me.id}
+                name={me.username}
+                avatar={key}
+                size={38}
+              />
             </button>
           ))}
         </div>

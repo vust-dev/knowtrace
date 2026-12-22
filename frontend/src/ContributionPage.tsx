@@ -196,7 +196,7 @@ export default function ContributionPage({ me }: { me: User }) {
         {own && <Link to="/settings/profile">编辑个人资料</Link>}
       </div>
       <section className="contributor">
-        <UserAvatar name={p.username} avatar={p.avatar} size={76} />
+        <UserAvatar userId={id} name={p.username} avatar={p.avatar} size={76} />
         <div>
           <h1>{p.username}</h1>
           <small>{dateOnly(p.created_at)} 加入</small>

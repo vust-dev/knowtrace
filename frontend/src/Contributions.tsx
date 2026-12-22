@@ -137,7 +137,12 @@ function ProfileCard({ profile, id }: { profile: ProfileSummary; id: string }) {
       aria-label={profile.username + " 的用户信息"}
     >
       <div className="profile-identity">
-        <UserAvatar name={profile.username} avatar={profile.avatar} size={48} />
+        <UserAvatar
+          userId={id}
+          name={profile.username}
+          avatar={profile.avatar}
+          size={48}
+        />
         <div>
           <strong>{profile.username}</strong>
           <small>{dateOnly(profile.created_at)} 加入</small>
@@ -266,7 +271,7 @@ export function Author({
   const features = useContext(FeaturesContext);
   const label = (
     <>
-      <UserAvatar name={name} avatar={avatar} size={size} /> {name}
+      <UserAvatar userId={id} name={name} avatar={avatar} size={size} /> {name}
     </>
   );
   return features?.profiles_enabled && id && !name.endsWith("（已删除）") ? (

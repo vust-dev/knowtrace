@@ -1,6 +1,34 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./session";
 
+test("同一账号的默认头像跨页面和尺寸保持配色，改名仅更新首字", async ({
+  page,
+}) => {
+  await signIn(page);
+  let username = "林清";
+  await page.route("**/api/v1/auth/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), username, avatar: null },
+    });
+  });
+  await page.goto("/#/library");
+  const avatar = page.locator('.account [data-ui="user-avatar"]');
+  await expect(avatar).toHaveText("林");
+  const background = await avatar.evaluate(
+    (el) => getComputedStyle(el).backgroundImage,
+  );
+  expect(background).toContain("linear-gradient");
+  await page.goto("/#/settings/profile");
+  const preview = page.locator('.avatar-picker > [data-ui="user-avatar"]');
+  await expect(preview).toHaveCSS("background-image", background);
+  username = "grace";
+  await page.reload();
+  await expect(preview).toHaveText("G");
+  await expect(preview).toHaveCSS("background-image", background);
+});
+
 test("账号菜单只显示头像，连续 32 个字符的用户名在视口内完整换行", async ({
   page,
 }) => {

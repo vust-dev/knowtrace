@@ -1135,7 +1135,12 @@ function Composer({
               {m.name ? (
                 <AgentAvatar />
               ) : (
-                <UserAvatar name={m.username} avatar={m.avatar} size={24} />
+                <UserAvatar
+                  userId={m.user_id}
+                  name={m.username}
+                  avatar={m.avatar}
+                  size={24}
+                />
               )}
               {label(m)}
             </button>

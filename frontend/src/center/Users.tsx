@@ -124,7 +124,7 @@ export function Users({ spaces }: { spaces: Item[] }) {
             title: "用户名",
             render: (_, u) => (
               <div className="actions">
-                <UserAvatar name={u.username} avatar={u.avatar} />
+                <UserAvatar userId={u.id} name={u.username} avatar={u.avatar} />
                 <strong>{u.username}</strong>
               </div>
             ),

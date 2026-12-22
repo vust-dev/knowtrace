@@ -120,11 +120,44 @@ function AnimalFace({ kind, fur }: { kind: Animal; fur: string }) {
   );
 }
 
+/** 浅端用于左上方高光，深端衬托白色文字。顺序决定已有账号的配色。 */
+const initialPalettes = [
+  ["#198e81", "#075049"],
+  ["#3288ab", "#16436b"],
+  ["#577ecd", "#283e83"],
+  ["#7973c9", "#423481"],
+  ["#9969b5", "#592e74"],
+  ["#bd638e", "#75264f"],
+  ["#cc656c", "#822d40"],
+  ["#ca7245", "#863b25"],
+  ["#b88730", "#704211"],
+  ["#779649", "#365329"],
+  ["#409570", "#14543e"],
+  ["#648397", "#2c425a"],
+] as const;
+
+/** 同一账号跨页面和尺寸保持同色，缺少账号 ID 的记录按显示名配色。 */
+function initialBackground(identity: string) {
+  let hash = 0;
+  for (let i = 0; i < identity.length; i++) {
+    hash = (hash * 31 + identity.charCodeAt(i)) >>> 0;
+  }
+  const [light, dark] = initialPalettes[hash % initialPalettes.length];
+  return [
+    "radial-gradient(circle at 16% 5%, #fff2 0 24%, transparent 25%)",
+    "radial-gradient(circle at 92% 110%, #fff2 0 39%, transparent 40% 47%, #fff3 48%, transparent 49%)",
+    `linear-gradient(145deg, ${light}, ${dark} 85%)`,
+  ].join(", ");
+}
+
+/** 仅默认头像使用渐变和几何纹理，预设与上传图片沿用原始背景。 */
 export function UserAvatar({
+  userId,
   name,
   avatar,
   size = 32,
 }: {
+  userId: string | undefined;
   name: string;
   avatar?: string | null;
   size?: number;
@@ -138,16 +171,20 @@ export function UserAvatar({
   return (
     <Avatar
       aria-hidden="true"
+      data-ui="user-avatar"
       size={size}
       src={src}
       style={{
-        background: preset?.[3] ?? "#176857",
-        fontSize: size * 0.46,
+        background: src
+          ? (preset?.[3] ?? "#176857")
+          : initialBackground(userId ?? name),
+        fontSize: size * (src ? 0.46 : 0.5),
+        fontWeight: src ? undefined : 600,
         flexShrink: 0,
-        lineHeight: preset ? 0 : undefined,
+        lineHeight: preset ? 0 : src ? undefined : 1,
       }}
     >
-      {name.slice(0, 1).toUpperCase()}
+      {Array.from(name)[0]?.toUpperCase()}
     </Avatar>
   );
 }
