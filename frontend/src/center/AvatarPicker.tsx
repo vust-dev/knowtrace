@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { FramePicker } from "../FrameDialog";
+import { FeaturesContext } from "../Contributions";
+import { useContext, useRef, useState } from "react";
 import { Button, message } from "antd";
-import { UploadOutlined } from "@ant-design/icons";
 import { query, report, request, type User } from "../api";
 import { presets, UserAvatar } from "../UserAvatar";
 
@@ -38,6 +39,8 @@ async function crop(file: File) {
 }
 
 export function AvatarPicker({ me }: { me: User }) {
+  const enabled = useContext(FeaturesContext)?.badges_enabled;
+  const [pick, setPick] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   async function save(value: File | string | null) {
@@ -66,14 +69,11 @@ export function AvatarPicker({ me }: { me: User }) {
         name={me.username}
         avatar={me.avatar}
         size={80}
+        frame={enabled ? me.avatar_frame : null}
       />
       <div>
         <div className="actions">
-          <Button
-            icon={<UploadOutlined />}
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
+          <Button disabled={busy} onClick={() => input.current?.click()}>
             上传头像
           </Button>
           <input
@@ -88,8 +88,17 @@ export function AvatarPicker({ me }: { me: User }) {
               if (file) void save(file);
             }}
           />
+          {enabled && (
+            <Button
+              data-ui="choose-avatar-frame"
+              disabled={busy}
+              onClick={() => setPick(true)}
+            >
+              选择头像框
+            </Button>
+          )}
           {me.avatar && (
-            <Button type="text" disabled={busy} onClick={() => save(null)}>
+            <Button disabled={busy} onClick={() => save(null)}>
               恢复首字母
             </Button>
           )}
@@ -116,6 +125,9 @@ export function AvatarPicker({ me }: { me: User }) {
           ))}
         </div>
       </div>
+      {enabled && pick && (
+        <FramePicker user={me} userId={me.id} onClose={() => setPick(false)} />
+      )}
     </section>
   );
 }

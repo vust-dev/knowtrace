@@ -585,6 +585,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                 userId={me.id}
                 name={me.username}
                 avatar={me.avatar}
+                frame={flags?.badges_enabled ? me.avatar_frame : null}
               />
             </button>
           </Tooltip>

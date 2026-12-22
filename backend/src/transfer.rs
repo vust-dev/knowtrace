@@ -298,6 +298,9 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
         "drafts" => {
             obj.entry("version").or_insert(json!(1));
         }
+        "user_badges" => {
+            obj.entry("worn").or_insert(V::Null);
+        }
         "users" => {
             obj.entry("deleted_at").or_insert(V::Null);
         }

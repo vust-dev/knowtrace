@@ -1,3 +1,4 @@
+import { achievementArt } from "./achievementArt";
 import { Avatar } from "antd";
 
 export const presets = [
@@ -9,6 +10,8 @@ export const presets = [
   ["penguin", "企鹅", "#2d5069", "#bce8f7"],
   ["tiger", "老虎", "#f59e38", "#ffe0bf"],
   ["rabbit", "兔子", "#fff9ee", "#ffcdd7"],
+  ["dog", "小狗", "#ffdfab", "#c9ebd4"],
+  ["deer", "小鹿", "#cc814a", "#e7dcfa"],
 ] as const;
 
 type Animal = (typeof presets)[number][0];
@@ -58,14 +61,37 @@ const details = {
       <circle cx="47" cy="43" r="4" />
     </g>
   ),
+  dog: (
+    <>
+      <path
+        fill="#a35d39"
+        d="M19 18C10 13 3 25 3 39Q4 49 11 43Q17 36 19 18M45 18C54 13 61 25 61 39Q60 49 53 43Q47 36 45 18"
+      />
+      <path fill="#ed8580" d="M28 46h8v4a4 4 0 0 1-8 0Z" />
+      <g fill="#fff7e8">
+        <ellipse cx="27" cy="43" rx="8" ry="6" />
+        <ellipse cx="37" cy="43" rx="8" ry="6" />
+      </g>
+    </>
+  ),
+  deer: (
+    <g fill="#fff1d6">
+      <ellipse cx="32" cy="46" rx="11" ry="9" />
+      <circle cx="24" cy="26" r="2.3" />
+      <circle cx="32" cy="22" r="2.5" />
+      <circle cx="40" cy="26" r="2.3" />
+    </g>
+  ),
 };
 
+/** 两侧耳朵和鹿角镜像绘制，垂耳则覆盖在脸颊前方。 */
 function AnimalFace({ kind, fur }: { kind: Animal; fur: string }) {
   const bird = kind === "owl" || kind === "penguin";
   const pointed = kind === "cat" || kind === "fox" || kind === "owl";
   return (
     <svg viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true">
       {kind !== "penguin" &&
+        kind !== "dog" &&
         [1, -1].map((side) => (
           <g
             key={side}
@@ -76,6 +102,18 @@ function AnimalFace({ kind, fur }: { kind: Animal; fur: string }) {
               <>
                 <path d="M9 31 7 8Q19 10 27 21Z" />
                 <path fill="#db7062" d="m12 23-1-10 10 7z" />
+              </>
+            ) : kind === "deer" ? (
+              <>
+                <path
+                  d="M26 20Q19 15 21 5M21 13L15 10"
+                  fill="none"
+                  stroke="#754332"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+                <path d="M19 24Q15 15 4 17Q5 31 15 31Z" />
+                <path fill="#f6ba94" d="M16 24Q12 20 8 21Q10 27 14 28Z" />
               </>
             ) : kind === "rabbit" ? (
               <>
@@ -156,11 +194,13 @@ export function UserAvatar({
   name,
   avatar,
   size = 32,
+  frame,
 }: {
   userId: string | undefined;
   name: string;
   avatar?: string | null;
   size?: number;
+  frame?: string | null;
 }) {
   const preset = presets.find(([key]) => key === avatar);
   const src = preset ? (
@@ -168,7 +208,7 @@ export function UserAvatar({
   ) : avatar ? (
     "/api/v1/avatars/" + encodeURIComponent(avatar)
   ) : undefined;
-  return (
+  const portrait = (
     <Avatar
       aria-hidden="true"
       data-ui="user-avatar"
@@ -186,5 +226,26 @@ export function UserAvatar({
     >
       {Array.from(name)[0]?.toUpperCase()}
     </Avatar>
+  );
+  const overlay =
+    frame && size >= 32 && achievementArt(frame, "frame", size <= 36);
+  if (!overlay) return portrait;
+  return (
+    <span
+      className="framed-avatar"
+      data-ui="framed-avatar"
+      style={{ width: size, height: size }}
+    >
+      {portrait}
+      <img
+        key={overlay}
+        data-slot="avatar-frame"
+        src={overlay}
+        alt=""
+        onError={(event) => {
+          event.currentTarget.hidden = true;
+        }}
+      />
+    </span>
   );
 }

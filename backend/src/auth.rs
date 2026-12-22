@@ -494,6 +494,9 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         }
         Op::Profile => {
             let mut profile = c.me.clone().without(&["password_hash"]);
+            if system::limits(c).await?["badges_enabled"] == true {
+                profile["avatar_frame"] = contributions::avatar_frame(c, profile.s("id")).await?;
+            }
             profile["appearance"] = optional!(
                 c,
                 "SELECT body FROM appearance_preferences WHERE user_id=?",

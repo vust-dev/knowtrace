@@ -638,6 +638,7 @@ async fn run(
         | Op::ProfileSummary
         | Op::MyBadges
         | Op::FeatureBadges
+        | Op::SetAvatarFrame
         | Op::SeeBadges
         | Op::ReadFeedback
         | Op::Vote => Box::pin(contributions::handle(&mut c, &i)).await,
@@ -846,6 +847,7 @@ pub enum Op {
     ProfileSummary,
     MyBadges,
     FeatureBadges,
+    SetAvatarFrame,
     SeeBadges,
     ReadFeedback,
     Vote,
@@ -993,6 +995,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("get", "/api/v1/profiles/{id}") => Op::ContributionProfile,
         ("get", "/api/v1/auth/me/badges") => Op::MyBadges,
         ("put", "/api/v1/auth/me/badges") => Op::FeatureBadges,
+        ("put", "/api/v1/auth/me/avatar-frame") => Op::SetAvatarFrame,
         ("put", "/api/v1/auth/me/badges/seen") => Op::SeeBadges,
         ("get", "/api/v1/documents/{id}/feedback") => Op::ReadFeedback,
         ("put", "/api/v1/documents/{id}/feedback") => Op::Vote,

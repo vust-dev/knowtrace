@@ -4993,7 +4993,20 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "avatar_frame": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 32,
+                      "description": "佩戴的勋章标识，null 表示卸下"
+                    }
+                  },
+                  "additionalProperties": true
+                }
               }
             }
           }
@@ -7391,6 +7404,34 @@
           }
         }
       }
+    },
+    "/api/v1/auth/me/avatar-frame": {
+      "put": {
+        "summary": "佩戴或卸下已获得的头像框",
+        "operationId": "SetAvatarFrame",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarFrame"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "当前佩戴选择",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarFrame"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8840,7 +8881,7 @@
               "null"
             ],
             "maxLength": 90000,
-            "pattern": "^(?:(?:fox|panda|cat|koala|owl|penguin|tiger|rabbit)$|data:image/jpeg;base64,)"
+            "pattern": "^(?:(?:fox|panda|cat|koala|owl|penguin|tiger|rabbit|dog|deer)$|data:image/jpeg;base64,)"
           }
         }
       },
@@ -9362,6 +9403,14 @@
               "$ref": "#/components/schemas/ProfileSummaryBadge"
             },
             "description": "关闭勋章时省略，开启但尚未获得时为空数组。"
+          },
+          "avatar_frame": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "佩戴的勋章标识，null 表示卸下"
           }
         },
         "required": [
@@ -9451,6 +9500,14 @@
           },
           "appearance": {
             "$ref": "#/components/schemas/Appearance"
+          },
+          "avatar_frame": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "佩戴的勋章标识，null 表示卸下"
           }
         },
         "required": [
@@ -11498,6 +11555,23 @@
           "workspace_id",
           "workspace_name",
           "role"
+        ]
+      },
+      "AvatarFrame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "avatar_frame": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "佩戴的勋章标识，null 表示卸下"
+          }
+        },
+        "required": [
+          "avatar_frame"
         ]
       }
     },

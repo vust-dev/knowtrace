@@ -22,6 +22,17 @@ pub fn valid_badge(key: &str) -> bool {
     BADGES.iter().any(|b| b.0 == key)
 }
 
+/// 仅在调用方确认勋章和账号可见后读取佩戴选择。
+pub async fn avatar_frame(c: &mut Ctx, user: &str) -> Result<V> {
+    Ok(optional!(
+        c,
+        "SELECT badge FROM user_badges WHERE user_id=? AND worn=1",
+        user
+    )
+    .map(|row| row["badge"].clone())
+    .unwrap_or(V::Null))
+}
+
 async fn stats(c: &mut Ctx, user: &str, viewer: &str) -> Result<V> {
     let mut data = one!(c, include_str!("contributions.sql"), user, viewer);
     for key in ["recent", "heatmap"] {
@@ -204,6 +215,7 @@ async fn profile(c: &mut Ctx, id: &str, config: &V, summary: bool) -> Result<V> 
         id
     );
     if config["badges_enabled"] == true {
+        user["avatar_frame"] = avatar_frame(c, id).await?;
         user["badges"] = badges(c, id, own && !summary).await?;
     }
     if summary {
@@ -296,6 +308,28 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             return feedback(c, i).await;
         }
         _ => check(config["badges_enabled"] == true, 404, "成就勋章未开启")?,
+    }
+    if i.op == Op::SetAvatarFrame {
+        // 同一请求事务中切换，未获得目标勋章时回滚原选择。
+        exec!(
+            c,
+            "UPDATE user_badges SET worn=NULL WHERE user_id=? AND worn=1",
+            &user
+        );
+        if let Some(key) = i.body["avatar_frame"].as_str() {
+            let result = exec!(
+                c,
+                "UPDATE user_badges SET worn=1 WHERE user_id=? AND badge=?",
+                &user,
+                key
+            );
+            check(
+                result.rows_affected() == 1,
+                422,
+                "只能佩戴已获得勋章的头像框",
+            )?;
+        }
+        return Ok(i.body.clone());
     }
     if i.op == Op::FeatureBadges {
         exec!(

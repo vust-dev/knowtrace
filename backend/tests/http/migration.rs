@@ -101,6 +101,7 @@ fn portable_instance() {
         json!({"vote":"helpful","revision_id":revision(&d)}),
     );
     c.put("auth/me/badges", json!({"badges":["first"]}));
+    c.put("auth/me/avatar-frame", json!({"avatar_frame":"first"}));
     let former = "迁移历史用户";
     let old = format!("users/{}", c.user(former));
     let plan = c.get(format!("{old}/deletion"));
@@ -234,6 +235,7 @@ fn portable_instance() {
     assert_eq!(admin.get("system/audit?action=share_failed"), audit);
     assert_eq!(admin.get("system/cleanup")["policy"], cleanup);
     assert_eq!(admin.get("auth/me")["avatar"], "panda");
+    assert_eq!(admin.get("auth/me")["avatar_frame"], "first");
     assert_eq!(admin.get("auth/me")["appearance"], appearance);
     assert_eq!(admin.get("auth/status")["festivals_enabled"], false);
     assert_eq!(

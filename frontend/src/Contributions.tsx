@@ -10,25 +10,8 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { dateOnly } from "./datetime";
 import { Button, notification, Popover, Tooltip } from "antd";
-import {
-  BankOutlined,
-  BookOutlined,
-  CommentOutlined,
-  FireOutlined,
-  LinkOutlined,
-  StarOutlined,
-  CalendarOutlined,
-  CoffeeOutlined,
-  CrownOutlined,
-  DeploymentUnitOutlined,
-  DislikeOutlined,
-  EditOutlined,
-  LikeOutlined,
-  ReadOutlined,
-  RocketOutlined,
-  TeamOutlined,
-  ThunderboltOutlined,
-} from "@ant-design/icons";
+import { LikeOutlined, DislikeOutlined } from "@ant-design/icons";
+import { achievementArt } from "./achievementArt";
 import { act, query, request, useData } from "./api";
 import type { components } from "./api.generated";
 import { UserAvatar } from "./UserAvatar";
@@ -41,51 +24,21 @@ export type Features = {
 };
 export const FeaturesContext = createContext<Features | undefined>(undefined);
 export const medals = {
-  first: ["初次落笔", "创建 1 篇文章", EditOutlined, "#138566"],
-  writer: ["知识积累", "创建 10 篇文章", BookOutlined, "#337bbd"],
-  builder: ["知识建造者", "创建 50 篇文章", CrownOutlined, "#bf7712"],
-  library: ["知识宝库", "创建 100 篇文章", BankOutlined, "#ad6421"],
-  maintainer: [
-    "精益求精",
-    "修订 20 篇不同文章",
-    ThunderboltOutlined,
-    "#7853ba",
-  ],
-  evergreen: [
-    "常青知识",
-    "同一篇文章的两次贡献相隔至少 90 天",
-    RocketOutlined,
-    "#20874c",
-  ],
-  partner: ["协作伙伴", "修订他人创建的 5 篇文章", TeamOutlined, "#4374b9"],
-  connector: [
-    "触类旁通",
-    "在自己创建的文章中引用 10 篇不同文章",
-    LinkOutlined,
-    "#176ba3",
-  ],
-  hub: [
-    "知识枢纽",
-    "作品被 10 篇不同文章引用",
-    DeploymentUnitOutlined,
-    "#af537f",
-  ],
-  appreciated: [
-    "深受认可",
-    "作品累计获得 20 次「有帮助」",
-    StarOutlined,
-    "#ce8318",
-  ],
-  reader: ["热心读者", "为 20 篇不同文章提供反馈", CommentOutlined, "#7354b3"],
-  organizer: [
-    "善于总结",
-    "将 10 条备忘转换或追加至文章",
-    ReadOutlined,
-    "#138391",
-  ],
-  regular: ["持之以恒", "累计贡献 30 天", CalendarOutlined, "#da693b"],
-  dedicated: ["持续耕耘", "累计贡献 100 天", FireOutlined, "#c54d35"],
-  anniversary: ["一路同行", "账号注册满 1 年", CoffeeOutlined, "#99653f"],
+  first: ["初次落笔", "创建 1 篇文章", "初墨"],
+  writer: ["知识积累", "创建 10 篇文章", "书韵"],
+  builder: ["知识建造者", "创建 50 篇文章", "荣耀之冠"],
+  library: ["知识宝库", "创建 100 篇文章", "藏阁"],
+  maintainer: ["精益求精", "修订 20 篇不同文章", "朱批"],
+  evergreen: ["常青知识", "同一篇文章的两次贡献相隔至少 90 天", "常青藤"],
+  partner: ["协作伙伴", "修订他人创建的 5 篇文章", "合笔"],
+  connector: ["触类旁通", "在自己创建的文章中引用 10 篇不同文章", "引枝"],
+  hub: ["知识枢纽", "作品被 10 篇不同文章引用", "汇引"],
+  appreciated: ["深受认可", "作品累计获得 20 次「有帮助」", "嘉许"],
+  reader: ["热心读者", "为 20 篇不同文章提供反馈", "页语"],
+  organizer: ["善于总结", "将 10 条备忘转换或追加至文章", "辑录"],
+  regular: ["持之以恒", "累计贡献 30 天", "朝夕"],
+  dedicated: ["持续耕耘", "累计贡献 100 天", "春耕"],
+  anniversary: ["一路同行", "账号注册满 1 年", "岁印"],
 } as const;
 export type Key = keyof typeof medals;
 export type Badge = {
@@ -95,34 +48,32 @@ export type Badge = {
   seen?: number;
 };
 /** 主页和悬浮卡片使用同一套勋章图形。 */
-export function Medal({ kind }: { kind: Key }) {
-  const [name, , Icon, color] = medals[kind];
+export function Medal({
+  kind,
+  compact = false,
+}: {
+  kind: Key;
+  compact?: boolean;
+}) {
+  if (!isMedal(kind)) return null;
+  const [name] = medals[kind];
   return (
-    <span className="medal" style={{ color }} title={name} aria-hidden="true">
-      <svg viewBox="0 0 56 62" fill="currentColor">
-        <path
-          d="M14 34 7 61l11-5 7 6 4-23M42 34l7 27-11-5-7 6-4-23"
-          opacity=".74"
-        />
-        <path d="m28 1 8 3 8 2 5 8 4 10-3 10-6 9-9 4-7 2-10-3-8-5-5-9-2-9 4-10 7-7 7-2Z" />
-        <circle
-          cx="28"
-          cy="25"
-          r="19"
-          stroke="white"
-          strokeWidth="1.5"
-          opacity=".75"
-        />
-      </svg>
-      <Icon />
-    </span>
+    <img
+      className="medal"
+      data-ui="medal"
+      src={achievementArt(kind, "medal", compact)}
+      alt={name}
+      onError={(e) => {
+        e.currentTarget.hidden = true;
+      }}
+    />
   );
 }
 
 type ProfileSummary = components["schemas"]["ProfileSummary"];
 
 /** 新版服务端可能返回当前客户端尚未收录的勋章。 */
-function isMedal(key: string): key is Key {
+export function isMedal(key: string): key is Key {
   return Object.hasOwn(medals, key);
 }
 
@@ -141,6 +92,7 @@ function ProfileCard({ profile, id }: { profile: ProfileSummary; id: string }) {
           userId={id}
           name={profile.username}
           avatar={profile.avatar}
+          frame={flags?.badges_enabled ? profile.avatar_frame : null}
           size={48}
         />
         <div>
@@ -160,7 +112,7 @@ function ProfileCard({ profile, id }: { profile: ProfileSummary; id: string }) {
                 trigger={["hover", "focus"]}
               >
                 <span tabIndex={0} aria-label={name + " · " + rule}>
-                  <Medal kind={badge} />
+                  <Medal kind={badge} compact />
                 </span>
               </Tooltip>
             );
@@ -308,7 +260,9 @@ function BadgeNotices() {
   useEffect(() => {
     const fresh =
       data
-        ?.filter((b) => !b.seen && !shown.current.has(b.badge))
+        ?.filter(
+          (b) => isMedal(b.badge) && !b.seen && !shown.current.has(b.badge),
+        )
         .map((b) => b.badge) ?? [];
     if (!fresh.length) return;
     fresh.forEach((k) => shown.current.add(k));

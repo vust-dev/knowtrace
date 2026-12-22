@@ -244,7 +244,13 @@ fn fifteen_badges_include_collaboration_history_and_memo_conversions() {
         "auth/me/badges",
         json!({"badges":["first","hub","partner"]}),
     );
+    c.put("auth/me/avatar-frame", json!({"avatar_frame":"first"}));
+    c.put(
+        "auth/me/avatar-frame",
+        json!({"avatar_frame":"anniversary"}),
+    );
     let public = other.get(&profile);
+    assert_eq!(public["avatar_frame"], "anniversary");
     assert_eq!(public["badges"][2]["badge"], "partner");
     assert_eq!(public["badges"][2]["featured"], 3);
     assert_eq!(
@@ -321,4 +327,42 @@ fn profile_summary_contract() {
         json!({"username":"author","token":plan["token"]}),
     ));
     reject(&admin, 404, "NOT_FOUND");
+}
+
+/// 佩戴独立于精选顺序，开关关闭后保留原选择，拒绝越权和无效切换。
+#[test]
+fn avatar_frame_requires_owned_badge_and_visible_profile() {
+    let (s, c, w, p) = owner();
+    let profile = format!("profiles/{}", id(&c.get("auth/me")));
+    let url = "auth/me/avatar-frame";
+    let wear = json!({"avatar_frame":"first"});
+    let clear = json!({"avatar_frame":null});
+    c.error("PUT", url, wear.clone(), 422);
+    c.doc(&p, json!({"title":"解锁初墨"}));
+    assert_eq!(c.put(url, wear.clone()), wear);
+    c.put("auth/me/badges", json!({"badges":["first"]}));
+    c.error("PUT", url, json!({"avatar_frame":"builder"}), 422);
+    c.error("PUT", url, json!({}), 422);
+    assert_eq!(c.get("auth/me")["avatar_frame"], "first");
+    c.user("visitor");
+    let r = s.login("visitor");
+    r.error("GET", format!("{profile}/summary"), V::Null, 404);
+    c.assign(&w, "visitor", "viewer");
+    r.error("PUT", url, wear.clone(), 422);
+    assert_eq!(r.get(&profile)["avatar_frame"], "first");
+    assert_eq!(r.get(format!("{profile}/summary"))["avatar_frame"], "first");
+    c.put("system/settings", json!({"badges_enabled":false}));
+    c.error("PUT", url, clear.clone(), 404);
+    assert!(c.get("auth/me").get("avatar_frame").is_none());
+    assert!(r.get(&profile).get("avatar_frame").is_none());
+    assert!(
+        r.get(format!("{profile}/summary"))
+            .get("avatar_frame")
+            .is_none()
+    );
+    c.put("system/settings", json!({"badges_enabled":true}));
+    assert_eq!(c.get("auth/me")["avatar_frame"], "first");
+    c.put(url, clear);
+    assert_eq!(c.get("auth/me")["avatar_frame"], V::Null);
+    assert_eq!(r.get(&profile)["badges"][0]["featured"], 1);
 }

@@ -81,6 +81,18 @@ test("个人头像可预设、上传、恢复，上传的头像仅登录可见",
   await signIn(page);
   await page.goto("/#/settings/profile");
   await expect(page).toHaveTitle("KnowTrace · 知识库");
+  const presets = page.getByRole("group", { name: "选择预设头像" });
+  await expect(presets.getByRole("button")).toHaveCount(10);
+  for (const name of ["小狗", "小鹿"]) {
+    const animal = presets.getByRole("button", { name });
+    await animal.click();
+    await expect(animal).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(animal).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.locator(".avatar-picker > [data-ui=user-avatar] svg"),
+    ).toBeVisible();
+  }
   const choice = page.getByRole("button", { name: "狐狸" });
   await choice.click();
   await expect(choice).toHaveAttribute("aria-pressed", "true");

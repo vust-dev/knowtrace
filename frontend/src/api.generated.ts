@@ -1948,6 +1948,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/me/avatar-frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 佩戴或卸下已获得的头像框 */
+        put: operations["SetAvatarFrame"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2555,6 +2572,8 @@ export interface components {
             stats: components["schemas"]["ProfileSummaryStats"];
             /** @description 关闭勋章时省略，开启但尚未获得时为空数组。 */
             badges?: components["schemas"]["ProfileSummaryBadge"][];
+            /** @description 佩戴的勋章标识，null 表示卸下 */
+            avatar_frame?: string | null;
         };
         ProfileSummaryStats: {
             /** @description 双方可见的已发布文章中，用户创建的文章数。 */
@@ -2579,6 +2598,8 @@ export interface components {
             is_active: boolean;
             is_admin: boolean;
             appearance?: components["schemas"]["Appearance"];
+            /** @description 佩戴的勋章标识，null 表示卸下 */
+            avatar_frame?: string | null;
         };
         Success: {
             ok: boolean;
@@ -3064,6 +3085,10 @@ export interface components {
             role: string;
             description?: string;
             workspace_description?: string;
+        };
+        AvatarFrame: {
+            /** @description 佩戴的勋章标识，null 表示卸下 */
+            avatar_frame: string | null;
         };
     };
     responses: never;
@@ -6429,7 +6454,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        /** @description 佩戴的勋章标识，null 表示卸下 */
+                        avatar_frame?: string | null;
+                    } & {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -8027,6 +8057,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    SetAvatarFrame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarFrame"];
+            };
+        };
+        responses: {
+            /** @description 当前佩戴选择 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarFrame"];
                 };
             };
         };

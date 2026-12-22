@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef } from "react";
+import { FrameDialog } from "./FrameDialog";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Result, Spin, Tooltip } from "antd";
@@ -8,6 +9,7 @@ import { dateOnly } from "./datetime";
 import { UserAvatar } from "./UserAvatar";
 import {
   FeaturesContext,
+  isMedal,
   Medal,
   medals,
   type Key,
@@ -34,9 +36,17 @@ type Profile = User & {
     }[];
   };
 };
-function BadgeShelf({ profile }: { profile: Profile }) {
+function BadgeShelf({
+  profile,
+  open,
+}: {
+  profile: Profile;
+  open: (key: Key) => void;
+}) {
   const badges = profile.badges ?? [];
-  const selected = badges.filter((b) => b.featured).map((b) => b.badge);
+  const selected = badges
+    .filter((b) => b.featured && isMedal(b.badge))
+    .map((b) => b.badge);
   const own = !!profile.progress;
   return (
     <section>
@@ -61,7 +71,13 @@ function BadgeShelf({ profile }: { profile: Profile }) {
           const pinned = selected.includes(key);
           return (
             <div className={badge ? "earned" : "locked"} key={key}>
-              <Medal kind={key} />
+              <button
+                className="medal-detail"
+                aria-label={"查看" + name + "详情"}
+                onClick={() => open(key)}
+              >
+                <Medal kind={key} />
+              </button>
               <strong>{name}</strong>
               {own && <small>{rule}</small>}
               {badge?.created_at && (
@@ -69,8 +85,11 @@ function BadgeShelf({ profile }: { profile: Profile }) {
               )}
               {!badge && progress && (
                 <small>
-                  {progress.current} / {progress.goal}
+                  未解锁 · {progress.current} / {progress.goal}
                 </small>
+              )}
+              {profile.avatar_frame === key && (
+                <small className="worn-frame">佩戴中 · {medals[key][2]}</small>
               )}
               {own && badge && (
                 <Button
@@ -159,6 +178,7 @@ function Heatmap({ stats }: { stats: Profile["stats"] }) {
 
 export default function ContributionPage({ me }: { me: User }) {
   const { id } = useParams();
+  const [detail, setDetail] = useState<Key>();
   const navigate = useNavigate();
   const flags = useContext(FeaturesContext);
   const path = "profiles/" + encodeURIComponent(id ?? "");
@@ -196,7 +216,13 @@ export default function ContributionPage({ me }: { me: User }) {
         {own && <Link to="/settings/profile">编辑个人资料</Link>}
       </div>
       <section className="contributor">
-        <UserAvatar userId={id} name={p.username} avatar={p.avatar} size={76} />
+        <UserAvatar
+          userId={id}
+          name={p.username}
+          avatar={p.avatar}
+          size={76}
+          frame={show ? p.avatar_frame : null}
+        />
         <div>
           <h1>{p.username}</h1>
           <small>{dateOnly(p.created_at)} 加入</small>
@@ -204,7 +230,16 @@ export default function ContributionPage({ me }: { me: User }) {
         {show &&
           p.badges
             ?.filter((b) => b.featured)
-            .map((b) => <Medal key={b.badge} kind={b.badge} />)}
+            .map((b) => (
+              <button
+                className="medal-detail"
+                key={b.badge}
+                aria-label={"查看精选" + medals[b.badge][0] + "详情"}
+                onClick={() => setDetail(b.badge)}
+              >
+                <Medal kind={b.badge} compact />
+              </button>
+            ))}
       </section>
       <div className="metrics">
         {[
@@ -224,7 +259,7 @@ export default function ContributionPage({ me }: { me: User }) {
         ，修订次数包含首版。被引用次数按来源文章去重。
       </small>
       <Heatmap stats={stats} />
-      {show && <BadgeShelf profile={p} />}
+      {show && <BadgeShelf profile={p} open={setDetail} />}
       <section>
         <h2>最近贡献</h2>
         {!stats.recent.length && <p>暂无可见贡献</p>}
@@ -240,6 +275,20 @@ export default function ContributionPage({ me }: { me: User }) {
           </div>
         ))}
       </section>
+      {show &&
+        detail &&
+        id &&
+        (own || p.badges?.some((b) => b.badge === detail)) && (
+          <FrameDialog
+            key={id + detail}
+            user={p}
+            userId={id}
+            own={own}
+            badges={p.badges ?? []}
+            initial={detail}
+            onClose={() => setDetail(undefined)}
+          />
+        )}
     </main>
   );
 }

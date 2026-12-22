@@ -3,6 +3,7 @@ import { message } from "antd";
 import type { components } from "./api.generated";
 export type Save = components["schemas"]["Save"];
 export type User = {
+  avatar_frame?: components["schemas"]["Account"]["avatar_frame"];
   appearance?: components["schemas"]["Appearance"];
   avatar?: string | null;
   id: string;

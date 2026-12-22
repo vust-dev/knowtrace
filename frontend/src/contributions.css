@@ -138,21 +138,34 @@
   border-radius: 12px;
   text-align: center;
 }
-.medal-grid button {
+.medal-grid .ant-btn {
   margin-top: auto;
 }
-.medal {
-  position: relative;
+.medal-detail {
   display: inline-flex;
-  width: 48px;
-  height: 54px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  border-radius: 50%;
 }
-.medal .anticon {
-  position: absolute;
-  top: 11px;
-  left: 13px;
-  color: white;
-  font-size: 22px;
+.medal-detail:hover {
+  background: #eef7f3;
+}
+.medal-detail:focus-visible {
+  outline: 2px solid #087963;
+}
+.medal {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.medal-grid .medal {
+  width: 80px;
+  height: 80px;
+}
+.worn-frame {
+  color: #087963;
 }
 .locked .medal {
   filter: grayscale(1);
@@ -233,8 +246,8 @@
 }
 .profile-medals .medal {
   flex: none;
-  transform: scale(0.64);
-  transform-origin: top left;
+  width: 31px;
+  height: 31px;
   pointer-events: none;
 }
 .profile-card dl {
@@ -266,4 +279,144 @@
   display: block;
   text-align: right;
   color: #087963;
+}
+
+/* 保持头像本身的布局和点击区域，装饰层仅向外延伸。 */
+.framed-avatar {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  vertical-align: middle;
+}
+.framed-avatar > [data-slot="avatar-frame"] {
+  position: absolute;
+  width: 133.333333%;
+  height: 133.333333%;
+  inset: -16.666667%;
+  max-width: none;
+  pointer-events: none;
+}
+.contributor .framed-avatar {
+  margin: 0 8px 0 12px;
+}
+.profile-identity .framed-avatar {
+  margin: 6px;
+}
+.avatar-picker .framed-avatar {
+  margin: 12px;
+}
+.frame-detail {
+  text-align: center;
+}
+.frame-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #f8f7f1;
+  border-radius: 14px;
+  padding: 18px 0 16px;
+}
+.frame-pair > div {
+  display: grid;
+  grid-template-rows: 128px auto;
+  gap: 8px;
+  place-items: center;
+  color: #223b34;
+}
+.frame-pair .medal {
+  width: 128px;
+  height: 128px;
+}
+.frame-detail p {
+  margin: 16px 0 2px;
+}
+.frame-detail small {
+  color: #566e66;
+}
+.frame-description {
+  display: block;
+  min-height: 1.6em;
+  line-height: 1.6;
+}
+.frame-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+  max-height: clamp(110px, calc(100dvh - 435px), 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.frame-options button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 13px;
+  color: #213938;
+  background: white;
+  border: 1px solid #dee9e3;
+  border-radius: 10px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+.frame-options .framed-avatar {
+  margin: 6px 0;
+}
+.frame-options .frame-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #636d70;
+}
+.frame-options [data-status="locked"] .framed-avatar {
+  filter: saturate(0.3);
+}
+.frame-options [data-status="unlocked"] .frame-status {
+  background: #d7f2e9;
+  color: #05604f;
+}
+.frame-options [data-status="worn"] .frame-status {
+  background: #087963;
+  color: white;
+}
+.frame-options [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #087963;
+}
+.frame-options button:hover,
+.frame-options [aria-pressed="true"] {
+  background: #edf8f4;
+  border-color: #087963;
+}
+
+@media (max-width: 440px), (max-height: 680px) {
+  .frame-pair {
+    padding: 8px 0;
+  }
+  .frame-pair > div {
+    grid-template-rows: 104px auto;
+    gap: 0;
+  }
+  .frame-pair .medal {
+    width: 100px;
+    height: 100px;
+  }
+  .frame-pair .framed-avatar {
+    transform: scale(0.78);
+  }
+  .frame-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: clamp(96px, calc(100dvh - 368px), 340px);
+  }
+  .frame-modal .ant-modal-container {
+    padding: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .frame-detail p {
+    min-height: 2lh;
+  }
 }

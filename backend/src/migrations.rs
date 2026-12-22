@@ -69,6 +69,47 @@ mod tests {
     use super::*;
     use sqlx::migrate::{Migrate, Migration, MigrationType};
 
+    /// 从 v0.5.0 升级后保留历史勋章和精选顺序，已有勋章默认不佩戴。
+    #[tokio::test]
+    async fn upgrade_existing_badges() -> Result<()> {
+        let pool = SqlitePool::connect("sqlite::memory:").await?;
+        let mut conn = pool.acquire().await?;
+        conn.ensure_migrations_table().await?;
+        for migration in MIGRATOR.iter().take(5) {
+            conn.apply(migration).await?;
+        }
+        sqlx::raw_sql(
+            "INSERT INTO users(id,username,password_hash,is_admin,is_active,created_at)
+                VALUES('u','测试','',0,1,'2026');
+             INSERT INTO user_badges(id,user_id,badge,featured,created_at)
+                VALUES('a','u','first',1,'2026'),('b','u','writer',2,'2026');",
+        )
+        .execute(&mut *conn)
+        .await?;
+        drop(conn);
+        run(&pool).await?;
+        let badges: Vec<(String, i64, Option<i64>)> =
+            sqlx::query_as("SELECT badge,featured,worn FROM user_badges ORDER BY featured")
+                .fetch_all(&pool)
+                .await?;
+        assert_eq!(
+            badges,
+            vec![("first".into(), 1, None), ("writer".into(), 2, None)]
+        );
+        sqlx::query("UPDATE user_badges SET worn=1 WHERE id='a'")
+            .execute(&pool)
+            .await?;
+        let err = sqlx::query("UPDATE user_badges SET worn=1 WHERE id='b'")
+            .execute(&pool)
+            .await
+            .unwrap_err();
+        assert!(
+            err.as_database_error()
+                .is_some_and(|e| e.is_unique_violation())
+        );
+        Ok(())
+    }
+
     /// 分别构造已发布的 v0.3.0 和三个开发版进度，确认升级不会重跑排序或放过未知校验和。
     #[tokio::test]
     async fn upgrade_release_and_previews() -> Result<()> {
