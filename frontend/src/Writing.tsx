@@ -1,3 +1,4 @@
+import { KnowledgeTags } from "./KnowledgeTags";
 import {
   attachmentLink,
   useAttachmentUpload,
@@ -573,13 +574,9 @@ function Writing({
           }))}
           onChange={(status) => update({ status })}
         />
-        <Select
-          status={tagError ? "error" : undefined}
-          mode="tags"
-          aria-label="标签（选填）"
-          placeholder="标签（选填，回车添加）"
-          className="knowledge-tags"
-          maxTagCount="responsive"
+        <KnowledgeTags
+          docs={docs}
+          invalid={!!tagError}
           value={v.tags}
           onChange={(tags) => update({ tags })}
         />
