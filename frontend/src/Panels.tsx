@@ -197,10 +197,13 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
   }
   return (
     <>
-      <div className="row wrap">
+      <div className="row wrap" data-ui="attachment-header">
         {heading}
-        {canEdit && !draft && (
-          <label className="upload">
+        {canEdit && (
+          <label
+            className="upload"
+            style={{ visibility: draft ? "hidden" : "visible" }}
+          >
             上传附件
             <input
               hidden
@@ -209,7 +212,7 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
               aria-describedby={rules ? "attachment-hint" : undefined}
               multiple
               data-ui="project-attachment-input"
-              disabled={batch.uploading}
+              disabled={draft || batch.uploading}
               onChange={(e) => {
                 void batch.start(Array.from(e.target.files ?? []));
                 e.target.value = "";
@@ -218,16 +221,9 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
           </label>
         )}
       </div>
-      {canEdit && !draft && (
-        <UploadStatus batch={batch} retry={() => void batch.start()} />
-      )}
-      {canEdit && !draft && rules && (
-        <p className="muted" id="attachment-hint">
-          {rules.hint}
-        </p>
-      )}
       {canEdit && (
         <Segmented
+          data-ui="attachment-tabs"
           disabled={batch.uploading}
           value={draft ? "draft" : "project"}
           options={[
@@ -237,10 +233,15 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
           onChange={(value) => setDraft(value === "draft")}
         />
       )}
-      {draft && (
-        <p className="muted">
-          仅自己可见。删除附件会同时移除草稿中对应的图片或文件链接。
+      {canEdit && (
+        <p className="muted" id="attachment-hint">
+          {draft
+            ? "仅自己可见。删除附件会同时移除草稿中对应的图片或文件链接。"
+            : rules?.hint}
         </p>
+      )}
+      {canEdit && !draft && (
+        <UploadStatus batch={batch} retry={() => void batch.start()} />
       )}
       {!files.length && (
         <Empty description={draft ? "暂无草稿附件" : "暂无附件"} />

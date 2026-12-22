@@ -759,6 +759,11 @@ pre {
   cursor: not-allowed;
   opacity: 0.55;
 }
+#attachment-hint {
+  min-height: 2lh;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
 .attachment-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));

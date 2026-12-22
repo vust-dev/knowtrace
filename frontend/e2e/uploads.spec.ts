@@ -385,3 +385,37 @@ test("多附件共用草稿，并发上限为三，失败重试按原序补齐�
   await page.getByText("保存版本", { exact: true }).click();
   await expect(page.locator("article img")).toHaveCount(3);
 });
+
+test("附件说明在选项卡下方，切换时桌面与窄屏选项卡均保持原位", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/#/files");
+  const tabs = page.locator('[data-ui="attachment-tabs"]');
+  const hint = page.locator("#attachment-hint");
+  const upload = page.locator('[data-ui="attachment-header"] .upload');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(hint).toContainText("单个文件");
+    await expect(upload).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await tabs.boundingBox();
+    const projectHint = await hint.boundingBox();
+    expect(projectHint!.y).toBeGreaterThanOrEqual(before!.y + before!.height);
+    await tabs.getByText("我的草稿附件").click();
+    await expect(hint).toContainText("仅自己可见");
+    await expect(upload).toBeHidden();
+    expect(await tabs.boundingBox()).toEqual(before);
+    if (width === 1440) expect(await hint.boundingBox()).toEqual(projectHint);
+    await tabs.getByText("项目附件").click();
+    await expect(hint).toContainText("单个文件");
+    expect(await tabs.boundingBox()).toEqual(before);
+    expect(
+      await hint.evaluate(
+        (el) =>
+          el.scrollHeight <= el.clientHeight &&
+          el.scrollWidth <= el.clientWidth,
+      ),
+    ).toBe(true);
+  }
+});
