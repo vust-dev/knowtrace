@@ -1,3 +1,9 @@
+import {
+  attachmentLink,
+  useAttachmentUpload,
+  UploadStatus,
+  type AttachmentUpload,
+} from "./AttachmentUpload";
 import { fieldError, fieldCount, points, limits } from "./fieldLimits";
 import { MemoryHint } from "./ProjectMemory";
 import { draftParams } from "./Drafts";
@@ -168,7 +174,8 @@ function Writing({
   const [uploadId, setUploadId] = useState(() =>
     id ? null : sessionStorage.getItem(uploadKey),
   );
-  const [uploading, setUploading] = useState(false);
+  const uploads = useAttachmentUpload(root, draftUploadId);
+  const { uploading } = uploads;
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [v, set] = useState<Save>(() =>
@@ -306,11 +313,11 @@ function Writing({
   }
   const catalog = useBlocker(
     ({ nextLocation }) =>
-      nextLocation.pathname === "/catalog" &&
-      (dirty ||
-        saving ||
-        uploading ||
-        (!id && !!(uploadId || sessionStorage.getItem(draftKey)))),
+      uploading ||
+      (nextLocation.pathname === "/catalog" &&
+        (dirty ||
+          saving ||
+          (!id && !!(uploadId || sessionStorage.getItem(draftKey))))),
   );
   // 新建时沿用保留/放弃选择，已有文章则等待最新快照写入后再继续原导航。
   useEffect(() => {
@@ -369,8 +376,8 @@ function Writing({
       setDiscarding(false);
     }
   }
-  async function uploadAttachment(file: File) {
-    if (uploading || saving) throw new Error("请等待当前操作完成");
+  /** 新建文章的所有批次复用同一草稿，编辑已有文章则直接归入项目。 */
+  function draftUploadId() {
     let batch = uploadId;
     if (!id && !batch) {
       // getRandomValues also works on HTTP deployments in a private network.
@@ -380,22 +387,7 @@ function Writing({
       sessionStorage.setItem(uploadKey, batch);
       setUploadId(batch);
     }
-    const body = new FormData();
-    body.append("file", file);
-    setUploading(true);
-    try {
-      const fileInfo = await request<FileInfo>(
-        root + "attachments" + (batch ? "?draft_id=" + batch : ""),
-        "POST",
-        body,
-      );
-      void query.invalidateQueries({
-        queryKey: [root + "attachments" + (batch ? "?draft=true" : "")],
-      });
-      return fileInfo;
-    } finally {
-      setUploading(false);
-    }
+    return batch;
   }
   async function save() {
     clearTimeout(timer.current);
@@ -601,7 +593,8 @@ function Writing({
         source={{ wid: space?.id || "", pid: root.split("/")[1], id }}
         value={v.content}
         onChange={(content) => update({ content })}
-        onUploadImage={uploadAttachment}
+        uploads={uploads}
+        saving={saving}
       />
       <div className="fields">
         <Input
@@ -961,16 +954,25 @@ const diagrams = [
   },
 ];
 
+/** 按选择顺序拼接引用，跳过尚未成功的文件。 */
+function attachmentLinks(files: (FileInfo | undefined)[]) {
+  return files
+    .flatMap((file) => (file ? [attachmentLink(file)] : []))
+    .join("\n");
+}
+
 export function KnowledgeEditor({
   source,
   value,
   onChange,
-  onUploadImage,
+  uploads,
+  saving,
 }: {
   source: Source;
   value: string;
   onChange: (markdown: string) => void;
-  onUploadImage: (file: File) => Promise<FileInfo>;
+  uploads: AttachmentUpload;
+  saving: boolean;
 }) {
   const rules = useAttachmentRules();
   const [mode, modeSet] = useState("编辑");
@@ -1015,24 +1017,49 @@ export function KnowledgeEditor({
       el?.setSelectionRange(a + before.length, b + before.length),
     );
   }
-  async function upload(file: File) {
+  const latestText = useRef(value);
+  useEffect(() => {
+    latestText.current = value;
+  }, [value]);
+  /** 在上传结束时读取实时正文，避免覆盖等待期间的输入。仅在原引用块完整时按原序补齐失败项。 */
+  async function upload(files?: File[]) {
+    if (saving || uploads.uploading) {
+      message.warning("请等待当前操作完成");
+      return;
+    }
     try {
-      const a = await onUploadImage(file);
-      insert(
-        (a.content_type.startsWith("image/") ? "!" : "") +
-          "[" +
-          a.original_filename +
-          "](" +
-          a.url +
-          ")",
-      );
-      message.success("已插入附件");
-    } catch (e) {
-      report(e);
+      const result = await uploads.start(files);
+      if (!result) return;
+      const el = ref.current;
+      const current = el?.value ?? latestText.current;
+      const old = attachmentLinks(result.before);
+      const at = old ? current.indexOf(old) : -1;
+      if (at >= 0 && current.lastIndexOf(old) === at) {
+        const links = attachmentLinks(result.results);
+        onChange(current.slice(0, at) + links + current.slice(at + old.length));
+        return;
+      }
+      const cursor = el?.selectionStart ?? current.length;
+      const left = current.slice(0, cursor),
+        right = current.slice(cursor);
+      const block =
+        (left && !left.endsWith("\n") ? "\n" : "") +
+        attachmentLinks(result.added) +
+        (right && !right.startsWith("\n") ? "\n" : "");
+      onChange(left + block + right);
+      const end = cursor + block.length;
+      requestAnimationFrame(() => el?.setSelectionRange(end, end));
+    } catch (error) {
+      report(error);
     }
   }
   return (
     <>
+      <UploadStatus
+        batch={uploads}
+        retry={() => void upload()}
+        disabled={saving}
+      />
       <div className="row toolbar wrap">
         <div className="actions">
           {[
@@ -1083,10 +1110,13 @@ export function KnowledgeEditor({
             <PaperClipOutlined /> 附件
             <input
               type="file"
+              multiple
+              data-ui="editor-attachment-input"
+              disabled={uploads.uploading || saving}
               accept={rules?.accept}
               hidden
               onChange={(e) => {
-                if (e.target.files?.[0]) void upload(e.target.files[0]);
+                void upload(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />
@@ -1156,10 +1186,10 @@ export function KnowledgeEditor({
               el.setSelectionRange(edit.start, edit.end, selectionDirection);
             }}
             onPaste={(e) => {
-              const f = e.clipboardData.files[0];
-              if (f) {
+              const files = Array.from(e.clipboardData.files);
+              if (files.length) {
                 e.preventDefault();
-                void upload(f);
+                void upload(files);
               }
             }}
             onChange={(e) => {

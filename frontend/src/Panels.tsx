@@ -1,3 +1,8 @@
+import {
+  attachmentLink,
+  useAttachmentUpload,
+  UploadStatus,
+} from "./AttachmentUpload";
 import { useSearchParams } from "react-router";
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { useResultHighlights } from "./SearchHighlight";
@@ -158,6 +163,7 @@ export function Memos({ root, canEdit, docs, go, heading }: PanelProps) {
 
 export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
   const rules = useAttachmentRules();
+  const batch = useAttachmentUpload(root);
   const [showDraft, setDraft] = useState(false);
   const draft = canEdit && showDraft;
   const manual = useRef<ComponentRef<typeof Input.TextArea>>(null);
@@ -201,18 +207,20 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
               type="file"
               accept={rules?.accept}
               aria-describedby={rules ? "attachment-hint" : undefined}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const body = new FormData();
-                body.append("file", file);
-                void act(root + "attachments", "POST", body);
+              multiple
+              data-ui="project-attachment-input"
+              disabled={batch.uploading}
+              onChange={(e) => {
+                void batch.start(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />
           </label>
         )}
       </div>
+      {canEdit && !draft && (
+        <UploadStatus batch={batch} retry={() => void batch.start()} />
+      )}
       {canEdit && !draft && rules && (
         <p className="muted" id="attachment-hint">
           {rules.hint}
@@ -220,6 +228,7 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
       )}
       {canEdit && (
         <Segmented
+          disabled={batch.uploading}
           value={draft ? "draft" : "project"}
           options={[
             { label: "项目附件", value: "project" },
@@ -286,16 +295,7 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
                     <Button
                       size="small"
                       data-ui="copy-attachment-reference"
-                      onClick={() =>
-                        copy(
-                          (image ? "!" : "") +
-                            "[" +
-                            a.original_filename +
-                            "](" +
-                            url +
-                            ")",
-                        )
-                      }
+                      onClick={() => copy(attachmentLink(a, url))}
                     >
                       复制引用
                     </Button>

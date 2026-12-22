@@ -241,7 +241,7 @@ export function useAttachmentRules() {
   return {
     accept: formats.join(","),
     hint:
-      "支持 " +
+      "可一次选择多个文件。支持 " +
       formats.map((ext) => ext.slice(1).toUpperCase()).join("、") +
       "，单个文件不超过 " +
       info.max_upload_size_mb +

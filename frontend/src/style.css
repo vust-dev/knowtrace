@@ -740,6 +740,25 @@ pre {
 .draft-actions > :first-child {
   margin-right: auto;
 }
+[data-ui="upload-progress"],
+[data-ui="upload-failures"] {
+  margin: 12px 0;
+  padding: 10px 14px;
+  background: #f6f9f8;
+  border-radius: 8px;
+  font-size: 14px;
+}
+[data-ui="upload-failures"] ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  max-height: 140px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.upload:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 .attachment-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));

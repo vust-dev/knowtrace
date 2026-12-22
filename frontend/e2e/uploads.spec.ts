@@ -254,3 +254,134 @@ test("附件格式配置支持自定义、上传和恢复默认格式", async ({
     ).toBeTruthy();
   }
 });
+
+test("项目附件多选时保留成功项，并显示逐项失败原因", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/files");
+  const input = page.locator('[data-ui="project-attachment-input"]');
+  await expect(input).toHaveAttribute("multiple", "");
+  await input.setInputFiles(
+    ["第一份.txt", "空文件.txt", "第二份.md"].map((name) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(name === "空文件.txt" ? "" : name),
+    })),
+  );
+  const alert = page.locator('[data-ui="upload-failures"]');
+  await expect(alert).toContainText("上传成功 2 个，失败 1 个");
+  await expect(alert).toContainText("空文件.txt · 文件为空");
+  for (const name of ["第一份.txt", "第二份.md"])
+    await expect(
+      page.locator(".attachment-name").filter({ hasText: name }),
+    ).toHaveCount(1);
+  await alert.getByText("关闭").click();
+  await expect(alert).toHaveCount(0);
+});
+
+test("多附件共用草稿，并发上限为三，失败重试按原序补齐引用", async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto("/#/new");
+  await page.getByPlaceholder("输入知识标题").fill("多选附件");
+  const editor = page.locator("textarea");
+  const requests: string[] = [];
+  const batches = new Set<string | null>();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let failed = false;
+  await page.route(
+    /\/projects\/[^/]+\/attachments\?draft_id=/,
+    async (route) => {
+      const req = route.request();
+      const name = req
+        .postDataBuffer()!
+        .toString()
+        .match(/filename="([^"]+)"/)![1];
+      requests.push(name);
+      batches.add(new URL(req.url()).searchParams.get("draft_id"));
+      await gate;
+      if (name === "two.txt" && !failed) {
+        failed = true;
+        await route.fulfill({ status: 503, json: { message: "稍后重试" } });
+        return;
+      }
+      await route.continue();
+    },
+  );
+  const names = ["one.txt", "two.txt", "three.png", "four.md", "five.txt"];
+  const png = await page.screenshot({
+    clip: { x: 0, y: 0, width: 16, height: 16 },
+  });
+  await page
+    .locator('[data-ui="editor-attachment-input"]')
+    .setInputFiles(
+      names.map((name) =>
+        name.endsWith(".png")
+          ? { name, mimeType: "image/png", buffer: png }
+          : { name, mimeType: "text/plain", buffer: Buffer.from(name) },
+      ),
+    );
+  try {
+    await expect.poll(() => requests.length).toBe(3);
+    await expect(page.locator('[data-ui="upload-progress"]')).toContainText(
+      "0/5",
+    );
+    await expect(page.getByText("保存版本", { exact: true })).toBeDisabled();
+    await editor.fill("上传过程中继续输入");
+    await editor.press("End");
+  } finally {
+    release();
+  }
+  const alert = page.locator('[data-ui="upload-failures"]');
+  await expect(alert).toContainText("two.txt · 稍后重试");
+  await expect(editor).toHaveValue(
+    /上传过程中继续输入\n\[one.txt\].*\n!\[three.png\]/,
+  );
+  await alert.getByText("重试失败项").click();
+  await expect(alert).toHaveCount(0);
+  await expect(editor).toHaveValue(/\[two.txt\]/);
+  expect(requests.sort()).toEqual([...names, "two.txt"].sort());
+  expect(batches.size).toBe(1);
+  expect(
+    (await editor.inputValue())
+      .split("\n")
+      .slice(1)
+      .map((s) => s.match(/\[([^\]]+)\]/)?.[1]),
+  ).toEqual(names);
+  await page.getByText("保存版本", { exact: true }).click();
+  await expect(page.locator("article img")).toHaveCount(1);
+  await expect(page.locator("article a")).toHaveCount(4);
+  await page.locator("main button").filter({ hasText: "编辑" }).first().click();
+  await editor.press("Control+End");
+  await editor.evaluate((el) => {
+    const data = new DataTransfer();
+    for (const name of ["a.png", "b.png"])
+      data.items.add(
+        new File(
+          [
+            Uint8Array.from(
+              atob(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+              ),
+              (x) => x.charCodeAt(0),
+            ),
+          ],
+          name,
+          { type: "image/png" },
+        ),
+      );
+    el.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(editor).toHaveValue(/!\[a.png\].*\n!\[b.png\]/);
+  await page.getByText("保存版本", { exact: true }).click();
+  await expect(page.locator("article img")).toHaveCount(3);
+});
