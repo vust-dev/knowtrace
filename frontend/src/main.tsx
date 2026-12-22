@@ -148,8 +148,8 @@ function Entry({ setup }: { setup: boolean }) {
   return (
     <main className="entry">
       <section className="cover">
-        <Brand />
-        <div>
+        <div data-ui="entry-intro">
+          <Brand />
           <small>PROJECT KNOWLEDGE BASE</small>
           <h1>沉淀知识，追溯变更。</h1>
           <p>从零散的工作备忘，到完整的项目知识库。</p>
@@ -158,7 +158,10 @@ function Entry({ setup }: { setup: boolean }) {
           <KnowledgeArt />
           <Decoration slot="scene" />
         </div>
-        <footer>Capture, Organize, Trace.</footer>
+        <footer>
+          <span>Capture, Organize, Trace.</span>
+          <GuestDismiss />
+        </footer>
       </section>
       <section className="signin">
         <Form

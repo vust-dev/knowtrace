@@ -7,6 +7,11 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import {
+  CloseOutlined,
+  PauseOutlined,
+  PlayCircleOutlined,
+} from "@ant-design/icons";
 import type { components } from "../api.generated";
 import { query, report, request, type User } from "../api";
 import { festivalAt, calendarYear, festivalName } from "./calendar";
@@ -28,6 +33,39 @@ const modules = import.meta.glob<{ default: ComponentType<ArtProps> }>(
   "./themes/*.tsx",
 );
 const defaults: Appearance = { enabled: true, motion: true, dismissed: null };
+const guestMotionKey = "knowtrace:guest-festival-motion";
+const guestDismissedKey = "knowtrace:guest-festival";
+
+/** 仅手动选择覆盖设备偏好，跳过某次节日仍只影响当前标签页。 */
+function readGuestAppearance(): Appearance {
+  const guest = { ...defaults };
+  try {
+    guest.dismissed = sessionStorage.getItem(guestDismissedKey);
+    const motion = localStorage.getItem(guestMotionKey);
+    if (motion === "play") guest.motion = "always";
+    if (motion === "pause") guest.motion = false;
+  } catch {
+    // 浏览器限制存储时仍允许访客登录。
+  }
+  return guest;
+}
+
+/** 分开保存本次操作，避免关闭节日时覆盖其他标签页的播放选择。 */
+function saveGuestPreference(patch: Partial<Appearance>) {
+  try {
+    if (patch.motion === "always" || patch.motion === false) {
+      localStorage.setItem(
+        guestMotionKey,
+        patch.motion === "always" ? "play" : "pause",
+      );
+    }
+    if (patch.dismissed)
+      sessionStorage.setItem(guestDismissedKey, patch.dismissed);
+  } catch {
+    // 存储不可写时，手动选择仍在当前页面内生效。
+  }
+}
+
 type State = {
   year: number;
   allowed: boolean;
@@ -73,10 +111,7 @@ export function Festivals({
     if (rule) setPreviewRun((run) => run + 1);
   }
   const [saving, setSaving] = useState(false);
-  const [guest, setGuest] = useState<Appearance>(() => ({
-    ...defaults,
-    dismissed: sessionStorage.getItem("knowtrace:guest-festival"),
-  }));
+  const [guest, setGuest] = useState(readGuestAppearance);
   const appearance = me ? (me.appearance ?? defaults) : guest;
   const allowed = status.festivals_enabled;
   const automatic =
@@ -105,8 +140,7 @@ export function Festivals({
     const next = { ...appearance, ...patch };
     if (!me) {
       setGuest(next);
-      if (next.dismissed)
-        sessionStorage.setItem("knowtrace:guest-festival", next.dismissed);
+      saveGuestPreference(patch);
       return;
     }
     setSaving(true);
@@ -184,21 +218,28 @@ export function Greeting() {
   ) : null;
 }
 
+/** 桌面插画区与窄屏登录表单共用访客动画控件。 */
 export function GuestDismiss() {
   const { occasion, active, save, playing } = useFestivals();
   if (!active || !occasion) return null;
   return (
-    <div className="guest-festival">
+    <div className="guest-festival" data-ui="guest-festival">
       <button
         type="button"
         onClick={() => void save({ motion: playing ? false : "always" })}
       >
+        {playing ? (
+          <PauseOutlined aria-hidden />
+        ) : (
+          <PlayCircleOutlined aria-hidden />
+        )}
         {playing ? "暂停动画" : "播放动画"}
       </button>
       <button
         type="button"
         onClick={() => void save({ dismissed: occasion.key })}
       >
+        <CloseOutlined aria-hidden />
         关闭本次节日氛围
       </button>
     </div>

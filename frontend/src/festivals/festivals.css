@@ -114,11 +114,28 @@ aside > .festival-scene {
 .guest-festival {
   display: flex;
   justify-content: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
-.signin .guest-festival button {
+.cover .guest-festival {
+  margin-inline-start: auto;
+}
+.guest-festival button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
   font-size: 13px;
-  color: #507069;
+  color: #365e55;
+}
+.guest-festival button:hover {
+  color: #057760;
+  text-decoration: underline;
+}
+@media (width > 800px) {
+  .signin .guest-festival {
+    display: none;
+  }
 }
 .festival-shower {
   --fall: 66px;

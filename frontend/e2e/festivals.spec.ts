@@ -33,7 +33,10 @@ test("按服务端时间跨零点切换，访客可关闭，分享页面不加�
     "christmas",
   );
   await expect(page.locator(".festival-shower")).toBeHidden();
-  await page.getByRole("button", { name: "播放动画" }).click();
+  const desktopControls = page.locator(
+    '.cover footer [data-ui="guest-festival"]',
+  );
+  await desktopControls.getByRole("button", { name: "播放动画" }).click();
   await expect(page.locator(".festival-shower i")).toHaveCount(24);
   await expect(page.locator(".festival-shower i").first()).toHaveCSS(
     "animation-iteration-count",
@@ -43,7 +46,12 @@ test("按服务端时间跨零点切换，访客可关闭，分享页面不加�
   await expect(page.locator(".festival-shower")).toHaveCount(0);
   expect(loaded.every((url) => url.includes("christmas-"))).toBe(true);
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.getByText("关闭本次节日氛围").click();
+  await expect(desktopControls).toBeHidden();
+  await page
+    .locator(".signin")
+    .getByRole("button", { name: "关闭本次节日氛围" })
+    .click();
+  await expect(page.locator('[data-ui="guest-festival"]')).toHaveCount(0);
   await expect(page.locator(".festival-art")).toHaveCount(0);
   time = "2027-01-01T00:00:00Z";
   await page.reload();
@@ -54,6 +62,32 @@ test("按服务端时间跨零点切换，访客可关闭，分享页面不加�
   await page.goto("/#/s/invalid");
   await expect(page.locator('[data-page="share-unavailable"]')).toBeVisible();
   await expect(page.locator(".festival-art")).toHaveCount(0);
+});
+
+test("登录页记住手动播放和暂停，登录后仍使用账号偏好", async ({ page }) => {
+  await signIn(page);
+  await page.context().clearCookies();
+  const christmas = () => "2026-12-24T04:00:00Z";
+  await clock(page, christmas);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "播放动画" }).click();
+  await page.reload();
+  await expect(page.locator(".festival-shower i")).toHaveCount(24);
+  await page.getByRole("button", { name: "暂停动画" }).click();
+
+  const reopened = await page.context().newPage();
+  await clock(reopened, christmas);
+  await reopened.emulateMedia({ reducedMotion: "no-preference" });
+  await reopened.goto("/");
+  await expect(
+    reopened.getByRole("button", { name: "播放动画" }),
+  ).toBeVisible();
+  await expect(reopened.locator(".festival-shower")).toHaveCount(0);
+  await signIn(reopened);
+  await reopened.reload();
+  await expect(reopened.locator(".account")).toBeVisible();
+  await expect(reopened.locator(".festival-shower")).toBeVisible();
 });
 
 test("账号偏好、关闭当次与恢复，在新页面中保持一致", async ({ page }) => {
