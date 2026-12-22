@@ -32,7 +32,6 @@ import {
   type Item,
   type User,
 } from "../api";
-import { levels, type Level } from "./shared";
 import { Users } from "./Users";
 import { Roles } from "./Roles";
 import { Audit } from "./Audit";
@@ -56,7 +55,7 @@ export function Center({ me }: { me: User }) {
           id: "profile",
           name: "个人资料",
           icon: <UserOutlined />,
-          body: <Profile me={me} spaces={displaySpaces} />,
+          body: <Profile me={me} />,
         },
         {
           id: "shares",
@@ -216,7 +215,7 @@ export function Center({ me }: { me: User }) {
     </div>
   );
 }
-function Profile({ me, spaces }: { me: User; spaces: Item[] }) {
+function Profile({ me }: { me: User }) {
   const passwordPolicy = usePasswordPolicy();
   return (
     <>
@@ -224,18 +223,8 @@ function Profile({ me, spaces }: { me: User; spaces: Item[] }) {
       <div className="center-line">
         用户名<strong>{me.username}</strong>
       </div>
-      <h3>我的空间</h3>
-      {spaces.length ? (
-        spaces.map((s) => (
-          <div className="center-line" key={s.id}>
-            <strong>{s.name}</strong>
-            <span>{levels[s.role as Level]}</span>
-          </div>
-        ))
-      ) : (
-        <p>尚未加入工作空间</p>
-      )}
       <AppearanceSettings />
+      <hr className="profile-divider" />
       <h3>修改密码</h3>
       <Form layout="vertical" className="narrow" onFinish={endSession}>
         <Form.Item

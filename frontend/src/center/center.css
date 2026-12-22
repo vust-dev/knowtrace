@@ -86,6 +86,11 @@
   border-bottom: 1px solid #e4ece9;
   overflow-wrap: anywhere;
 }
+.profile-divider {
+  margin: 24px 0 0;
+  border: 0;
+  border-top: 1px solid #e4ece9;
+}
 .project-details {
   min-width: 0;
   flex: 1 1 260px;
