@@ -158,6 +158,9 @@
 .system-settings {
   max-width: 1200px;
 }
+.system-settings .center-line + button[type="submit"] {
+  margin-top: 24px;
+}
 .system-settings .ant-input,
 .system-settings .ant-input-password {
   max-width: 600px;
