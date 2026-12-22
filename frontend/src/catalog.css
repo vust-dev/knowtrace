@@ -38,9 +38,6 @@
   color: #6d7d78;
   margin-right: 8px;
 }
-[data-page="catalog"] .ant-empty {
-  margin: 10vh auto;
-}
 [data-ui="catalog-scroll"] {
   --catalog-indent: 22px;
   overflow: auto;

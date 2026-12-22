@@ -516,7 +516,6 @@ export function ProjectMemory({
       )}
       {!visible.length && (
         <Empty
-          className="memory-empty"
           description={
             filter
               ? "没有匹配的记忆"

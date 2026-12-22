@@ -476,8 +476,25 @@ aside [data-ui="knowledge-tree-toolbar"] {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.content > .ant-empty {
-  margin: 15vh auto;
+/* 只让页面空状态占用标题和工具栏下方的余量，保留局部列表的自然高度。 */
+.content:has(> .ant-empty, > [data-page] > .ant-empty) {
+  padding-bottom: 24px;
+}
+.content:has(> .ant-empty),
+.content > [data-page]:has(> .ant-empty) {
+  display: flex;
+  flex-direction: column;
+}
+.content > [data-page]:has(> .ant-empty) {
+  min-height: 100%;
+}
+.content:has(> .ant-empty) > *,
+.content > [data-page]:has(> .ant-empty) > * {
+  flex-shrink: 0;
+}
+.content > .ant-empty,
+.content > [data-page] > .ant-empty {
+  margin-block: auto;
 }
 .content .ant-select {
   min-width: 116px;

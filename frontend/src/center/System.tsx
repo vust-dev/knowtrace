@@ -36,6 +36,7 @@ export function DataManagement() {
     };
     if (dirty)
       Modal.confirm({
+        centered: true,
         title: "有未保存的设置",
         content: "切换后会丢失本次修改，确定继续吗？",
         okText: "放弃修改",

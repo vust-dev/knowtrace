@@ -17,9 +17,6 @@
   color: #087963;
   text-decoration: underline;
 }
-.memory-empty {
-  margin: 12vh 0;
-}
 .memory-form {
   display: flex;
   flex-direction: column;

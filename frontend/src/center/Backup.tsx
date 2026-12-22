@@ -295,6 +295,7 @@ export function Backup({ onDirty }: Props) {
                         return;
                       }
                       Modal.confirm({
+                        centered: true,
                         title: "取消证书信任？",
                         content:
                           "立即恢复系统证书验证，未保存的修改将被放弃。若系统无法验证该证书，后续备份将失败。",
