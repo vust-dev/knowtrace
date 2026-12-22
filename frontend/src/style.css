@@ -178,8 +178,7 @@ header .ant-select {
 }
 .account {
   margin-left: 12px;
-  white-space: nowrap;
-  gap: 8px;
+  flex-shrink: 0;
 }
 .shell.ant-layout {
   background: white;
@@ -680,7 +679,6 @@ pre {
   }
   .account {
     margin-left: auto;
-    font-size: 0;
   }
   aside {
     display: none;

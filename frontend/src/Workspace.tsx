@@ -419,6 +419,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const tag = tags.includes(selectedTag) ? selectedTag : "";
   const [menu, setMenu] = useState(false);
   const [about, setAbout] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const query =
     view === "search" ? new URLSearchParams(search).get("q") || "" : "";
   const [purging, setPurging] = useState<Doc>();
@@ -555,10 +556,27 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             },
           }}
           trigger={["click"]}
+          onOpenChange={setAccountOpen}
         >
-          <button className="account">
-            <UserAvatar name={me.username} avatar={me.avatar} /> {me.username}
-          </button>
+          <Tooltip
+            title={accountOpen ? null : me.username}
+            placement="bottomRight"
+            trigger="hover"
+            styles={{
+              root: { maxWidth: "min(280px, calc(100vw - 24px))" },
+              container: { overflowWrap: "anywhere", whiteSpace: "normal" },
+            }}
+          >
+            <button
+              className="account"
+              data-ui="account-menu"
+              aria-label={`账号菜单，${me.username}`}
+              aria-haspopup="menu"
+              aria-expanded={accountOpen}
+            >
+              <UserAvatar name={me.username} avatar={me.avatar} />
+            </button>
+          </Tooltip>
         </Dropdown>
       </header>
       <div className="body">

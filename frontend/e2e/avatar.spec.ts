@@ -1,6 +1,51 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./session";
 
+test("账号菜单只显示头像，连续 32 个字符的用户名在视口内完整换行", async ({
+  page,
+}) => {
+  await signIn(page);
+  const username = "W".repeat(32);
+  await page.route("**/api/v1/auth/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), username, avatar: null },
+    });
+  });
+  await page.goto("/#/library");
+  const account = page.locator('[data-ui="account-menu"]');
+  await expect(account).toHaveAccessibleName(`账号菜单，${username}`);
+  await expect(account).toHaveText("W");
+  await expect(account).toHaveCSS("width", "32px");
+  const tip = page.getByRole("tooltip");
+  for (const width of [1440, 280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await account.hover();
+    await expect(tip).toHaveText(username);
+    await expect(tip).toBeVisible();
+    await expect
+      .poll(() =>
+        tip.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return (
+            rect.left >= 0 &&
+            rect.right <= window.innerWidth &&
+            rect.width <= 280 &&
+            el.scrollWidth <= el.clientWidth &&
+            el.clientHeight > parseFloat(getComputedStyle(el).lineHeight) * 2
+          );
+        }),
+      )
+      .toBe(true);
+    await page.mouse.move(0, 400);
+    await expect(tip).toBeHidden();
+  }
+  await account.click();
+  await expect(page.getByRole("menuitem", { name: "退出登录" })).toBeVisible();
+  await expect(tip).toBeHidden();
+});
+
 test("个人头像可预设、上传、恢复，上传的头像仅登录可见", async ({
   page,
   request,
