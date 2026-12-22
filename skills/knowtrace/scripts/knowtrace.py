@@ -105,6 +105,7 @@ class Client:
         data=None,
         *,
         output: Path | None = None,
+        temporary_image: bool = False,
         timeout: float = 30,
         **params,
     ):
@@ -137,15 +138,42 @@ class Client:
             r = conn.getresponse()
             if 300 <= r.status < 400:
                 raise Failure("不跟随重定向，请使用服务的最终地址")
-            if output is not None and r.status == 200:
+            if (output is not None or temporary_image) and r.status == 200:
                 if not r.getheader("Content-Type", "").startswith("image/"):
                     raise Failure("原图响应无效")
                 raw = r.read(20 * 1024 * 1024 + 1)
                 if not raw or len(raw) != int(r.getheader("Content-Length", "-1")):
                     raise Failure("图片不完整或超限")
-                with output.open("xb") as dest:
-                    dest.write(raw)
-                return {"path": str(output), "bytes": len(raw)}
+                mime = r.getheader("Content-Type", "").split(";")[0]
+                if output is None:
+                    suffix = {
+                        "image/png": ".png",
+                        "image/jpeg": ".jpg",
+                        "image/webp": ".webp",
+                        "image/gif": ".gif",
+                    }.get(mime)
+                    if not suffix:
+                        raise Failure("图片格式不支持")
+                    fd, name = tempfile.mkstemp(
+                        prefix="knowtrace-image-", suffix=suffix
+                    )
+                    output = Path(name)
+                else:
+                    fd = os.open(
+                        output,
+                        os.O_WRONLY
+                        | os.O_CREAT
+                        | os.O_EXCL
+                        | getattr(os, "O_BINARY", 0),
+                        0o600,
+                    )
+                try:
+                    with os.fdopen(fd, "wb") as dest:
+                        dest.write(raw)
+                except OSError:
+                    output.unlink(missing_ok=True)
+                    raise
+                return {"path": str(output), "bytes": len(raw), "content_type": mime}
             try:
                 result = json.loads(r.read())
             except ValueError:
@@ -192,6 +220,7 @@ SCOPES = {
     "context:manage": "管理项目记忆",
     "annotation:read": "读取个人批注",
     "annotation:manage": "管理个人批注",
+    "doc:image": "读取文章图片",
     "attachment:upload": "上传附件",
 }
 
@@ -532,6 +561,36 @@ def document_fields(a: argparse.Namespace) -> dict[str, object]:
     if a.file:
         data["content"] = body(a.file)
     return data
+
+
+def article_images(api: Client, a: argparse.Namespace, scopes: list[str]):
+    """按修订和正文位置访问图片，不请求 Markdown 中的任意 URL。"""
+    if not api.call("capabilities").get("document_images"):
+        raise Failure("当前服务尚不支持文章图片读取，请先升级服务端")
+    if "doc:image" not in scopes:
+        raise Failure("令牌缺少「读取文章图片」权限，请在 AI 接入中授权")
+    path = "documents/" + a.id + "/images"
+    if a.action == "images":
+        index = api.call(path, revision_id=a.revision)
+        sizes = index.get("image_sizes", {})
+        for item in index["items"]:
+            item["dimensions"] = sizes.get(item.get("id"))
+        return {
+            "revision_id": index["revision_id"],
+            "revision_number": index["revision_number"],
+            "count": len(index["items"]),
+            "items": index["items"],
+        }
+    if a.position < 1:
+        raise Failure("图片位置从 1 开始")
+    return api.call(
+        path + "/content",
+        revision_id=a.revision,
+        position=a.position,
+        preview=None if a.original else a.preview or 640,
+        output=a.output,
+        temporary_image=a.output is None,
+    )
 
 
 def document(api: Client, a: argparse.Namespace, base: str):
@@ -1241,6 +1300,8 @@ def run(a):
     api.headers["X-KnowTrace-Project"] = pid
     api.headers["X-KnowTrace-Workspace"] = ident(p["workspace_id"])
     base = "projects/" + pid + "/"
+    if a.command == "doc" and a.action in ("images", "image"):
+        return article_images(api, a, info["scopes"])
     if a.command == "room":
         return room_command(api, a, base)
     if a.command == "context":
@@ -1319,7 +1380,7 @@ def parse():
     for group, actions in {
         "workspace": "list create",
         "project": "list use create",
-        "doc": "list get create update delete history revision backlinks link",
+        "doc": "list get create update delete history revision backlinks link images image",
         "folder": "list tree create rename move delete",
         "memo": "list get create update archive unarchive convert",
         "annotation": "list get create update resolve reopen delete",
@@ -1391,8 +1452,28 @@ def parse():
                     parser.add_argument("--base", type=ident, required=True)
                 if action == "revision":
                     parser.add_argument("revision", type=ident)
-                if action == "link":
+                if action in ("link", "images", "image"):
                     parser.add_argument("--revision", type=ident)
+                if action == "image":
+                    parser.add_argument(
+                        "--position",
+                        type=int,
+                        required=True,
+                        help="正文图片序号，从 1 开始",
+                    )
+                    parser.add_argument(
+                        "--output", type=Path, help="新文件路径，省略时生成临时文件"
+                    )
+                    quality = parser.add_mutually_exclusive_group()
+                    quality.add_argument(
+                        "--preview",
+                        type=int,
+                        choices=(640, 1080),
+                        help="预览宽度，默认 640",
+                    )
+                    quality.add_argument(
+                        "--original", action="store_true", help="获取原图"
+                    )
             if group == "folder":
                 if action in ("create", "rename"):
                     parser.add_argument("--name", required=True)

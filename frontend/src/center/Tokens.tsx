@@ -62,6 +62,7 @@ const scopes: Record<Token["scopes"][number], string> = {
   "context:manage": "管理项目记忆",
   "annotation:read": "读取个人批注",
   "annotation:manage": "管理个人批注",
+  "doc:image": "读取文章图片",
   "attachment:upload": "上传附件",
 };
 const projectName = (p: Project) => p.workspace_name + " / " + p.name;
@@ -590,6 +591,11 @@ export function Tokens() {
                   {project && <p>此令牌创建的项目会自动加入授权范围。</p>}
                   {selected.includes("doc:delete") && (
                     <p>删除文章只会移入回收站。</p>
+                  )}
+                  {selected.includes("doc:image") && (
+                    <p data-ui="document-image-grant">
+                      可读取授权项目内文章及历史版本引用的图片原件和预览，不包含其他附件或个人草稿附件。
+                    </p>
                   )}
                   {selected.includes("annotation:read") && (
                     <p>

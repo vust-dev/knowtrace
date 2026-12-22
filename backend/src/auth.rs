@@ -120,6 +120,7 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
                 "folder:manage"
             }
             Op::NewNote | Op::EditNote | Op::Convert => "memo:manage",
+            Op::DocumentImages | Op::ReadDocumentImage => "doc:image",
             Op::Upload => "attachment:upload",
             Op::CreateSpace => "workspace:create",
             Op::CreateProject => "project:create",
@@ -189,6 +190,9 @@ pub async fn authenticate(c: &mut Ctx, i: &Input, record_use: bool) -> Result<()
         }
         c.token = token;
         c.require(scope)?;
+        if scope == "doc:image" {
+            c.require("read")?;
+        }
         if scope.starts_with("room:") {
             c.require("room:read")?;
         }

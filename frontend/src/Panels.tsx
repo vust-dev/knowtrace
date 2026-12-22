@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router";
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { useResultHighlights } from "./SearchHighlight";
 import { copyReference } from "./clipboard";
-import { FileOutlined, CopyOutlined, DeleteOutlined } from "@ant-design/icons";
+import { FileOutlined } from "@ant-design/icons";
 import { useState, useRef, type ComponentRef } from "react";
 import {
   Button,
@@ -273,11 +273,19 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
                 <small>
                   {Math.ceil(a.size / 1024)} KB · {date(a.created_at)}
                 </small>
-                <div className="row">
+                <div className="row" data-ui="attachment-actions">
+                  <Button
+                    size="small"
+                    data-ui="download-attachment"
+                    href={url}
+                    download={a.original_filename}
+                  >
+                    下载
+                  </Button>
                   {canEdit && !draft && (
                     <Button
                       size="small"
-                      icon={<CopyOutlined />}
+                      data-ui="copy-attachment-reference"
                       onClick={() =>
                         copy(
                           (image ? "!" : "") +
@@ -301,12 +309,7 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
                       }
                       onConfirm={() => deleteFile(a.id)}
                     >
-                      <Button
-                        type="text"
-                        size="small"
-                        danger
-                        icon={<DeleteOutlined />}
-                      >
+                      <Button size="small" danger data-ui="delete-attachment">
                         删除
                       </Button>
                     </Popconfirm>

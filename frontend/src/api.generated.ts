@@ -1965,6 +1965,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出文章图片
+         * @description 令牌需 read 和 doc:image。按指定修订中本站图片引用从 1 编号，省略修订时读取当前版本。
+         */
+        get: operations["document_images"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/images/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取文章图片
+         * @description 令牌需 read 和 doc:image。按指定修订中本站图片引用从 1 编号，省略修订时读取当前版本。
+         */
+        get: operations["read_document_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2554,6 +2594,7 @@ export interface components {
             project_context?: boolean;
             personal_drafts?: boolean;
             rooms?: boolean;
+            document_images?: boolean;
             room_images?: boolean;
             workspace_knowledge?: boolean;
             /** @description 检索可单独过滤文章状态，同时保留备忘和附件。 */
@@ -2848,7 +2889,7 @@ export interface components {
             events: components["schemas"]["AnnotationChange"][];
         };
         /** @enum {string} */
-        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage" | "room:read" | "room:send" | "room:manage";
+        TokenScope: "read" | "workspace:create" | "project:create" | "doc:create" | "doc:update" | "doc:delete" | "folder:manage" | "memo:manage" | "doc:image" | "attachment:upload" | "annotation:read" | "annotation:manage" | "context:manage" | "room:read" | "room:send" | "room:manage";
         /** @description summary=true 仅返回 pending。其余请求返回 items、sources、page 和 total。 */
         AnnotationResult: {
             items?: components["schemas"]["PersonalAnnotation"][];
@@ -8111,6 +8152,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AvatarFrame"];
+                };
+            };
+        };
+    };
+    document_images: {
+        parameters: {
+            query?: {
+                revision_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 图片索引、名称、尺寸及版本 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    read_document_image: {
+        parameters: {
+            query: {
+                revision_id?: string;
+                /** @description 正文预览最大宽度，静态图片按需缩小为 WebP，动画或无法转换时返回原文件。省略时获取原件。 */
+                preview?: 640 | 1080;
+                position: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description 权限校验通过且预览缓存仍有效 */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

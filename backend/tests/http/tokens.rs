@@ -475,3 +475,79 @@ fn descriptions_follow_read_grants() {
     c.delete(format!("tokens/{}", id(&token)));
     api.error("GET", url, V::Null, 401);
 }
+
+/// 读图授权独立于文章只读和附件上传，且只对文章实际内嵌的本项目正式图片生效。
+#[test]
+fn document_image_scope() {
+    let (_s, c, _, p) = owner();
+    let q = c.project(&c.workspace());
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(16, 10)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    let bytes = out.into_inner();
+    let upload = |project: &str| {
+        decode(c.upload(
+            format!("projects/{project}/attachments"),
+            "示意.png",
+            bytes.clone(),
+        ))
+    };
+    let a = upload(&p);
+    let b = upload(&q);
+    let text = c.file(&p, "readme.txt");
+    let url = a["url"].as_str().unwrap();
+    let body = format!(
+        "[普通链接]({url})\n\n`![示意]({url})`\n\n![外部](https://example.org/file.png)\n\n![示意]({url}) ![跨项目]({}) ![文本]({}) ![重复]({url})",
+        b["url"].as_str().unwrap(),
+        text["url"].as_str().unwrap()
+    );
+    let d = c.doc(&p, json!({"title":"带图片","content":body}));
+    let index = format!("{}/images", path(&d));
+    let pic = format!("{index}/content?position=1&preview=640");
+    let (_, read) = grant(
+        &c,
+        json!({"project_ids":[p],"scopes":["attachment:upload"]}),
+    );
+    read.get(path(&d));
+    read.error("GET", &index, V::Null, 403);
+    read.error("GET", &pic, V::Null, 403);
+    let (token, ai) = grant(&c, json!({"project_ids":[p],"scopes":["doc:image"]}));
+    let list = ai.get(&index);
+    assert_eq!(list["items"].as_array().unwrap().len(), 4);
+    assert_eq!(list["items"][1]["available"], false);
+    assert_eq!(list["image_sizes"][id(&a)], json!([16, 10]));
+    assert_eq!(ai.send("GET", &pic, V::Null).bytes().unwrap(), bytes);
+    ai.error(
+        "GET",
+        format!("attachments/{}/content", id(&a)),
+        V::Null,
+        403,
+    );
+    for pos in [2, 3, 5] {
+        ai.error(
+            "GET",
+            format!("{index}/content?position={pos}"),
+            V::Null,
+            404,
+        );
+    }
+    ai.error("GET", format!("{index}/content?position=0"), V::Null, 422);
+    let other = c.doc(&q, json!({"title":"外部"}));
+    ai.error("GET", format!("{}/images", path(&other)), V::Null, 404);
+    ai.error(
+        "GET",
+        format!("{pic}&revision_id={}", revision(&other)),
+        V::Null,
+        404,
+    );
+    c.patch(
+        path(&d),
+        json!({"title":"无图","content":"已移除","base_revision_id":revision(&d)}),
+    );
+    ai.error("GET", &pic, V::Null, 404);
+    let old = format!("{pic}&revision_id={}", revision(&d));
+    assert_eq!(ai.send("GET", &old, V::Null).bytes().unwrap(), bytes);
+    c.patch(format!("tokens/{}",id(&token)),json!({"name":"取消图片","version":1,"project_ids":[p],"workspace_ids":[],"access_workspace_ids":[],"scopes":["read"]}));
+    ai.error("GET", &old, V::Null, 403);
+}

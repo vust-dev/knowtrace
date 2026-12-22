@@ -12,7 +12,7 @@ fn skill_http() {
             "name": "Skill",
             "scopes": [
                 "workspace:create", "project:create", "doc:create", "doc:update",
-                "doc:delete", "memo:manage","annotation:read","annotation:manage","context:manage","room:read","room:send","room:manage", "folder:manage", "attachment:upload"
+                "doc:delete", "memo:manage","annotation:read","annotation:manage","context:manage","room:read","room:send","room:manage", "folder:manage", "attachment:upload", "doc:image"
             ]
         }),
     );
@@ -435,6 +435,45 @@ fn skill_http() {
     );
     assert_eq!(run(&["folder", "tree"])[0]["id"], folder);
     fs::write(cwd.join("附件.txt"), "测试").unwrap();
+    let pic = run(&["attachment", "upload", input.to_str().unwrap()]);
+    let example = invoke(
+        &["doc", "create", "--file", "-", "--title", "图片示例"],
+        pic["markdown"].as_str().unwrap(),
+        false,
+    );
+    let article = id(&example);
+    let index = run(&["doc", "images", &article]);
+    assert_eq!(index["count"], 1);
+    assert_eq!(index["items"][0]["dimensions"], json!([16, 10]));
+    let temporary = run(&[
+        "doc",
+        "image",
+        &article,
+        "--position",
+        "1",
+        "--revision",
+        revision(&example),
+    ]);
+    let saved = temporary["path"].as_str().unwrap();
+    assert_eq!(fs::read(saved).unwrap(), fs::read(&input).unwrap());
+    fs::remove_file(saved).unwrap();
+    let selection = [
+        "doc",
+        "image",
+        &article,
+        "--position",
+        "1",
+        "--original",
+        "--output",
+        "原件.png",
+    ];
+    run(&selection);
+    fail(&selection);
+    assert_eq!(
+        fs::read(cwd.join("原件.png")).unwrap(),
+        fs::read(&input).unwrap()
+    );
+    run(&["doc", "delete", &article, "--base", revision(&example)]);
     let file = run(&["attachment", "upload", "附件.txt"]);
     assert_eq!(
         file["markdown"],

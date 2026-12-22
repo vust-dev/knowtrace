@@ -46,24 +46,71 @@ fn dimensions(path: PathBuf) -> Option<(u32, u32)> {
     })
 }
 
+/// 仅计入站内标准图片引用，按出现顺序编号，忽略代码块与普通链接。
+fn image_ids(content: &str) -> impl Iterator<Item = String> + '_ {
+    knowledge::destinations(content).filter_map(|(image, url)| {
+        if !image {
+            return None;
+        }
+        let id = url
+            .strip_prefix("/api/v1/attachments/")?
+            .strip_suffix("/content")?;
+        let canonical = uuid::Uuid::parse_str(id).ok()?.to_string();
+        (canonical == id).then_some(canonical)
+    })
+}
+
+/// 每次按实际修订解析图片，避免通过附件 ID 越过文章或项目边界。
+pub async fn article(c: &mut Ctx, i: &Input) -> Result<V> {
+    let doc = c.doc(&i.id, "viewer").await?;
+    let revision = i.params["revision_id"]
+        .as_str()
+        .unwrap_or_else(|| doc.s("current_revision_id"));
+    let r = c.revision(&i.id, revision).await?;
+    let mut ids = image_ids(r.s("content"));
+    let project = doc.s("project_id");
+    if i.op == Op::ReadDocumentImage {
+        let position = i.params["position"].as_u64().context("missing position")?;
+        let id = ids
+            .nth((position - 1) as usize)
+            .ok_or_else(|| error(404, "指定图片不存在"))?;
+        return Ok(one!(
+            c,
+            "SELECT * FROM attachments WHERE id=? AND project_id=? AND draft_id IS NULL AND content_type LIKE 'image/%'",
+            id,
+            project
+        ));
+    }
+    let ids: Vec<_> = ids.collect();
+    let rows = rows!(
+        c,
+        "SELECT id,original_filename,content_type,size FROM attachments WHERE project_id=? AND draft_id IS NULL AND content_type LIKE 'image/%' AND id IN (SELECT value FROM json_each(?))",
+        project,
+        json!(ids).to_string()
+    );
+    let by_id: HashMap<_, _> = rows.iter().map(|a| (a.s("id"), a)).collect();
+    let items: Vec<_> = ids
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let mut item = by_id
+                .get(id.as_str())
+                .map_or_else(|| json!({}), |a| (*a).clone());
+            item["available"] = json!(by_id.contains_key(id.as_str()));
+            item["position"] = json!(index + 1);
+            item
+        })
+        .collect();
+    c.article_images = Some(rows.into_iter().take(128).collect());
+    Ok(json!({"revision_id":revision,"revision_number":r["revision_number"],"items":items}))
+}
+
 /// 限定为当前项目、当前正文实际引用的正式附件，损坏或缺失时省略对应尺寸。
 pub async fn prepare(c: &mut Ctx, project: &str, content: &str) -> Result<()> {
     if !content.contains("/api/v1/attachments/") {
         return Ok(());
     }
-    let ids: Vec<_> = knowledge::destinations(content)
-        .filter_map(|(image, url)| {
-            if !image {
-                return None;
-            }
-            Some(
-                url.strip_prefix("/api/v1/attachments/")?
-                    .strip_suffix("/content")?
-                    .to_owned(),
-            )
-        })
-        .take(128)
-        .collect();
+    let ids: Vec<_> = image_ids(content).take(128).collect();
     if ids.is_empty() {
         return Ok(());
     }

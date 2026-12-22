@@ -57,9 +57,18 @@ test("新建草稿可保留或放弃，附件卡片预览并复制引用", async
   const card = page
     .locator(".attachment-card")
     .filter({ hasText: "预览测试.png" });
+  /** 项目和草稿附件都要下载原始文件并保留中文文件名。 */
+  async function downloadPicture() {
+    const pending = page.waitForEvent("download", { timeout: 5000 });
+    await card.locator('[data-ui="download-attachment"]').click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe("预览测试.png");
+    expect(await file.failure()).toBeNull();
+  }
   await expect(card).toHaveCount(0);
   await page.getByText("我的草稿附件").click();
   await expect(card.locator("img")).toBeVisible();
+  await downloadPicture();
   await create.click();
   await page.reload();
   await expect(title).toHaveValue("附件草稿");
@@ -87,6 +96,33 @@ test("新建草稿可保留或放弃，附件卡片预览并复制引用", async
   await expect(page).toHaveURL(/#\/doc\//);
   await files.click();
   await expect(card.locator("img")).toBeVisible();
+  await downloadPicture();
+  // 最小卡片宽度下，三个操作应同高、同排、居中且不溢出。
+  await card.evaluate((el) => (el.style.width = "220px"));
+  const actions = card.locator('[data-ui="attachment-actions"]');
+  await expect(actions.locator(".ant-btn")).toHaveCount(3);
+  await expect(actions.locator(".anticon")).toHaveCount(0);
+  await expect(actions.locator('[data-ui="delete-attachment"]')).toHaveClass(
+    /ant-btn-dangerous/,
+  );
+  expect(
+    await actions.evaluate((el) => {
+      const rects = Array.from(el.querySelectorAll(".ant-btn"), (b) =>
+        b.getBoundingClientRect(),
+      );
+      const row = el.getBoundingClientRect();
+      const leftGap = rects[0].left - row.left;
+      const rightGap = row.right - rects[2].right;
+      return (
+        rects.every(
+          (r) => r.top === rects[0].top && r.height === rects[0].height,
+        ) &&
+        Math.abs(leftGap - rightGap) < 1 &&
+        el.scrollWidth <= el.clientWidth
+      );
+    }),
+  ).toBe(true);
+  await card.evaluate((el) => el.style.removeProperty("width"));
   await card.locator("img").evaluate((el: HTMLImageElement) => el.decode());
   await card.locator("img").click();
   await expect(page.locator(".ant-image-preview-img")).toBeVisible();
@@ -180,6 +216,15 @@ test("附件格式配置支持自定义、上传和恢复默认格式", async ({
     await expect(
       page.getByText("自动化报告.HTML", { exact: true }).first(),
     ).toBeVisible();
+    const downloading = page.waitForEvent("download", { timeout: 5000 });
+    await page
+      .locator(".attachment-card")
+      .filter({ hasText: "自动化报告.HTML" })
+      .locator('[data-ui="download-attachment"]')
+      .click();
+    const downloaded = await downloading;
+    expect(downloaded.suggestedFilename()).toBe("自动化报告.HTML");
+    expect(await downloaded.failure()).toBeNull();
     await page.goto("/#/settings/attachments");
     await page.getByText("恢复默认格式").click();
     await save();

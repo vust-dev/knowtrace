@@ -469,7 +469,7 @@ async fn run(
         return Ok(Json(json!({
             "server_version":env!("CARGO_PKG_VERSION"), "api_version":"v1",
             "annotations":true, "annotation_tokens":true, "annotation_sync":true,
-            "rooms":true,"room_images":true,"workspace_knowledge":true,"active_documents_only":true,"document_export":true,
+            "rooms":true,"room_images":true,"document_images":true,"workspace_knowledge":true,"active_documents_only":true,"document_export":true,
             "project_context":true,"personal_drafts":true, "voice_annotations":false, "anchor_format":1
         }))
         .into_response());
@@ -616,6 +616,9 @@ async fn run(
         return Box::pin(rooms::listen(app, c, i)).await;
     }
     let result = match op {
+        Op::DocumentImages | Op::ReadDocumentImage => {
+            Box::pin(files::preview::article(&mut c, &i)).await
+        }
         Op::UploadRoomImage
         | Op::RoomImages
         | Op::ReadRoomImage
@@ -776,7 +779,7 @@ async fn run(
         value["image_sizes"] = files::preview::sizes(c.cfg.data.clone(), images).await?;
     }
     // 文件权限已校验。释放数据库事务后再等待缩放和编码。
-    if matches!(op, Op::Download | Op::SharedFile) {
+    if matches!(op, Op::Download | Op::SharedFile | Op::ReadDocumentImage) {
         c.output = Some(files::preview::download(&c.cfg.data, &value, &i).await?);
     }
     if matches!(
@@ -920,6 +923,8 @@ pub enum Op {
     CreateDocument,
     Tags,
     ReadDocument,
+    DocumentImages,
+    ReadDocumentImage,
     UpdateDocument,
     TrashDocument,
     RecoverDocument,
@@ -1071,6 +1076,8 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/projects/{id}/documents") => Op::CreateDocument,
         ("get", "/api/v1/projects/{id}/tags") => Op::Tags,
         ("get", "/api/v1/documents/{id}") => Op::ReadDocument,
+        ("get", "/api/v1/documents/{id}/images") => Op::DocumentImages,
+        ("get", "/api/v1/documents/{id}/images/content") => Op::ReadDocumentImage,
         ("patch", "/api/v1/documents/{id}") => Op::UpdateDocument,
         ("delete", "/api/v1/documents/{id}") => Op::TrashDocument,
         ("post", "/api/v1/documents/{id}/recover") => Op::RecoverDocument,
