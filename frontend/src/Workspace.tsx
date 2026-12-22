@@ -1,3 +1,4 @@
+import { Select, Input, InputNumber } from "./Fields";
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { ArticleRows } from "./ArticleActions";
 import { useRoomNotifications } from "./RoomNotifications";
@@ -31,8 +32,6 @@ import {
   Layout,
   Spin,
   Button,
-  Select,
-  Input,
   Dropdown,
   Empty,
   Tag,
@@ -40,7 +39,6 @@ import {
   Popconfirm,
   Modal,
   Form,
-  InputNumber,
 } from "antd";
 import { KnowledgeTree } from "./KnowledgeTree";
 import type { CatalogSnapshot } from "./Catalog";

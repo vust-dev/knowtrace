@@ -1,3 +1,4 @@
+import { Input } from "../Fields";
 import { PersonalActivity } from "./PersonalActivity";
 import { AppearanceSettings } from "../festivals/Controls";
 import { Decoration } from "../festivals/Festivals";
@@ -22,7 +23,7 @@ import {
   DatabaseOutlined,
   ApartmentOutlined,
 } from "@ant-design/icons";
-import { Button, Form, Input, Result } from "antd";
+import { Button, Form, Result } from "antd";
 import { Brand } from "../Brand";
 import {
   endSession,
@@ -232,10 +233,10 @@ function Profile({ me }: { me: User }) {
           label="当前密码"
           rules={[{ required: true }]}
         >
-          <Input.Password autoComplete="current-password" />
+          <Input.Password />
         </Form.Item>
         <Form.Item name="password" label="新密码" {...passwordPolicy}>
-          <Input.Password autoComplete="new-password" />
+          <Input.Password />
         </Form.Item>
         <Button type="primary" htmlType="submit">
           修改并退出登录

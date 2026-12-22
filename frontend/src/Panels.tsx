@@ -1,3 +1,4 @@
+import { Input, Select } from "./Fields";
 import {
   attachmentLink,
   useAttachmentUpload,
@@ -14,8 +15,6 @@ import {
   Form,
   Image,
   Segmented,
-  Input,
-  Select,
   Tag,
   Empty,
   Popconfirm,

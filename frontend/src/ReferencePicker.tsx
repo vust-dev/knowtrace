@@ -1,5 +1,6 @@
+import { Select, Input } from "./Fields";
 import { useState } from "react";
-import { Modal, Form, Select, Input } from "antd";
+import { Modal, Form } from "antd";
 import { options, useData, type Item, type Doc, type Revision } from "./api";
 
 export type Source = { wid: string; pid: string; id: string };

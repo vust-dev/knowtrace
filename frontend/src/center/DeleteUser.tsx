@@ -1,5 +1,6 @@
+import { Input } from "../Fields";
 import { useState } from "react";
-import { Alert, Button, Input, Modal, Spin, message } from "antd";
+import { Alert, Button, Modal, Spin, message } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { query, read, request, report, type User } from "../api";
 import { Handover } from "./Handover";
@@ -96,7 +97,6 @@ export function DeleteUser({ user, close }: { user: User; close: () => void }) {
           <label>
             请输入用户名 <strong>{user.username}</strong> 确认删除
             <Input
-              autoComplete="off"
               disabled={busy}
               value={name}
               onChange={(e) => confirmName(e.target.value)}

@@ -1,3 +1,4 @@
+import { Input, Select } from "../Fields";
 import { actions } from "./actions";
 import type { components } from "../api.generated";
 import { copyReference } from "../clipboard";
@@ -7,8 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Pagination,
   Button,
-  Input,
-  Select,
   Table,
   Tag,
   Modal,
@@ -314,25 +313,35 @@ export function Audit() {
         )}
       </Modal>
       {data && (
-        <Pagination
-          className="audit-pagination"
-          current={page}
-          pageSize={pageSize}
-          total={data.total}
-          showTotal={(total, [start, end]) =>
-            total
-              ? `共 ${total} 条 · 第 ${start}–${end} 条（本页 ${data.rows.length} 条）`
-              : "共 0 条"
-          }
-          showSizeChanger
-          pageSizeOptions={[10, 20, 50, 100]}
-          showQuickJumper
-          responsive
-          onChange={(next, size) => {
-            setPage(size === pageSize ? next : 1);
-            setPageSize(size);
+        <div
+          ref={(container) => {
+            // 分页器没有公开跳页输入框的属性，仅在本地分页区域处理内置控件。
+            container?.querySelectorAll("input").forEach((input) => {
+              input.autocomplete = "off";
+              input.dataset.bwignore = "true";
+            });
           }}
-        />
+        >
+          <Pagination
+            className="audit-pagination"
+            current={page}
+            pageSize={pageSize}
+            total={data.total}
+            showTotal={(total, [start, end]) =>
+              total
+                ? `共 ${total} 条 · 第 ${start}–${end} 条（本页 ${data.rows.length} 条）`
+                : "共 0 条"
+            }
+            showSizeChanger
+            pageSizeOptions={[10, 20, 50, 100]}
+            showQuickJumper
+            responsive
+            onChange={(next, size) => {
+              setPage(size === pageSize ? next : 1);
+              setPageSize(size);
+            }}
+          />
+        </div>
       )}
     </>
   );

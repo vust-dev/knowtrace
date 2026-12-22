@@ -1,3 +1,4 @@
+import { Input, Select, NativeTextArea, NativeInput } from "./Fields";
 import {
   RoomImages,
   PendingImages,
@@ -22,11 +23,9 @@ import {
   Checkbox,
   Drawer,
   Empty,
-  Input,
   Modal,
   Dropdown,
   Segmented,
-  Select,
   Spin,
   Tag,
   message,
@@ -916,7 +915,7 @@ function ArticlePicker({
     >
       <label className="room-article-search">
         <SearchOutlined />
-        <input
+        <NativeInput
           type="search"
           autoFocus
           aria-label="搜索文章标题"
@@ -1152,7 +1151,7 @@ function Composer({
           {draftHighlights(text, mentions)}
           {"\n"}
         </div>
-        <textarea
+        <NativeTextArea
           ref={input}
           aria-label="发送消息"
           placeholder="输入消息，@ 提及成员，# 引用文章"
@@ -1472,7 +1471,7 @@ function Publish({
         )}
         {agent ? (
           <>
-            <textarea
+            <NativeTextArea
               className="room-task"
               readOnly
               ref={task}

@@ -1,3 +1,4 @@
+import { tablePagination, Input, InputNumber, Select } from "./Fields";
 import { useState, useRef, type ComponentRef } from "react";
 import {
   Alert,
@@ -5,11 +6,8 @@ import {
   Button,
   Checkbox,
   Form,
-  Input,
-  InputNumber,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Table,
   Tooltip,
@@ -153,7 +151,7 @@ function ShareList({
       dataSource={rows}
       locale={{ emptyText: "暂无有效链接" }}
       loading={!rows}
-      pagination={{ pageSize: 5, hideOnSinglePage: true }}
+      pagination={{ pageSize: 5, ...tablePagination(rows) }}
       scroll={{ x: 660 }}
       columns={[
         {
@@ -437,10 +435,7 @@ export function ShareDialog({
               name="password"
               rules={[{ min: 5, max: 256, message: "请输入 5 至 256 个字符" }]}
             >
-              <Input.Password
-                autoComplete="new-password"
-                placeholder="不设置时，任何获得链接的人都可以阅读"
-              />
+              <Input.Password placeholder="不设置时，任何获得链接的人都可以阅读" />
             </Form.Item>
             <Form.Item name="downloads" valuePropName="checked">
               <Checkbox>允许下载正文中链接的附件</Checkbox>

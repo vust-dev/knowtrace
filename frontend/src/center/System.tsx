@@ -1,22 +1,11 @@
+import { Input, InputNumber, Select } from "../Fields";
 import { useState } from "react";
 import { FestivalPreview } from "../festivals/Controls";
 import { UnsavedSettings } from "./UnsavedSettings";
 import { Backup } from "./Backup";
 import { Cleanup } from "./Cleanup";
 import { ExportInstance } from "../Transfer";
-import {
-  Tabs,
-  Modal,
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Radio,
-  Select,
-  Switch,
-  message,
-  Spin,
-} from "antd";
+import { Tabs, Modal, Button, Form, Radio, Switch, message, Spin } from "antd";
 import { act, useData } from "../api";
 
 type Info = {

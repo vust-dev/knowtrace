@@ -1,6 +1,7 @@
+import { Input } from "./Fields";
 import { useState, useEffect } from "react";
 import { useParams } from "react-router";
-import { Alert, Button, Input, Spin, Form, Tag } from "antd";
+import { Alert, Button, Spin, Form, Tag } from "antd";
 import { LockOutlined } from "@ant-design/icons";
 import { ClosedBook } from "./ClosedBook";
 import { Brand } from "./Brand";
@@ -126,7 +127,6 @@ function SharedContent({ token }: { token: string }) {
             <Input.Password
               aria-label="访问密码"
               placeholder="请输入访问密码"
-              autoComplete="current-password"
               autoFocus
             />
           </Form.Item>

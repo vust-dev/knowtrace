@@ -1,3 +1,4 @@
+import { Input, InputNumber, Select } from "./Fields";
 import { KnowledgeSharing } from "./KnowledgeSharing";
 import { limits, points } from "./fieldLimits";
 import { useState, type ReactNode } from "react";
@@ -6,12 +7,9 @@ import {
   Button,
   Drawer,
   Empty,
-  Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Radio,
-  Select,
   Spin,
   Tag,
   message,

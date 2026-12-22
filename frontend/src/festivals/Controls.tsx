@@ -1,8 +1,9 @@
+import { Select } from "../Fields";
 import { Celebration } from "./Celebration";
 import { rules } from "./rules";
 import { calendarFor, festivalName } from "./calendar";
 import { useState } from "react";
-import { Button, Popover, Select, Switch } from "antd";
+import { Button, Popover, Switch } from "antd";
 import { Decoration, Greeting, useFestivals } from "./Festivals";
 
 function Motion() {

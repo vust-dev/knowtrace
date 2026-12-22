@@ -1,3 +1,4 @@
+import { Input, DatePicker, Select, NativeTextArea } from "./Fields";
 import { KnowledgeTags } from "./KnowledgeTags";
 import {
   attachmentLink,
@@ -15,13 +16,10 @@ import { Author } from "./Contributions";
 import { useState, useRef, useEffect, useId } from "react";
 import { useBlocker } from "react-router";
 import {
-  Input,
   Typography,
-  DatePicker,
   Dropdown,
   Button,
   Tag,
-  Select,
   Popconfirm,
   Modal,
   Alert,
@@ -1140,7 +1138,7 @@ export function KnowledgeEditor({
       </div>
       <div className="editor" ref={editor}>
         {mode !== "预览" && (
-          <textarea
+          <NativeTextArea
             ref={ref}
             placeholder="使用 Markdown 记录知识，支持粘贴截图…"
             value={value}

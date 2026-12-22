@@ -152,6 +152,8 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
   await guest.goto(url);
   const password = guest.getByPlaceholder("请输入访问密码");
   await expect(password).toBeVisible();
+  await expect(password).toHaveAttribute("autocomplete", "off");
+  await expect(password).toHaveAttribute("data-bwignore", "true");
   for (const width of [1280, 390]) {
     await guest.setViewportSize({ width, height: 850 });
     const input = await guest

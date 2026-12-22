@@ -1,3 +1,4 @@
+import { tablePagination, Input, Select } from "../Fields";
 import { fieldRule, fieldCount } from "../fieldLimits";
 import { ProjectTransfer, type TransferSelection } from "./ProjectTransfer";
 import { useNameForm } from "../useNameForm";
@@ -8,10 +9,8 @@ import { settingsContext } from "./navigation";
 import {
   Button,
   Form,
-  Input,
   Modal,
   Popconfirm,
-  Select,
   Switch,
   Table,
   Tag,
@@ -195,7 +194,7 @@ export function Spaces({ me, spaces }: { me: User; spaces: Item[] }) {
                 rowKey="user_id"
                 dataSource={members}
                 scroll={{ x: 650 }}
-                pagination={{ hideOnSinglePage: true }}
+                pagination={tablePagination(members)}
                 columns={[
                   {
                     title: "成员",

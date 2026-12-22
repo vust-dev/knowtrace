@@ -38,6 +38,8 @@ test("审计分页显示筛选总数、页码、范围和本页条数", async ({
     .click();
   await expect(footer).toContainText("共 23 条 · 第 1–10 条（本页 10 条）");
   const jump = footer.locator(".ant-pagination-options-quick-jumper input");
+  await expect(jump).toHaveAttribute("autocomplete", "off");
+  await expect(jump).toHaveAttribute("data-bwignore", "true");
   await jump.fill("3");
   await jump.press("Enter");
   await expect(footer).toContainText("第 21–23 条");

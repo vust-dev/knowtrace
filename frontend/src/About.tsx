@@ -1,6 +1,7 @@
+import { Input } from "./Fields";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Input, Modal, Spin } from "antd";
+import { Button, Modal, Spin } from "antd";
 import {
   ArrowLeftOutlined,
   ArrowUpOutlined,

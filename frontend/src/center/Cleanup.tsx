@@ -1,16 +1,8 @@
+import { Input, InputNumber } from "../Fields";
 import { beijingTime } from "../datetime";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Spin,
-  Switch,
-  message,
-} from "antd";
+import { Button, Form, Modal, Spin, Switch, message } from "antd";
 import { query, read, report, request } from "../api";
 import type { components } from "../api.generated";
 import { UnsavedSettings } from "./UnsavedSettings";

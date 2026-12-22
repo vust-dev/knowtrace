@@ -1,3 +1,4 @@
+import { Input } from "./Fields";
 /** 工作台知识目录全景视图。历史记录只保留查找条件和节点编号，不缓存标题和正文。 */
 import {
   useLayoutEffect,
@@ -6,7 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { Button, Empty, Input, Spin, Tag, Tooltip } from "antd";
+import { Button, Empty, Spin, Tag, Tooltip } from "antd";
 import {
   DownOutlined,
   RightOutlined,

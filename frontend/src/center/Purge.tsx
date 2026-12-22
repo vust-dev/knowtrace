@@ -1,6 +1,7 @@
+import { Input } from "../Fields";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Descriptions, Input, Modal, Spin, message } from "antd";
+import { Alert, Button, Descriptions, Modal, Spin, message } from "antd";
 import { query, read, report, request, type Item } from "../api";
 import type { components } from "../api.generated";
 
@@ -133,7 +134,6 @@ export function Purge({
           </p>
           <Input
             id="purge-name"
-            autoComplete="off"
             value={name}
             disabled={busy}
             onChange={(e) => setName(e.target.value)}

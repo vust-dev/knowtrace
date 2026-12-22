@@ -1,3 +1,4 @@
+import { tablePagination, Input, Select } from "../Fields";
 import { fieldRule, fieldCount } from "../fieldLimits";
 import { UserAvatar } from "../UserAvatar";
 import { useState } from "react";
@@ -5,9 +6,7 @@ import {
   Button,
   Checkbox,
   Form,
-  Input,
   Modal,
-  Select,
   Popconfirm,
   Table,
   Tag,
@@ -91,6 +90,7 @@ export function Users({ spaces }: { spaces: Item[] }) {
       () => assign(undefined),
     );
   }
+  const rows = users?.filter((u) => u.username.toLowerCase().includes(filter));
   return (
     <>
       <div className="center-tools">
@@ -115,10 +115,8 @@ export function Users({ spaces }: { spaces: Item[] }) {
         rowKey="id"
         loading={!users}
         scroll={{ x: 800 }}
-        pagination={{ hideOnSinglePage: true }}
-        dataSource={users?.filter((u) =>
-          u.username.toLowerCase().includes(filter),
-        )}
+        pagination={tablePagination(rows)}
+        dataSource={rows}
         columns={[
           {
             title: "用户名",
@@ -261,10 +259,10 @@ export function Users({ spaces }: { spaces: Item[] }) {
             name="username"
             rules={[fieldRule("用户名")]}
           >
-            <Input count={fieldCount("用户名")} autoComplete="off" />
+            <Input count={fieldCount("用户名")} />
           </Form.Item>
           <Form.Item label="初始密码" name="password" {...passwordPolicy}>
-            <Input.Password autoComplete="new-password" />
+            <Input.Password />
           </Form.Item>
           <Form.Item name="roleIds" label="所属角色（选填）">
             <Select

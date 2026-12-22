@@ -1,4 +1,5 @@
-import { Alert, Input, Modal, Select, message } from "antd";
+import { Input, Select } from "../Fields";
+import { Alert, Modal, message } from "antd";
 import { useState } from "react";
 import type { components } from "../api.generated";
 import { act, isNameConflict, report, resourceLabels, type Item } from "../api";
@@ -119,7 +120,6 @@ export function ProjectTransfer({
         </label>
         <Input
           id="transfer-confirm"
-          autoComplete="off"
           disabled={pending}
           value={confirmation}
           onChange={(e) => setConfirmation(e.target.value)}

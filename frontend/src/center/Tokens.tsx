@@ -1,3 +1,4 @@
+import { tablePagination, DatePicker, Input, Select } from "../Fields";
 import { fieldRule, fieldCount } from "../fieldLimits";
 import { DATE } from "../datetime";
 import { useState, useRef, useMemo } from "react";
@@ -5,12 +6,9 @@ import {
   Alert,
   Button,
   Checkbox,
-  DatePicker,
   Form,
-  Input,
   Modal,
   Popconfirm,
-  Select,
   Table,
   Tooltip,
   message,
@@ -299,7 +297,7 @@ export function Tokens() {
         loading={!data}
         dataSource={rows}
         scroll={{ x: 1040 }}
-        pagination={{ hideOnSinglePage: true }}
+        pagination={tablePagination(rows)}
         locale={{ emptyText: "暂无有效令牌" }}
         columns={[
           {

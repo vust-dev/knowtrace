@@ -1,13 +1,12 @@
+import { tablePagination, Input, Select } from "../Fields";
 import { fieldRule, fieldCount } from "../fieldLimits";
 import { useState } from "react";
 import {
   Button,
   Form,
-  Input,
   Modal,
   Popconfirm,
   Radio,
-  Select,
   Table,
   Tag,
   Empty,
@@ -22,6 +21,13 @@ export function Roles({ spaces }: { spaces: Item[] }) {
   const [editing, edit] = useState<Role>();
   const owned = spaces.filter((s) => s.role === "owner");
   const [filter, find] = useState("");
+  const rows = roles?.filter((r) =>
+    [
+      r.name,
+      ...users.filter((u) => r.user_ids.includes(u.id)).map((u) => u.username),
+      ...spaces.filter((s) => r.grants[s.id]).map((s) => s.name),
+    ].some((s) => s.toLowerCase().includes(filter)),
+  );
   return (
     <>
       <div className="center-tools">
@@ -47,21 +53,13 @@ export function Roles({ spaces }: { spaces: Item[] }) {
         rowKey="id"
         loading={!roles}
         scroll={{ x: 690 }}
-        pagination={{ hideOnSinglePage: true }}
+        pagination={tablePagination(rows)}
         locale={{
           emptyText: (
             <Empty description="暂无角色，创建角色可批量授予空间权限" />
           ),
         }}
-        dataSource={roles?.filter((r) =>
-          [
-            r.name,
-            ...users
-              .filter((u) => r.user_ids.includes(u.id))
-              .map((u) => u.username),
-            ...spaces.filter((s) => r.grants[s.id]).map((s) => s.name),
-          ].some((s) => s.toLowerCase().includes(filter)),
-        )}
+        dataSource={rows}
         columns={[
           {
             title: "角色名称",

@@ -16,6 +16,8 @@ export async function copyReference(
   // A modal can trap focus, so use its own visible input when available.
   const field = input ?? document.createElement("textarea");
   if (!input) {
+    field.autocomplete = "off";
+    field.dataset.bwignore = "true";
     field.readOnly = true;
     field.value = text;
     field.style.cssText =

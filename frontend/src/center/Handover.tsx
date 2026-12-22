@@ -1,5 +1,6 @@
+import { Select } from "../Fields";
 import { useState } from "react";
-import { Alert, Modal, Select, message } from "antd";
+import { Alert, Modal, message } from "antd";
 import {
   isNameConflict,
   query,

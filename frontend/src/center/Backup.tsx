@@ -1,3 +1,4 @@
+import { Input, InputNumber, Select } from "../Fields";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -5,11 +6,8 @@ import {
   Button,
   Checkbox,
   Form,
-  Input,
-  InputNumber,
   Modal,
   Pagination,
-  Select,
   Space,
   Spin,
   Switch,
@@ -343,7 +341,6 @@ export function Backup({ onDirty }: Props) {
         >
           <Input.Password
             id="dav-password"
-            autoComplete="new-password"
             value={cfg.password ?? ""}
             placeholder={same ? "已设置，留空沿用原密码" : "请输入 WebDAV 密码"}
             onChange={(e) => change({ password: e.target.value })}
@@ -376,7 +373,6 @@ export function Backup({ onDirty }: Props) {
             >
               <Input.Password
                 id="dav-zip-password"
-                autoComplete="new-password"
                 value={password}
                 placeholder={
                   data.settings.encrypted
@@ -400,7 +396,6 @@ export function Backup({ onDirty }: Props) {
             >
               <Input.Password
                 id="dav-zip-confirm"
-                autoComplete="new-password"
                 value={confirmation}
                 placeholder="请再次输入加密密码"
                 onChange={(e) => {

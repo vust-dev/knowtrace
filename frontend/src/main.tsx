@@ -348,6 +348,9 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <ConfigProvider
     locale={zhCN}
+    input={{ autoComplete: "off" }}
+    textArea={{ autoComplete: "off" }}
+    select={{ autoComplete: "off" }}
     theme={{
       token: {
         fontFamily:

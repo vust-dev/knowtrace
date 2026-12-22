@@ -1,3 +1,4 @@
+import { Input, Select } from "./Fields";
 import { limits, points } from "./fieldLimits";
 import { clientId } from "./clientId";
 /** 个人批注的汇总、编辑与处理操作。私有查询离开页面后立即释放。 */
@@ -6,10 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Button,
   Empty,
-  Input,
   Pagination,
   Popconfirm,
-  Select,
   Spin,
   Tag,
   Segmented,

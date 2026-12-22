@@ -1,3 +1,4 @@
+import { Input, InputNumber, Select } from "./Fields";
 import { useState } from "react";
 import {
   Alert,
@@ -5,11 +6,8 @@ import {
   Drawer,
   Empty,
   Form,
-  Input,
-  InputNumber,
   Modal,
   Popconfirm,
-  Select,
   Tag,
   message,
 } from "antd";

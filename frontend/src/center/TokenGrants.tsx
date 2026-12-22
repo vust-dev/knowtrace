@@ -1,5 +1,6 @@
+import { Input } from "../Fields";
 import { useState } from "react";
-import { Button, Drawer, Empty, Input, Tag, Tooltip } from "antd";
+import { Button, Drawer, Empty, Tag, Tooltip } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import type { components } from "../api.generated";
 import type { Level } from "./shared";

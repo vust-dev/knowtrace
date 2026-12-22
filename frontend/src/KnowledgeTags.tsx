@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "./Fields";
 import { useMemo, useState } from "react";
 import type { Doc } from "./api";
 import { fieldError } from "./fieldLimits";
@@ -57,8 +57,6 @@ export function KnowledgeTags({
   return (
     <Select
       mode="multiple"
-      autoComplete="off"
-      components={{ input: <input data-bwignore="true" /> }}
       aria-label="标签（选填）"
       data-ui="knowledge-tags"
       placeholder="标签（选填，回车添加）"
