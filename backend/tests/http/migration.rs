@@ -10,12 +10,14 @@ fn backup() {
     );
     c.post(format!("projects/{p}/context/entries"),json!({"document_id":id(&doc),"base_revision_id":revision(&doc),"strategy":"always","base_version":0}));
     let key = id(&c.file(&p, "报告.md"));
+    let duplicate = id(&c.file(&p, "副本.md"));
     let archive = s.backup();
     let dst = s.dir.path().join("restored");
     snapshot("restore", &dst, &archive);
+    assert_eq!(fs::read(attachment_path(&dst, &key)).unwrap(), b"content");
     assert_eq!(
-        fs::read(dst.join("attachments").join(&key[..2]).join(&key)).unwrap(),
-        b"content"
+        attachment_path(&dst, &key),
+        attachment_path(&dst, &duplicate)
     );
     database(&dst, async |db| {
         for sql in [
@@ -75,6 +77,7 @@ fn portable_instance() {
         json!({"project_id":p,"enabled":true}),
     );
     let a = c.file(&p, "transfer.txt");
+    let duplicate = c.file(&p, "duplicate.txt");
     let mut policy = c.get("system/info");
     policy["attachment_extensions"] = json!([".html", ".custom"]);
     c.put("system/settings", policy);
@@ -140,6 +143,7 @@ fn portable_instance() {
     assert_eq!(snapshot[0]["token_name"], "迁移工具");
     let mut z = zip(c.send("POST", "system/export", V::Null));
     let records = String::from_utf8(member(&mut z, "records.jsonl")).unwrap();
+    assert!(!records.contains("blob_id"));
     assert!(!records.contains("_sqlx_migrations") && !records.contains("[\"sessions\","));
     let mut bad = zip::ZipWriter::new(Cursor::new(vec![]));
     for i in 0..z.len() {
@@ -172,6 +176,7 @@ fn portable_instance() {
     assert!(!dst.file(&id(&a)).exists());
     assert_eq!(target.get("auth/status")["initialized"], false);
     status(restore(package), 200);
+    assert_eq!(dst.file(&id(&a)), dst.file(&id(&duplicate)));
     // 已初始化的实例应在解析上传内容前拒绝还原，避免提前响应与客户端上传竞速。
     let rejected = target.error("POST", "system/restore", V::Null, 409);
     assert_eq!(rejected["message"], "仅未初始化的实例可以还原");
@@ -259,4 +264,53 @@ fn portable_instance() {
         [replacement]
     );
     admin.error("PATCH", old, json!({"is_active":true}), 404);
+}
+
+/// 旧布局中即使只有一个副本损坏也必须停止，修复后可重试；重启清理未提交的孤儿。
+#[test]
+fn legacy_blobs_recover_and_sweep() {
+    let (s, c, _, p) = owner();
+    let first = id(&c.file(&p, "a.txt"));
+    let second = id(&c.file(&p, "b.txt"));
+    let root = s.backup();
+    let legacy = |id: &str| root.join("attachments").join(&id[..2]).join(id);
+    let migrate = || {
+        Command::new(BIN)
+            .current_dir(s.dir.path())
+            .env_clear()
+            .env("KNOWTRACE_DATA", &root)
+            .env("TOKIO_WORKER_THREADS", "2")
+            .arg("migrate")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    fs::write(legacy(&second), "damaged").unwrap();
+    assert!(!migrate());
+    assert_eq!(fs::read(legacy(&first)).unwrap(), b"content");
+    assert!(legacy(&second).exists());
+    database(&root, async |db| {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM attachment_blobs")
+                .fetch_one(db)
+                .await
+                .unwrap(),
+            0
+        );
+    });
+    fs::write(legacy(&second), "content").unwrap();
+    assert!(migrate());
+    let original = attachment_path(&root, &first);
+    assert_eq!(original, attachment_path(&root, &second));
+    assert!(!legacy(&first).exists() && !legacy(&second).exists());
+    let orphan = uuid::Uuid::new_v4().to_string();
+    let dir = root.join("blobs").join(&orphan[..2]);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(&orphan), "orphan").unwrap();
+    fs::write(dir.join("other"), "untouched").unwrap();
+    assert!(migrate());
+    assert!(!dir.join(orphan).exists());
+    assert!(dir.join("other").exists());
+    assert_eq!(fs::read(original).unwrap(), b"content");
 }

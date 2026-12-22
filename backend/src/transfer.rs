@@ -42,6 +42,14 @@ const TABLES: &[&str] = &[
 const FORMAT: &str = "knowtrace-instance-v1";
 const MAX_ROW: u64 = 64 * 1024 * 1024;
 
+/// 旧快照和协作室图片使用逻辑路径，项目原件通过内部物理键读取。
+fn original(data: &Path, a: &V) -> Result<PathBuf> {
+    match a["blob_id"].as_str() {
+        Some(id) => files::blobs::path(data, id),
+        None => files::path(data, a.s("id")),
+    }
+}
+
 fn checked_copy(mut reader: impl Read, mut out: impl Write, a: &V) -> Result<Vec<u8>> {
     let mut buf = [0; 65536];
     let mut sha = Sha256::new();
@@ -133,20 +141,35 @@ async fn snapshot_inner(cfg: &Config, path: &Path, restore: bool, webdav: bool) 
     .fetch_one(&copy)
     .await?
         > 0;
-    let mut files_sql = "SELECT id,size,sha256 FROM attachments".to_string();
+    // 离线快照仍按逻辑 ID 展开，支持旧库和未完成原件迁移的库。
+    let has_blobs = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='attachment_blobs')",
+    )
+    .fetch_one(&copy)
+    .await?;
+    let mut files_sql = if has_blobs {
+        "SELECT id,size,sha256,blob_id FROM attachments"
+    } else {
+        "SELECT id,size,sha256,NULL AS blob_id FROM attachments"
+    }
+    .to_owned();
     if has_images {
-        files_sql.push_str(" UNION ALL SELECT id,size,sha256 FROM room_images");
+        files_sql.push_str(" UNION ALL SELECT id,size,sha256,NULL FROM room_images");
     }
     for row in sqlx::query(&files_sql).fetch_all(&copy).await? {
         let a = db::row_json(row)?;
         let key = a.s("id");
         let dst = files::path(&stage, key)?;
         fs::create_dir_all(dst.parent().unwrap())?;
-        checked_copy(
-            File::open(files::path(&src, key)?)?,
-            File::create_new(dst)?,
-            &a,
-        )?;
+        checked_copy(File::open(original(&src, &a)?)?, File::create_new(dst)?, &a)?;
+    }
+    if has_blobs {
+        sqlx::raw_sql("UPDATE attachments SET blob_id=NULL; DELETE FROM attachment_blobs; DELETE FROM attachment_legacy_cleanup;")
+            .execute(&copy)
+            .await?;
+        if restore {
+            files::blobs::initialize(&copy, &stage).await?;
+        }
     }
     if src.join("share.key").is_file() {
         fs::copy(src.join("share.key"), stage.join("share.key"))?;
@@ -229,7 +252,7 @@ async fn export(c: &mut Ctx) -> Result<V> {
             }
             for row in batch {
                 cursor = row["cursor"].as_i64().context("cursor")?;
-                let mut line = serde_json::to_vec(&(table, row.without(&["cursor"])))?;
+                let mut line = serde_json::to_vec(&(table, row.without(&["cursor", "blob_id"])))?;
                 line.push(b'\n');
                 check(
                     line.len() <= MAX_ROW as usize,
@@ -245,11 +268,11 @@ async fn export(c: &mut Ctx) -> Result<V> {
     }
     for a in rows!(
         c,
-        "SELECT id,size,sha256 FROM attachments UNION ALL SELECT id,size,sha256 FROM room_images"
+        "SELECT id,size,sha256,blob_id FROM attachments UNION ALL SELECT id,size,sha256,NULL FROM room_images"
     ) {
         let key = a.s("id");
         z.start_file(format!("attachments/{key}"), files::options())?;
-        checked_copy(File::open(files::path(&c.cfg.data, key)?)?, &mut z, &a)?;
+        checked_copy(File::open(original(&c.cfg.data, &a)?)?, &mut z, &a)?;
     }
     z.start_file("manifest.json", files::options())?;
     serde_json::to_writer(
@@ -283,6 +306,10 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
         )?;
     }
     match table {
+        "attachments" => {
+            // 迁移包不得指定内部物理键，校验实际内容后重新建立项目内关联。
+            valid(obj.insert("blob_id".into(), V::Null).is_none())?;
+        }
         "documents" => {
             obj.entry("sort_order").or_insert(json!(0));
         }
@@ -542,17 +569,32 @@ async fn import(c: &mut Ctx, file: &NamedTempFile) -> Result<V> {
     // 缺少稳定操作人 ID 的旧记录仅供管理员审计，不按同名账号补认。
     let attachments = rows!(
         c,
-        "SELECT id,size,sha256,original_filename,content_type FROM attachments UNION ALL SELECT id,size,sha256,original_filename,content_type FROM room_images"
+        "SELECT id,size,sha256,original_filename,content_type,project_id FROM attachments UNION ALL SELECT id,size,sha256,original_filename,content_type,NULL FROM room_images"
     );
     valid(z.len() == attachments.len() + 2)?;
     for a in attachments {
         let id = a.s("id");
-        let target = files::path(&c.cfg.data, id)?;
-        fs::create_dir_all(target.parent().unwrap())?;
-        let out = File::create_new(&target)?;
-        c.files.added.push(target);
-        let head = checked_copy(z.by_name(&format!("attachments/{id}"))?, out, &a)?;
+        let temp = NamedTempFile::new_in(&c.cfg.data)?;
+        let head = checked_copy(z.by_name(&format!("attachments/{id}"))?, temp.reopen()?, &a)?;
         valid(files::mime(a.s("original_filename"), &head)? == a["content_type"])?;
+        if let Some(project) = a["project_id"].as_str() {
+            let blob = files::blobs::store(
+                &mut c.tx,
+                &mut c.files,
+                &c.cfg.data,
+                project,
+                a.s("sha256"),
+                a["size"].as_i64().context("attachment size")?,
+                temp.path(),
+            )
+            .await?;
+            exec!(c, "UPDATE attachments SET blob_id=? WHERE id=?", blob, id);
+        } else {
+            let target = files::path(&c.cfg.data, id)?;
+            fs::create_dir_all(target.parent().unwrap())?;
+            fs::hard_link(temp.path(), &target)?;
+            c.files.added.push(target);
+        }
     }
     valid(
         count!(

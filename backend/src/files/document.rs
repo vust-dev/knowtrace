@@ -88,19 +88,16 @@ fn basename(title: &str, id: &str, number: i64) -> String {
 
 /// 包内名称与磁盘路径独立，原始文件名仅提供经过校验的扩展名。
 struct Asset {
+    blob: String,
     entry: String,
     bytes: u64,
     sha256: String,
 }
 
 /// 边写边校验，文件缺失、被截断或内容变化时放弃整个压缩包。
-fn append_asset(
-    zip: &mut ZipWriter<&mut std::fs::File>,
-    data: &Path,
-    id: &str,
-    asset: Asset,
-) -> Result<()> {
-    let mut input = std::fs::File::open(path(data, id)?).map_err(|_| error(409, UNAVAILABLE))?;
+fn append_asset(zip: &mut ZipWriter<&mut std::fs::File>, data: &Path, asset: Asset) -> Result<()> {
+    let mut input = std::fs::File::open(blobs::path(data, &asset.blob)?)
+        .map_err(|_| error(409, UNAVAILABLE))?;
     zip.start_file(asset.entry, options())?;
     let mut sha = Sha256::new();
     let mut remaining = asset.bytes;
@@ -145,7 +142,7 @@ pub async fn prepare(app: &App, i: &Input, source: &RequestSource) -> Result<Pre
     if !ids.is_empty() {
         for a in rows!(
             c,
-            "SELECT id,original_filename,size,sha256 FROM attachments
+            "SELECT id,blob_id,original_filename,size,sha256 FROM attachments
             WHERE project_id=? AND draft_id IS NULL AND id IN (SELECT value FROM json_each(?))",
             i.body.s("project_id"),
             serde_json::to_string(&ids)?
@@ -162,6 +159,7 @@ pub async fn prepare(app: &App, i: &Input, source: &RequestSource) -> Result<Pre
                 })
                 .unwrap_or("bin");
             let asset = Asset {
+                blob: a.s("blob_id").to_owned(),
                 entry: format!("attachments/{key}.{ext}"),
                 bytes: a["size"].as_u64().context("attachment size")?,
                 sha256: a.s("sha256").to_owned(),
@@ -195,8 +193,8 @@ pub async fn prepare(app: &App, i: &Input, source: &RequestSource) -> Result<Pre
             let mut zip = ZipWriter::new(&mut file);
             zip.start_file(format!("{name}.md"), options())?;
             zip.write_all(text.as_bytes())?;
-            for (id, asset) in assets {
-                append_asset(&mut zip, &cfg.data, &id, asset)?;
+            for asset in assets.into_values() {
+                append_asset(&mut zip, &cfg.data, asset)?;
             }
             zip.finish()?;
             "zip"

@@ -253,3 +253,107 @@ fn configurable_extensions_only_gate_new_uploads() {
         result["attachment_extensions"]
     );
 }
+
+/// 并发同名和异名上传只写一个项目原件，文件名、权限与删除仍以逻辑 ID 为准。
+#[test]
+fn project_blob_lifecycle() {
+    let (s, c, w, p) = owner();
+    let copies = std::thread::scope(|scope| {
+        let jobs: Vec<_> = (0..8)
+            .map(|i| {
+                let c = &c;
+                let p = &p;
+                scope.spawn(move || c.file(p, if i % 2 == 0 { "a.txt" } else { "b.txt" }))
+            })
+            .collect();
+        jobs.into_iter()
+            .map(|job| job.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    let ids: std::collections::HashSet<_> = copies.iter().map(id).collect();
+    assert_eq!(ids.len(), copies.len());
+    let original = s.file(&id(&copies[0]));
+    for a in &copies {
+        assert!(a.get("blob_id").is_none());
+        assert_eq!(s.file(&id(a)), original);
+    }
+    database(&s.root(), async |db| {
+        let info:(i64,String,i64,String)=sqlx::query_as("SELECT count(*),typeof(sha256),length(sha256),lower(hex(sha256)) FROM attachment_blobs").fetch_one(db).await.unwrap();
+        assert_eq!(info, (1, "blob".into(), 32, digest("content")));
+    });
+    let different = decode(c.upload(format!("projects/{p}/attachments"), "a.txt", b"changed"));
+    assert_ne!(s.file(&id(&different)), original);
+    let foreign = c.file(&c.project(&w), "a.txt");
+    assert_ne!(s.file(&id(&foreign)), original);
+    for a in &copies[..7] {
+        c.delete(format!("attachments/{}", id(a)));
+        c.error(
+            "GET",
+            format!("attachments/{}/content", id(a)),
+            V::Null,
+            404,
+        );
+        assert!(original.exists());
+    }
+    let last = id(&copies[7]);
+    assert_eq!(
+        success(c.send("GET", format!("attachments/{last}/content"), V::Null))
+            .bytes()
+            .unwrap(),
+        "content"
+    );
+    c.delete(format!("attachments/{last}"));
+    assert!(!original.exists());
+    assert_eq!(fs::read(s.file(&id(&foreign))).unwrap(), b"content");
+    assert_eq!(fs::read(s.file(&id(&different))).unwrap(), b"changed");
+}
+
+/// 最后一条关联删除与同内容重新上传交错，旧事务的文件清理不能误删新原件。
+#[test]
+fn blob_upload_races_last_delete() {
+    let (s, c, _, p) = owner();
+    let mut current = c.file(&p, "first.txt");
+    for _ in 0..5 {
+        let old = s.file(&id(&current));
+        let url = format!("attachments/{}", id(&current));
+        current = std::thread::scope(|scope| {
+            scope.spawn(|| c.delete(url));
+            c.file(&p, "next.txt")
+        });
+        let new = s.file(&id(&current));
+        assert_eq!(fs::read(&new).unwrap(), b"content");
+        assert!(old == new || !old.exists());
+    }
+}
+
+/// 模拟已经写入磁盘、尚未完成逻辑记录插入时的数据库失败。
+#[test]
+fn failed_upload_keeps_shared_blob_and_discards_new_file() {
+    let (s, c, _, p) = owner();
+    let original = s.file(&id(&c.file(&p, "keep.txt")));
+    database(&s.root(), async |db| {
+        sqlx::query("CREATE TRIGGER fail_attachment BEFORE INSERT ON attachments BEGIN SELECT RAISE(ABORT,'test rollback'); END").execute(db).await.unwrap();
+    });
+    for content in ["content", "new"] {
+        status(
+            c.upload(format!("projects/{p}/attachments"), "fail.txt", content),
+            500,
+        );
+    }
+    assert_eq!(fs::read(&original).unwrap(), b"content");
+    let files: Vec<_> = fs::read_dir(s.root().join("blobs"))
+        .unwrap()
+        .flat_map(|dir| fs::read_dir(dir.unwrap().path()).unwrap())
+        .map(|f| f.unwrap().path())
+        .collect();
+    assert_eq!(files, [original]);
+    database(&s.root(), async |db| {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM attachment_blobs")
+                .fetch_one(db)
+                .await
+                .unwrap(),
+            1
+        );
+    });
+}

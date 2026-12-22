@@ -84,7 +84,7 @@ pub async fn article(c: &mut Ctx, i: &Input) -> Result<V> {
     let ids: Vec<_> = ids.collect();
     let rows = rows!(
         c,
-        "SELECT id,original_filename,content_type,size FROM attachments WHERE project_id=? AND draft_id IS NULL AND content_type LIKE 'image/%' AND id IN (SELECT value FROM json_each(?))",
+        "SELECT id,blob_id,original_filename,content_type,size FROM attachments WHERE project_id=? AND draft_id IS NULL AND content_type LIKE 'image/%' AND id IN (SELECT value FROM json_each(?))",
         project,
         json!(ids).to_string()
     );
@@ -95,7 +95,7 @@ pub async fn article(c: &mut Ctx, i: &Input) -> Result<V> {
         .map(|(index, id)| {
             let mut item = by_id
                 .get(id.as_str())
-                .map_or_else(|| json!({}), |a| (*a).clone());
+                .map_or_else(|| json!({}), |a| (*a).clone().without(&["blob_id"]));
             item["available"] = json!(by_id.contains_key(id.as_str()));
             item["position"] = json!(index + 1);
             item
@@ -116,7 +116,7 @@ pub async fn prepare(c: &mut Ctx, project: &str, content: &str) -> Result<()> {
     }
     let rows = rows!(
         c,
-        "SELECT id FROM attachments WHERE project_id=? AND draft_id IS NULL AND content_type LIKE 'image/%' AND id IN (SELECT value FROM json_each(?))",
+        "SELECT id,blob_id FROM attachments WHERE project_id=? AND draft_id IS NULL AND content_type LIKE 'image/%' AND id IN (SELECT value FROM json_each(?))",
         project,
         json!(ids).to_string()
     );
@@ -130,7 +130,10 @@ pub async fn sizes(data: PathBuf, rows: Vec<V>) -> Result<V> {
         let mut sizes = json!({});
         for row in rows {
             let id = row.s("id");
-            if let Some(size) = path(&data, id).ok().and_then(dimensions) {
+            if let Some(size) = blobs::path(&data, row.s("blob_id"))
+                .ok()
+                .and_then(dimensions)
+            {
                 sizes[id] = json!(size)
             }
         }
@@ -228,7 +231,7 @@ pub async fn download(data: &Path, a: &V, i: &Input) -> Result<Response> {
     else {
         return response(data, a);
     };
-    let path = path(data, a.s("id"))?;
+    let path = blobs::path(data, a.s("blob_id"))?;
     if !path.is_file() {
         return Err(error(404, "附件不存在"));
     }

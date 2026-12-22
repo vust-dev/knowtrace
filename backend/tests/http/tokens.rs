@@ -514,6 +514,7 @@ fn document_image_scope() {
     read.error("GET", &pic, V::Null, 403);
     let (token, ai) = grant(&c, json!({"project_ids":[p],"scopes":["doc:image"]}));
     let list = ai.get(&index);
+    assert!(!list.to_string().contains("blob_id"));
     assert_eq!(list["items"].as_array().unwrap().len(), 4);
     assert_eq!(list["items"][1]["available"], false);
     assert_eq!(list["image_sizes"][id(&a)], json!([16, 10]));

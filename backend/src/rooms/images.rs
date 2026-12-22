@@ -127,11 +127,17 @@ pub(super) async fn copy(c: &mut Ctx, i: &Input, id: &str, positions: Option<&st
         "不符合当前附件限制",
     )?;
     let key = uid();
-    let dst = files::path(&c.cfg.data, &key)?;
-    std::fs::create_dir_all(dst.parent().unwrap())?;
-    std::fs::hard_link(files::path(&c.cfg.data, id)?, &dst)?;
-    c.files.added.push(dst);
-    c.insert("attachments",json!({"id":key,"project_id":i.id,"created_by":c.me["id"],"original_filename":name,"content_type":a["content_type"],"size":a["size"],"sha256":a["sha256"]})).await?;
+    let blob = files::blobs::store(
+        &mut c.tx,
+        &mut c.files,
+        &c.cfg.data,
+        &i.id,
+        a.s("sha256"),
+        a["size"].as_i64().context("image size")?,
+        &files::path(&c.cfg.data, id)?,
+    )
+    .await?;
+    c.insert("attachments",json!({"id":key,"blob_id":blob,"project_id":i.id,"created_by":c.me["id"],"original_filename":name,"content_type":a["content_type"],"size":a["size"],"sha256":a["sha256"]})).await?;
     c.index("attachment", &key, name).await?;
     c.audit("attachment_uploaded", name, &key).await?;
     Ok(json!({"id":key,"url":format!("/api/v1/attachments/{key}/content")}))

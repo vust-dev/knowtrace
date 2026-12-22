@@ -1,3 +1,4 @@
+pub mod blobs;
 pub mod document;
 pub mod preview;
 use super::*;
@@ -239,14 +240,25 @@ pub async fn referenced(
 }
 
 pub async fn remove_project_attachments(c: &mut Ctx, project_id: &str) -> Result<()> {
-    let ids = sqlx::query_scalar::<_, String>("SELECT id FROM attachments WHERE project_id=?1 UNION ALL SELECT i.id FROM room_images i JOIN rooms r ON r.id=i.room_id WHERE r.project_id=?1")
-        .bind(project_id)
-        .fetch_all(&mut *c.tx)
-        .await?;
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT i.id FROM room_images i JOIN rooms r ON r.id=i.room_id WHERE r.project_id=?1",
+    )
+    .bind(project_id)
+    .fetch_all(&mut *c.tx)
+    .await?;
     for id in ids {
         c.files.deleted.push(path(&c.cfg.data, &id)?);
     }
     exec!(c, "DELETE FROM attachments WHERE project_id=?", project_id);
+    for blob in rows!(
+        c,
+        "DELETE FROM attachment_blobs WHERE project_id=? RETURNING id",
+        project_id
+    ) {
+        c.files
+            .deleted
+            .push(blobs::path(&c.cfg.data, blob.s("id"))?);
+    }
     Ok(())
 }
 
@@ -254,7 +266,11 @@ pub async fn remove_project_attachments(c: &mut Ctx, project_id: &str) -> Result
 pub async fn remove(c: &mut Ctx, a: &V, direct: bool) -> Result<()> {
     let id = a.s("id");
     exec!(c, "DELETE FROM search_index WHERE resource=?", id);
-    exec!(c, "DELETE FROM attachments WHERE id=?", id);
+    let deleted = one!(
+        c,
+        "DELETE FROM attachments WHERE id=? RETURNING blob_id",
+        id
+    );
     if direct && a["draft_id"].is_null() {
         c.audit("attachment_deleted", a.s("original_filename"), id)
             .await?;
@@ -262,7 +278,7 @@ pub async fn remove(c: &mut Ctx, a: &V, direct: bool) -> Result<()> {
         c.audit_only("attachment_deleted", a.s("original_filename"), id)
             .await?;
     }
-    c.files.deleted.push(path(&c.cfg.data, id)?);
+    blobs::release(c, deleted.s("blob_id")).await?;
     Ok(())
 }
 
@@ -306,7 +322,12 @@ fn stream(file: std::fs::File, name: &str, mime: &str) -> Result<Response> {
 }
 
 pub fn response(data: &Path, a: &V) -> Result<Response> {
-    let file = std::fs::File::open(path(data, a.s("id"))?).map_err(|_| error(404, "附件不存在"))?;
+    let target = if a.get("blob_id").is_some() {
+        blobs::path(data, a.s("blob_id"))?
+    } else {
+        path(data, a.s("id"))?
+    };
+    let file = std::fs::File::open(target).map_err(|_| error(404, "附件不存在"))?;
     stream(file, a.s("original_filename"), a.s("content_type"))
 }
 
@@ -329,12 +350,14 @@ async fn export(c: &mut Ctx, id: &str, history: bool) -> Result<V> {
     let mut docs = vec![];
     let mut attached = HashSet::new();
     let mut refs = HashMap::new();
+    let mut originals = HashMap::new();
     for a in rows!(
         c,
-        "SELECT id,original_filename FROM attachments WHERE project_id=? AND draft_id IS NULL",
+        "SELECT id,original_filename,blob_id FROM attachments WHERE project_id=? AND draft_id IS NULL",
         id
     ) {
         let key = a.s("id");
+        originals.insert(key.to_owned(), a.s("blob_id").to_owned());
         let name = clean(a.s("original_filename"));
         refs.insert(
             key.to_owned(),
@@ -403,7 +426,10 @@ async fn export(c: &mut Ctx, id: &str, history: bool) -> Result<V> {
     }
     for key in attached {
         z.start_file(&refs[&key], options())?;
-        std::io::copy(&mut std::fs::File::open(path(&c.cfg.data, &key)?)?, &mut z)?;
+        std::io::copy(
+            &mut std::fs::File::open(blobs::path(&c.cfg.data, &originals[&key])?)?,
+            &mut z,
+        )?;
     }
     z.start_file("manifest.json", options())?;
     serde_json::to_writer_pretty(&mut z, &json!({"name": p["name"],"documents": docs}))?;
@@ -442,10 +468,16 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
             )?;
             let ty = mime(&f.name, &f.head)?;
             let key = uid();
-            let dest = path(&c.cfg.data, &key)?;
-            std::fs::create_dir_all(dest.parent().unwrap())?;
-            std::fs::hard_link(f.file.path(), &dest)?;
-            c.files.added.push(dest);
+            let blob = blobs::store(
+                &mut c.tx,
+                &mut c.files,
+                &c.cfg.data,
+                id,
+                &f.sha,
+                f.size,
+                f.file.path(),
+            )
+            .await?;
             let mut a = c
                 .insert(
                     "attachments",
@@ -457,11 +489,12 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
                         "original_filename": f.name,
                         "size": f.size,
                         "content_type": ty,
+                        "blob_id": blob,
                         "sha256": f.sha
                     }),
                 )
                 .await?
-                .without(&["draft_id"]);
+                .without(&["draft_id", "blob_id"]);
             if p["draft_id"].is_null() {
                 c.index("attachment", &key, &f.name).await?;
                 c.audit("attachment_uploaded", &f.name, &key).await?;

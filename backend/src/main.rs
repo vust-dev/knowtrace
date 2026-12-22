@@ -250,6 +250,11 @@ impl Input {
 
 async fn connect(cfg: &Config) -> Result<SqlitePool> {
     std::fs::create_dir_all(&cfg.data)?;
+    // 缺失数据库时原件目录可能来自尚未完成的恢复，禁止按空库扫描孤儿。
+    anyhow::ensure!(
+        cfg.data.join("knowtrace.db").try_exists()? || !cfg.data.join("blobs").try_exists()?,
+        "存在附件原件目录但缺少数据库，请先恢复完整备份"
+    );
     let opts = SqliteConnectOptions::new()
         .filename(cfg.data.join("knowtrace.db"))
         .collation("kt_name", names::compare)
@@ -262,6 +267,7 @@ async fn connect(cfg: &Config) -> Result<SqlitePool> {
         .connect_with(opts)
         .await?;
     migrations::run(&pool).await?;
+    files::blobs::initialize(&pool, &cfg.data).await?;
     Ok(pool)
 }
 

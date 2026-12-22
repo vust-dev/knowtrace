@@ -99,7 +99,7 @@ impl Server {
     }
 
     fn file(&self, key: &str) -> PathBuf {
-        self.root().join("attachments").join(&key[..2]).join(key)
+        attachment_path(&self.root(), key)
     }
 
     fn client(&self) -> Api {
@@ -125,6 +125,22 @@ impl Server {
         let dst = self.dir.path().join("backup");
         snapshot("backup", &self.root(), &dst);
         dst
+    }
+}
+
+/// 查找实际原件，便于断言磁盘内容和模拟文件损坏。
+fn attachment_path(root: &Path, key: &str) -> PathBuf {
+    let blob = database(root, async |db| {
+        sqlx::query_scalar::<_, String>("SELECT blob_id FROM attachments WHERE id=?")
+            .bind(key)
+            .fetch_optional(db)
+            .await
+            .unwrap()
+    });
+    if let Some(blob) = blob {
+        root.join("blobs").join(&blob[..2]).join(blob)
+    } else {
+        root.join("attachments").join(&key[..2]).join(key)
     }
 }
 

@@ -771,6 +771,8 @@ async fn run(
         account.get_or_init(|| user_id.to_owned());
     }
     if result.is_ok() || c.commit_failure {
+        // 提交已交给 SQLite 后即使请求被取消也不能再删除原件。失败的孤儿由启动扫描回收。
+        c.files.added.clear();
         c.tx.commit().await?;
         c.files.finish();
     }
