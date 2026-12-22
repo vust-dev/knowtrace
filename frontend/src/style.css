@@ -181,6 +181,8 @@ header .ant-select {
   flex: 1;
 }
 aside {
+  position: relative;
+  isolation: isolate;
   background: #f7f9f8;
   width: 255px;
   display: flex;

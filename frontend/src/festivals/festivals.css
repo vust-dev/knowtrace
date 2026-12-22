@@ -44,9 +44,18 @@ header:has(.festival-trim) {
   margin-left: 0;
 }
 aside > .festival-scene {
+  /* 在侧栏底色与目录之间绘制水印，不占用目录的滚动空间。 */
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 8px;
   width: min(90%, 176px);
-  margin: 12px auto 0;
-  flex: none;
+  margin-inline: auto;
+}
+@media screen and (height > 740px) {
+  aside:has(> .festival-scene) .tree-label {
+    color: #d6c3c6;
+    mix-blend-mode: difference;
+  }
 }
 .festival-options {
   max-width: 250px;
@@ -211,7 +220,7 @@ aside > .festival-scene {
     width: 100%;
   }
 }
-@media (max-height: 660px) {
+@media (max-height: 740px) {
   aside > .festival-scene {
     display: none;
   }

@@ -58,6 +58,7 @@ test("按服务端时间跨零点切换，访客可关闭，分享页面不加�
 
 test("账号偏好、关闭当次与恢复，在新页面中保持一致", async ({ page }) => {
   await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   let time = "2027-02-05T04:00:00Z";
   await clock(page, () => time);
   await page.goto("/#/library");
@@ -66,6 +67,9 @@ test("账号偏好、关闭当次与恢复，在新页面中保持一致", async
     "data-theme",
     "spring",
   );
+  const tree = page.locator('[data-ui="knowledge-tree"]');
+  await expect(tree).toBeVisible();
+  const decoratedBounds = await tree.boundingBox();
   await toggle.click();
   const motion = page.getByRole("combobox", { name: "节日动画" });
   const choose = async (label: string) => {
@@ -80,6 +84,8 @@ test("账号偏好、关闭当次与恢复，在新页面中保持一致", async
   await expect(page.locator(".festival-shower")).toHaveCount(0);
   await page.getByText("关闭本次节日氛围").click();
   await expect(toggle).toHaveCount(0);
+  await expect(page.locator("aside .festival-scene")).toHaveCount(0);
+  expect(await tree.boundingBox()).toEqual(decoratedBounds);
   time = "2027-02-10T07:00:00Z";
   await page.reload();
   await expect(page.locator(".account")).toBeVisible();
