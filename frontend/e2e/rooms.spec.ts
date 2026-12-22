@@ -344,7 +344,7 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
 test("退出后归档、恢复和永久删除", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/rooms");
-  const name = "短期讨论" + Date.now();
+  const name = "短期讨论" + Date.now() + "联调".repeat(16);
   await page.getByRole("button", { name: "新建协作室" }).click();
   await page.getByLabel("协作室名称").fill(name);
   await page.getByText("创建并加入").click();
@@ -364,6 +364,22 @@ test("退出后归档、恢复和永久删除", async ({ page }) => {
   };
   await act("退出协作室");
   await expect(page.getByText("加入协作室", { exact: true })).toBeVisible();
+  const title = page.locator('[data-ui="room-entry-title"]');
+  const viewport = page.viewportSize()!;
+  for (const size of [viewport, { width: 360, height: 740 }]) {
+    await page.setViewportSize(size);
+    const row = (await title.boundingBox())!;
+    const heading = (await title.getByRole("heading", { name }).boundingBox())!;
+    const menu = (await title.getByLabel("协作室操作").boundingBox())!;
+    expect(heading.x + heading.width / 2).toBeCloseTo(row.x + row.width / 2, 0);
+    expect(menu.y + menu.height / 2).toBeCloseTo(
+      heading.y + heading.height / 2,
+      0,
+    );
+    expect(menu.x).toBeGreaterThan(heading.x + heading.width);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(row.x + row.width);
+  }
+  await page.setViewportSize(viewport);
   await act("归档协作室");
   await expect(page.getByText("加入并查看历史")).toBeVisible();
   await expect(

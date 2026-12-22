@@ -163,8 +163,10 @@ export default function Rooms(props: Props) {
           ) : (
             <div className="rooms-enter">
               <CommentOutlined />
-              <h2>{current.name}</h2>
-              <RoomMenu key={current.id} room={current} ctx={props} />
+              <div data-ui="room-entry-title">
+                <h2>{current.name}</h2>
+                <RoomMenu key={current.id} room={current} ctx={props} />
+              </div>
               <p>
                 项目成员加入后可以查看全部历史消息。请勿发送凭证和私密资料。
               </p>

@@ -41,12 +41,31 @@
 }
 .rooms-enter {
   align-self: center;
+  max-height: 100%;
+  overflow: auto;
   text-align: center;
   padding: 24px;
 }
 .rooms-enter > .anticon {
   font-size: 42px;
   color: #15806a;
+}
+/* 两侧等宽，操作菜单的显示与隐藏都不会改变名称的中心位置。 */
+[data-ui="room-entry-title"] {
+  display: grid;
+  grid-template-columns: minmax(28px, 1fr) minmax(0, max-content) minmax(
+      28px,
+      1fr
+    );
+  align-items: center;
+  justify-items: start;
+  column-gap: 6px;
+  margin-top: 16px;
+}
+[data-ui="room-entry-title"] h2 {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .rooms-chat {
   display: flex;
