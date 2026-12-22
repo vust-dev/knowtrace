@@ -69,8 +69,12 @@ jobs:
           git archive --format=zip --output="$archive" HEAD:skills knowtrace
           dest=$(mktemp -d)
           unzip -q "$archive" -d "$dest"
-          for file in SKILL.md LICENSE manifest.json agents/openai.yaml scripts/knowtrace.py; do
+          for file in SKILL.md LICENSE manifest.json agents/openai.yaml scripts/knowtrace.py \
+            references/{documents,images,rooms,annotations,memory,workspaces,versioning}.md; do
             test -s "$dest/knowtrace/$file"
+            if [[ "$file" == references/* ]]; then
+              grep -Fq "($file)" "$dest/knowtrace/SKILL.md"
+            fi
           done
           python3 "$dest/knowtrace/scripts/knowtrace.py" --version | grep -Fx "KnowTrace Skill ${TAG#v}"
 
