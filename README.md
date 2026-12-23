@@ -16,6 +16,10 @@
   <a href="#快速开始">快速开始</a>　·　<a href="skills/knowtrace/SKILL.md">KnowTrace Skill</a>　·　<a href="https://hub.docker.com/r/guowenju/knowtrace">Docker Hub</a>　·　<a href="CHANGELOG.md">版本日志</a>　·　<a href="LICENSE">AGPL-3.0-only 许可</a>
 </p>
 
+<p align="center">
+  💬 知迹官方 QQ 交流群：<strong>7633392</strong>
+</p>
+
 ![知迹 Web 登录页，左侧为知识卡片插画，右侧为登录表单](docs/assets/login.png)
 
 ## 半年后，还能找到当时的答案
