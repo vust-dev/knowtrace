@@ -1,5 +1,6 @@
 mod activity;
 mod drafts;
+mod search;
 mod tree;
 use super::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -83,6 +84,7 @@ async fn backlinks(c: &mut Ctx, id: &str) -> Result<V> {
     ))
 }
 
+/// 先按权限和全部关键词过滤、排序、分页，再为当前页生成摘要。
 async fn search(c: &mut Ctx, p: &V) -> Result<V> {
     let q = p.s("q");
     let mut scope = p.s("scope");
@@ -106,43 +108,63 @@ async fn search(c: &mut Ctx, p: &V) -> Result<V> {
             project = None
         }
     }
-    let long = q.chars().count() >= 3;
-    let sql = include_str!("search.sql").replace(
-        "{condition}",
-        if long {
-            "search_index MATCH ?10"
-        } else {
-            "instr(lower(s.body),lower(?1))>0"
-        },
-    );
-    let mut stmt = sqlx::query(&sql).bind(q).bind(c.me.s("id")).bind(
-        c.token
-            .is_object()
-            .then(|| c.token["project_ids"].to_string()),
-    );
+    let terms = search::terms(q);
+    if terms.is_empty() {
+        return Ok(json!([]));
+    }
+    let (fts, short) = search::condition(&terms);
+    let sql = include_str!("search.sql")
+        .replace(
+            "{condition}",
+            if fts.is_empty() {
+                "1"
+            } else {
+                "search_index MATCH ?10"
+            },
+        )
+        .replace(
+            "{rank}",
+            if fts.is_empty() {
+                "length(s.body)"
+            } else {
+                "s.rank"
+            },
+        );
+    let mut stmt = sqlx::query(&sql)
+        .bind(terms.concat())
+        .bind(c.me.s("id"))
+        .bind(
+            c.token
+                .is_object()
+                .then(|| c.token["project_ids"].to_string()),
+        );
     stmt = stmt.bind(workspace).bind(project);
     for k in ["kind", "status", "tag"] {
         stmt = stmt.bind(p[k].as_str());
     }
     stmt = stmt.bind(p["offset"].as_i64().unwrap_or(0));
-    if long {
-        stmt = stmt.bind(format!("\"{}\"", q.replace('"', "\"\"")));
-    }
-    if !long {
-        stmt = stmt.bind(Option::<String>::None);
-    }
+    stmt = stmt.bind(fts);
     let ids = matches!(scope, "related" | "public")
         .then(|| json!(allowed.keys().collect::<Vec<_>>()).to_string());
     stmt = stmt
         .bind(ids)
         .bind((scope == "related").then(|| p.s("project_id")))
         .bind(if scope.is_empty() { 100 } else { 10 })
-        .bind(p["active_documents_only"] == true);
+        .bind(p["active_documents_only"] == true)
+        .bind(json!(terms).to_string())
+        .bind(json!(short).to_string())
+        .bind(terms.join(" "));
+    let matcher = search::matcher(&terms);
+    // 逐行截取摘要，避免整页长文随结果一起驻留内存。
     let mut hits = stmt
+        .map(|row| {
+            let mut hit = db::row_json(row)?;
+            hit["excerpt"] = json!(search::excerpt(hit.s("excerpt"), &matcher, terms.len()));
+            Ok(hit)
+        })
         .fetch_all(&mut *c.tx)
         .await?
         .into_iter()
-        .map(db::row_json)
         .collect::<Result<Vec<_>>>()?;
     for hit in &mut hits {
         if let Some(folder) = hit["folder_id"].as_str() {

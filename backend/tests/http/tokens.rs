@@ -112,6 +112,7 @@ fn project_scope_and_drafts() {
     );
     let results = h.get("search?q=隔离测试");
     assert_eq!(list(&results).len(), 2);
+    assert_eq!(h.get("search?q=隔离%20测试"), results);
     for k in [&p, &other] {
         find(&results, "project_id", k);
     }

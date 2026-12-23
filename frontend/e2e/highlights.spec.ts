@@ -117,7 +117,16 @@ test("历史版本仅匹配展开的正文，切换版本后更新", async ({ pa
     .locator(".ant-select-item-option-content")
     .filter({ hasText: "历史版本" })
     .click();
-  await page.locator(".entryRow button").filter({ hasText: "R1" }).click();
+  const previous = page
+    .locator('[data-ui="search-result"]')
+    .filter({ hasText: "R1" });
+  await expect(previous.locator('[data-slot="result-kind"]')).toHaveText(
+    "历史版本",
+  );
+  await expect(previous.locator('[data-slot="result-meta"]')).toContainText(
+    "路径：根目录",
+  );
+  await previous.getByRole("button").click();
   await expect(page.locator(".search-position")).toContainText("1 / 2");
   expect(await ranges(page)).toHaveLength(2);
   await page.locator(".revision-list button").filter({ hasText: "R2" }).click();
@@ -145,6 +154,14 @@ test("备忘和附件名匹配，不标记项目标签", async ({ page }) => {
   expect(file.ok()).toBeTruthy();
   await page.goto(search("kt42"));
   await expect(page.locator(".entryRow")).toHaveCount(2);
+  await expect(page.locator('[data-slot="result-kind"]')).toHaveText([
+    /备忘录|附件/,
+    /备忘录|附件/,
+  ]);
+  await expect(page.locator('[data-slot="result-meta"]')).toHaveText([
+    /^项目：[^：]+$/,
+    /^项目：[^：]+$/,
+  ]);
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -158,4 +175,47 @@ test("备忘和附件名匹配，不标记项目标签", async ({ page }) => {
       ),
     )
     .toEqual(["P", "P", "P", "SPAN", "SPAN"]);
+});
+
+test("多词与精确短语按正文顺序高亮并跳转", async ({ page }) => {
+  const doc = await create(
+    page,
+    "原件回收说明",
+    "附件和 base id，附件。base other id",
+  );
+  await page.goto(search('原件 "base id" 附件'));
+  await expect
+    .poll(() => ranges(page))
+    .toEqual(["原件", "原件", "附件", "base id", "附件"]);
+  await page.getByRole("button", { name: /原件回收说明/ }).click();
+  await expect(page).toHaveURL("/#/doc/" + doc.id);
+  await expect.poll(() => ranges(page, "knowtrace-current")).toEqual(["附件"]);
+  await page.getByLabel("下一个匹配").click();
+  await expect
+    .poll(() => ranges(page, "knowtrace-current"))
+    .toEqual(["base id"]);
+});
+
+test("文章标题和类型在前，未标注版本时仅展示项目和目录", async ({ page }) => {
+  await create(page, "检索布局验证" + "LongTitle".repeat(9), "布局测试");
+  await page.goto(search("检索布局验证"));
+  const result = page.locator('[data-ui="search-result"]');
+  await expect(
+    result.locator('[data-slot="result-heading"] button'),
+  ).toContainText("· R1");
+  await expect(result.locator('[data-slot="result-kind"]')).toHaveText("文章");
+  await expect(result.locator('[data-slot="result-meta"] > span')).toHaveText([
+    /^项目：.+/,
+    "路径：根目录",
+  ]);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await result.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().right <= innerWidth,
+      ),
+    ).toBe(true);
+  }
 });

@@ -92,7 +92,12 @@ test("空间所有者配置公共来源后可检索及取消共享", async ({ pa
     .locator(".ant-select-dropdown:visible")
     .getByText("工作空间公共知识")
     .click();
-  await expect(page.locator("main .entryRow")).toContainText("v1.2.0");
+  await expect(page.locator('[data-slot="result-meta"] > span')).toHaveText([
+    "项目：公共技术规范",
+    "路径：根目录",
+    "版本：v1.2.0",
+    /共享只读/,
+  ]);
   await page.goto("/#/memory");
   await page.locator('[data-ui="knowledge-sharing"]').click();
   await page.getByText("取消共享", { exact: true }).click();

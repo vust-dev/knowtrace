@@ -19,25 +19,44 @@ export function supportsHighlights() {
   );
 }
 
-export function literalMatches(text: string, term: string) {
-  if (!term) return [];
-  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return Array.from(
-    text.matchAll(new RegExp(escaped, "giu")),
-    (match) => match.index,
-  );
+/** 与服务端保持一致，双引号内保留空白，其余标点按字面匹配。 */
+export function searchTerms(query: string) {
+  const terms = new Set<string>();
+  for (const match of query.matchAll(/"([^"]*)"|(\S+)/gu)) {
+    const term = match[1] ?? match[2];
+    if (term.trim()) terms.add(term);
+  }
+  return [...terms].sort((a, b) => b.length - a.length);
 }
 
-// Keep inline emphasis and links searchable without joining unrelated blocks.
-function matches(root: Element, term: string) {
+/** 同一次阅读复用正则，避免对每个 Markdown 段落重新解析查询。 */
+export function searchPattern(query: string) {
+  const terms = searchTerms(query);
+  if (!terms.length) return null;
+  const pattern = terms
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  return new RegExp(pattern, "giu");
+}
+
+/** 按正文顺序生成互不重复的 UTF-16 区间，同一位置优先匹配长短语。 */
+export function literalMatches(text: string, pattern: RegExp | null) {
+  if (!pattern) return [];
+  return Array.from(text.matchAll(pattern), (match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
+/** 允许跨行内强调或链接匹配，保持不同块之间的边界。 */
+function matches(root: Element, pattern: RegExp | null) {
   const ranges: Range[] = [];
   let text = "";
   let nodes: { node: Text; offset: number }[] = [];
   function flush() {
     if (!text) return;
     let i = 0;
-    for (const start of literalMatches(text, term)) {
-      const end = start + term.length;
+    for (const { start, end } of literalMatches(text, pattern)) {
       while (nodes[i + 1]?.offset <= start) i++;
       const range = new Range();
       range.setStart(nodes[i].node, start - nodes[i].offset);
@@ -88,9 +107,10 @@ export function useResultHighlights(term: string, hits: readonly unknown[]) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!term || !supportsHighlights() || !ref.current) return;
+    const pattern = searchPattern(term);
     const ranges = Array.from(
       ref.current.querySelectorAll("[data-search-text]"),
-    ).flatMap((el) => matches(el, term));
+    ).flatMap((el) => matches(el, pattern));
     return register(normal, ranges);
   }, [term, hits]);
   return ref;
@@ -131,8 +151,9 @@ export function SearchReading({
   useLayoutEffect(() => {
     if (closed || !term || !supportsHighlights() || !ref.current) return;
     const body = ref.current.querySelector("article")!;
-    const found = matches(body, term);
-    const heading = title.current ? matches(title.current, term) : [];
+    const pattern = searchPattern(term);
+    const found = matches(body, pattern);
+    const heading = title.current ? matches(title.current, pattern) : [];
     setRanges(found);
     if (!found.length && heading.length) center(heading[0]);
     return register(normal, heading.concat(found));

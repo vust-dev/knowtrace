@@ -14,7 +14,7 @@ fn latency() {
         );
     }
     let url = path(&d);
-    let mut samples: [Vec<Duration>; 3] = Default::default();
+    let mut samples: [Vec<Duration>; 4] = Default::default();
     for i in 0..100 {
         let t = Instant::now();
         c.get(&url);
@@ -25,8 +25,14 @@ fn latency() {
         let t = Instant::now();
         c.get("search?q=登录规则");
         samples[2].push(t.elapsed());
+        let t = Instant::now();
+        c.get("search?q=登录%20知识%20管理");
+        samples[3].push(t.elapsed());
     }
-    for (name, mut s) in ["read", "write", "search"].into_iter().zip(samples) {
+    for (name, mut s) in ["read", "write", "search", "short_terms"]
+        .into_iter()
+        .zip(samples)
+    {
         s.sort();
         println!("{name} P95 {:.2} ms", s[94].as_secs_f64() * 1000.);
     }

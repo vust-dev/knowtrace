@@ -471,7 +471,7 @@ fn active_document_search() {
         let status = if n % 2 == 0 { "active" } else { "deprecated" };
         c.doc(&p, json!({"title":format!("条款筛选 {n}"),"status":status}));
     }
-    for q in ["条款", "条款筛选"] {
+    for q in ["条款", "条款筛选", "条款%20筛选", "条款筛%20选"] {
         let path = format!("search?project_id={p}&q={q}");
         let all = c.get(&path);
         assert_eq!(list(&all).len(), 24);
@@ -543,4 +543,45 @@ fn memo_lifecycle() {
     );
     assert_eq!(c.get(&root), json!([]));
     assert_eq!(c.get(search), json!([]));
+}
+
+/// 多词可分布在标题和正文，精确短语保留空格和技术标点。
+#[test]
+fn keyword_search() {
+    let (_s, c, _, p) = owner();
+    let create = |title: &str, content: &str| c.doc(&p, json!({"title":title,"content":content}));
+    let body = create(
+        "容量统计",
+        &format!("附件{}原件去重后保留附件编号", "样例".repeat(100)),
+    );
+    let partial = create("附件管理", "支持去重 base_revision_id v0.5.0");
+    let all = create("项目内附件内容去重与原件回收设计", "设计");
+    let exact = create("附件去重", "设计");
+    create("附件管理手册", "无关");
+    let hits = c.get("search?q=附件%20去重");
+    assert_eq!(
+        list(&hits).iter().map(id).collect::<Vec<_>>(),
+        [id(&exact), id(&all), id(&partial), id(&body)]
+    );
+    assert!(
+        hits[3]["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("原件去重后保留附件")
+    );
+    assert_eq!(list(&c.get("search?q=原件%20去重%20附件")).len(), 2);
+    assert_eq!(
+        c.get("search?q=附件%20base_revision_id%20v0.5.0")[0]["id"],
+        id(&partial)
+    );
+    assert_eq!(c.get("search?q=%22附件去重%22")[0]["id"], id(&exact));
+    assert_eq!(c.get("search?q=%22附件%20去重%22"), json!([]));
+    assert_eq!(c.get("search?q=%22%22"), json!([]));
+    let spaced = create("附件 去重", "标题中的空格");
+    assert_eq!(c.get("search?q=附件%20去重")[0]["id"], id(&spaced));
+    assert_eq!(list(&c.get("search?q=%22附件%20去重%22")).len(), 1);
+    assert_eq!(
+        c.get("search?q=%22去重%20base_revision_id%22%20附件")[0]["id"],
+        id(&partial)
+    );
 }

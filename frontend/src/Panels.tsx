@@ -364,6 +364,15 @@ export function Files({ root, userId, owner, canEdit, heading }: PanelProps) {
   );
 }
 
+const sourceNames: Record<string, string> = {
+  public: "公共项目",
+  project: "关联项目",
+  folder: "关联目录",
+  document: "关联文章",
+  entry: "关联记忆",
+  memory: "共享记忆",
+};
+
 type Hit = {
   folder_path?: string;
   product_version?: string;
@@ -407,9 +416,9 @@ export function Search({
   const hits = data ?? [];
   const resultRef = useResultHighlights(q, hits);
   const kinds: Record<string, string> = {
-    document: "当前知识",
+    document: "文章",
     revision: "历史版本",
-    memo: "备忘",
+    memo: "备忘录",
     attachment: "附件",
   };
   function filter(key: string, value: string) {
@@ -422,6 +431,10 @@ export function Search({
   return (
     <>
       <h1>搜索 “{q}”</h1>
+      <p data-ui="search-syntax">
+        用空格分隔多个必含词，用英文双引号查找完整短语，如{" "}
+        <code>附件 &quot;原件回收&quot;</code>。
+      </p>
       <div className="actions">
         <Select
           value={scope}
@@ -479,61 +492,50 @@ export function Search({
           </div>
         )}
         {hits.map((h) => (
-          <section key={h.id} className="entryRow">
-            <Tag>
-              {h.project} / {kinds[h.kind]}
-            </Tag>
-            <button
-              onClick={() => {
-                if (h.kind === "attachment")
-                  window.open(
-                    api + "attachments/" + h.id + "/content",
-                    "_blank",
-                    "noopener",
-                  );
-                else
-                  navigate(
-                    h.kind === "memo"
-                      ? "memos"
-                      : h.kind === "revision"
-                        ? "history/" + h.document_id + "?revision=" + h.id
-                        : "doc/" + h.id,
-                    {
-                      wid: h.workspace_id,
-                      pid: h.project_id,
-                      searchTerm: h.kind === "memo" ? undefined : q,
-                    },
-                  );
-              }}
-            >
-              <span data-search-text>{h.title}</span>{" "}
-              {h.revision_number && "· R" + h.revision_number}
-            </button>
-            {h.kind === "document" && (
-              <div>
-                <small>
-                  {h.sources?.length && h.project_id !== pid
-                    ? "共享只读 · "
-                    : ""}
-                  {h.folder_path} · {h.product_version || "未标注产品版本"}{" "}
+          <section key={h.id} className="entryRow" data-ui="search-result">
+            <div data-slot="result-heading">
+              <button
+                onClick={() => {
+                  if (h.kind === "attachment")
+                    window.open(
+                      api + "attachments/" + h.id + "/content",
+                      "_blank",
+                      "noopener",
+                    );
+                  else
+                    navigate(
+                      h.kind === "memo"
+                        ? "memos"
+                        : h.kind === "revision"
+                          ? "history/" + h.document_id + "?revision=" + h.id
+                          : "doc/" + h.id,
+                      {
+                        wid: h.workspace_id,
+                        pid: h.project_id,
+                        searchTerm: h.kind === "memo" ? undefined : q,
+                      },
+                    );
+                }}
+              >
+                <span data-search-text>{h.title}</span>{" "}
+                {h.revision_number && "· R" + h.revision_number}
+              </button>
+              <Tag data-slot="result-kind">{kinds[h.kind]}</Tag>
+            </div>
+            <small data-slot="result-meta">
+              <span>项目：{h.project}</span>
+              {(h.kind === "document" || h.kind === "revision") &&
+                h.folder_path && <span>路径：{h.folder_path}</span>}
+              {h.product_version && <span>版本：{h.product_version}</span>}
+              {!!h.sources?.length && (
+                <span>
+                  {h.project_id !== pid && "共享只读 · "}
                   {h.sources
-                    ?.map(
-                      (s) =>
-                        (
-                          ({
-                            public: "公共项目",
-                            project: "关联项目",
-                            folder: "关联目录",
-                            document: "关联文章",
-                            entry: "关联记忆",
-                            memory: "共享记忆",
-                          }) as Record<string, string>
-                        )[s.kind],
-                    )
+                    .map((source) => sourceNames[source.kind])
                     .join("、")}
-                </small>
-              </div>
-            )}
+                </span>
+              )}
+            </small>
             <p data-search-text>{h.excerpt}</p>
           </section>
         ))}

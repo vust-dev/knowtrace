@@ -518,6 +518,34 @@ aside [data-ui="knowledge-tree-toolbar"] {
 .entryRow button:not(.ant-btn) {
   font-weight: 600;
 }
+[data-ui="search-result"] {
+  overflow-wrap: anywhere;
+}
+[data-ui="search-result"] [data-slot="result-heading"],
+[data-ui="search-result"] [data-slot="result-meta"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+[data-ui="search-result"] button {
+  text-align: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-ui="search-result"] [data-slot="result-meta"] {
+  margin-top: 4px;
+}
+[data-ui="search-result"] [data-slot="result-meta"] > span + span {
+  border-inline-start: 1px solid #dce6e1;
+  padding-inline-start: 10px;
+}
+@media (max-width: 600px) {
+  [data-ui="search-result"] [data-slot="result-meta"] > span + span {
+    border: 0;
+    padding: 0;
+  }
+}
 .list {
   margin-top: 20px;
   border-top: 1px solid #e6ece9;

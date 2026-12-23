@@ -766,6 +766,12 @@ fn skill_http() {
         assert!(run(&["doc", "get", &id(&d)])["warning"].is_string());
     }
     let hits = run(&["search", keyword]);
+    let combined = run(&["search", "检索 示例 状态"]);
+    assert_eq!(list(&combined).len(), 3);
+    for item in [&active, &memo, &file] {
+        find(&combined, "id", &id(item));
+    }
+    assert_eq!(run(&["search", r#""检索 示例""#]), json!([]));
     assert_eq!(list(&hits).len(), 3);
     for item in [&active, &memo, &file] {
         find(&hits, "id", &id(item));
