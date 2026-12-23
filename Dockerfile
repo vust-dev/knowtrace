@@ -11,7 +11,6 @@ RUN pnpm build
 FROM rust:1.100.1-trixie AS server
 ARG TARGETARCH
 ARG KNOWTRACE_BUILD_COMMIT
-ARG KNOWTRACE_REPOSITORY_URL=""
 WORKDIR /build
 COPY backend/build.rs backend/Cargo.toml backend/Cargo.lock backend/openapi.json ./
 COPY backend/migrations/*.sql migrations/

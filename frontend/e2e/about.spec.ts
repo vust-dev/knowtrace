@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./session";
+const project = "https://github.com/vust-dev/knowtrace";
 
 test("关于知迹在无外网时展示本机许可和完整的跨端组件清单", async ({
   page,
@@ -20,7 +21,11 @@ test("关于知迹在无外网时展示本机许可和完整的跨端组件清�
   await expect(
     about.getByRole("heading", { name: "知迹 KnowTrace" }),
   ).toBeVisible();
-  await expect(about.getByRole("link")).toHaveCount(0);
+  await expect(about.getByRole("link")).toHaveCount(3);
+  await expect(about.getByRole("link", { name: "项目主页" })).toHaveAttribute(
+    "href",
+    project,
+  );
   await about.getByRole("button", { name: "开源许可证" }).click();
   await expect(about).toContainText("GNU AFFERO GENERAL PUBLIC LICENSE");
   await expect(about).toContainText("AGPL-3.0-only");
@@ -59,16 +64,14 @@ test("关于知迹在无外网时展示本机许可和完整的跨端组件清�
   expect(external).toEqual([]);
 });
 
-test("配置公开仓库后按构建提交展示三个链接", async ({ page }) => {
+test("关于知迹按构建提交展示三个仓库链接", async ({ page }) => {
   await signIn(page);
-  const project = "https://github.com/example/knowtrace";
   await page.route("**/about.json", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
       json: {
         ...(await response.json()),
-        repository_url: project,
         revision: "abc1234",
       },
     });

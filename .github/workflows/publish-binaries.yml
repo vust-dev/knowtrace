@@ -35,8 +35,6 @@ jobs:
       - name: Build and verify both Linux targets
         working-directory: backend
         id: package
-        env:
-          KNOWTRACE_REPOSITORY_URL: ${{ vars.KNOWTRACE_REPOSITORY_URL }}
         run: |
           set -euo pipefail
           sudo apt-get update

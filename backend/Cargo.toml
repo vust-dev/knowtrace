@@ -1,5 +1,6 @@
 [package]
 name = "knowtrace"
+repository = "https://github.com/vust-dev/knowtrace"
 license = "AGPL-3.0-only"
 version = "0.5.0"
 rust-version = "1.100.1"

@@ -117,7 +117,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           build-args: |
             KNOWTRACE_BUILD_COMMIT=${{ github.sha }}
-            KNOWTRACE_REPOSITORY_URL=${{ vars.KNOWTRACE_REPOSITORY_URL }}
           outputs: type=image,name=${{ steps.release.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

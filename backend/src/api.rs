@@ -89,26 +89,6 @@ pub fn router(app: App) -> Router {
         .with_state(app)
 }
 
-/// 只公开不含凭证、查询参数或片段的仓库主页，未配置时隐藏仓库入口。
-fn repository_url(raw: &str) -> Option<String> {
-    let url = url::Url::parse(raw.trim()).ok()?;
-    if !matches!(url.scheme(), "http" | "https")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || url.path().trim_matches('/').is_empty()
-    {
-        return None;
-    }
-    Some(
-        url.as_str()
-            .trim_end_matches('/')
-            .trim_end_matches(".git")
-            .to_owned(),
-    )
-}
-
 /// 版本与源码入口取自正在运行的二进制，避免前端自行推断服务端版本。
 async fn about() -> impl IntoResponse {
     let revision = option_env!("KNOWTRACE_BUILD_COMMIT")
@@ -118,7 +98,7 @@ async fn about() -> impl IntoResponse {
         [("cache-control", "no-cache")],
         Json(json!({
             "version": env!("CARGO_PKG_VERSION"), "revision":revision,
-            "repository_url":option_env!("KNOWTRACE_REPOSITORY_URL").and_then(repository_url),
+            "repository_url":env!("CARGO_PKG_REPOSITORY"),
             "license":include_str!("../../LICENSE"),"notice":include_str!("../../NOTICE")
         })),
     )
@@ -1287,28 +1267,5 @@ mod tests {
         );
         pool.close().await;
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod repository_tests {
-    use super::repository_url;
-
-    #[test]
-    fn only_expose_public_repository_urls() {
-        for raw in [
-            "",
-            "  ",
-            "file:///project",
-            "https://example.org/a/b?key=value",
-            "https://user:pass@example.org/a/b",
-            "https://example.org/a/b#ref",
-        ] {
-            assert_eq!(repository_url(raw), None);
-        }
-        assert_eq!(
-            repository_url(" https://example.org/a/b.git/ ").as_deref(),
-            Some("https://example.org/a/b")
-        );
     }
 }

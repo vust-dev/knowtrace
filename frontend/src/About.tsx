@@ -19,7 +19,7 @@ import "./About.css";
 type Build = {
   version: string;
   revision: string;
-  repository_url: string | null;
+  repository_url: string;
   license: string;
   notice: string;
 };
@@ -262,7 +262,6 @@ export default function About({ close }: { close: () => void }) {
     staleTime: Infinity,
   });
   const info = build.data;
-  const project = info?.repository_url;
   const pending = view === "开源软件声明" ? list : build;
   const revision =
     info?.revision && /^[0-9a-f]{7,40}$/i.test(info.revision)
@@ -323,33 +322,32 @@ export default function About({ close }: { close: () => void }) {
                 <p>让每一次思考都有迹可循。</p>
               </section>
               <div className="kt-about-links">
-                {project && (
-                  <>
-                    <div>
-                      <HomeOutlined />
-                      <External url={project} label="项目主页" />
-                    </div>
-                    <div>
-                      <BookOutlined />
-                      <External
-                        url={
-                          project +
-                          "/blob/" +
-                          (revision || "main") +
-                          "/CHANGELOG.md"
-                        }
-                        label="版本日志"
-                      />
-                    </div>
-                    <div>
-                      <CodeOutlined />
-                      <External
-                        url={project + (revision ? "/tree/" + revision : "")}
-                        label="获取源代码"
-                      />
-                    </div>
-                  </>
-                )}
+                <div>
+                  <HomeOutlined />
+                  <External url={info.repository_url} label="项目主页" />
+                </div>
+                <div>
+                  <BookOutlined />
+                  <External
+                    url={
+                      info.repository_url +
+                      "/blob/" +
+                      (revision || "main") +
+                      "/CHANGELOG.md"
+                    }
+                    label="版本日志"
+                  />
+                </div>
+                <div>
+                  <CodeOutlined />
+                  <External
+                    url={
+                      info.repository_url +
+                      (revision ? "/tree/" + revision : "")
+                    }
+                    label="获取源代码"
+                  />
+                </div>
                 <button onClick={() => setView("开源许可证")}>
                   <FileTextOutlined />
                   开源许可证

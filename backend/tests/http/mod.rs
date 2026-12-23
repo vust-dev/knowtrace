@@ -390,6 +390,7 @@ fn server_notices_match_build_and_compression() {
         .json()
         .unwrap();
     assert_eq!(about["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(about["repository_url"], env!("CARGO_PKG_REPOSITORY"));
     assert_eq!(about["license"], include_str!("../../../LICENSE"));
     assert_eq!(about["notice"], include_str!("../../../NOTICE"));
     let url = format!("{}/server-notices.json", server.base);

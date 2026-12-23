@@ -1,9 +1,6 @@
 services:
   knowtrace:
-    build:
-      context: .
-      args:
-        KNOWTRACE_REPOSITORY_URL: ${KNOWTRACE_REPOSITORY_URL:-}
+    build: .
     container_name: knowtrace
     image: knowtrace:latest
     ports:
