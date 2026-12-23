@@ -9,6 +9,10 @@ test("划词批注跨修订定位，可从个人汇总回看和处理", async ({
     .getByPlaceholder(/使用 Markdown 记录知识/)
     .fill("甲😀 **乙丙** 丁");
   await page.getByText("保存版本", { exact: true }).click();
+  const notesButton = page.getByRole("button", { name: /个人批注/ });
+  const badge = notesButton.locator('[data-slot="annotation-count"]');
+  await expect(notesButton).toBeVisible();
+  await expect(badge).toHaveCount(0);
   await page.locator("article strong").evaluate((node) => {
     const range = new Range();
     range.selectNodeContents(node);
@@ -52,12 +56,13 @@ test("划词批注跨修订定位，可从个人汇总回看和处理", async ({
   await page.getByText("定位原文").click();
   await expect.poll(count).toBe(1);
   await page.setViewportSize({ width: 390, height: 820 });
-  await page.getByText(/个人批注 · 1/).click();
+  await expect(badge).toHaveText("1");
+  await notesButton.click();
   await input.fill("整篇想法");
   await page.getByText("保存批注", { exact: true }).click();
-  await expect(page.getByText(/个人批注 · 2/)).toBeVisible();
+  await expect(badge).toHaveText("2");
 
-  await page.getByText(/个人批注 · 2/).click();
+  await badge.click();
   const whole = page
     .locator('[data-ui="annotation"]')
     .filter({ hasText: "整篇想法" });

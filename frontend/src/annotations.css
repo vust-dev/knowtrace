@@ -105,8 +105,10 @@
   );
   color: var(--annotation-ink);
 }
-.annotation-count {
+[data-ui="pending-count"] {
   margin-left: auto;
+}
+.annotation-count {
   padding: 0 7px;
   border-radius: 10px;
   background: #d4eae1;

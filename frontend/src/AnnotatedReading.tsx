@@ -170,7 +170,12 @@ export function AnnotatedReading({
     <>
       <div className="actions annotation-tools" data-ui="annotation-tools">
         <Button icon={<FormOutlined />} onClick={() => setOpen(true)}>
-          个人批注{notes.length ? " · " + notes.length : ""}
+          <span>个人批注</span>
+          {notes.length > 0 && (
+            <span className="annotation-count" data-slot="annotation-count">
+              {notes.length}
+            </span>
+          )}
         </Button>
         {!!ranges.size && supportsHighlights() && (
           <label>
