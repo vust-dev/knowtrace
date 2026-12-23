@@ -2,6 +2,7 @@ import { Select, Input, InputNumber } from "./Fields";
 import { fieldRule, fieldCount } from "./fieldLimits";
 import { ArticleRows } from "./ArticleActions";
 import { useRoomNotifications } from "./RoomNotifications";
+import Rooms from "./Rooms";
 import { useSharingNoticeCount } from "./KnowledgeSharing";
 import { ProjectMemory } from "./ProjectMemory";
 import { DraftInbox } from "./Drafts";
@@ -122,7 +123,6 @@ const History = lazy(() =>
 );
 
 const Catalog = lazy(() => import("./Catalog"));
-const Rooms = lazy(() => import("./Rooms"));
 const tabs = [
   { id: "rooms", name: "协作室", icon: <CommentOutlined /> },
   { id: "memos", name: "备忘录", icon: <SnippetsOutlined /> },
