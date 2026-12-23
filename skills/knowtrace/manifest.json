@@ -1,6 +1,6 @@
 {
   "name": "knowtrace",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "KnowTrace 知识库智能体技能",
   "license": "MIT",
   "requires": {
