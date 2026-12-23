@@ -26,6 +26,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - name: Verify release metadata and version script
+        working-directory: .
+        run: |
+          node scripts/bump-version.mjs --check
+          node --test scripts/bump-version.test.mjs
       - name: Install dependencies
         run: |
           npm install --global pnpm@12.29.0
@@ -71,8 +76,6 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
       - name: Unit and integration tests
         run: cargo test --locked --all-targets
-      - name: Check release version
-        run: cargo run --locked --example bump_version -- --check
 
   skill:
     name: Standalone Skill

@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Check release version
+        run: node scripts/bump-version.mjs --check
       - name: Build web assets
         working-directory: frontend
         run: |
@@ -40,7 +42,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y musl-tools
           rustup target add x86_64-unknown-linux-musl
-          cargo run --locked --example bump_version -- --check
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "knowtrace") | .version')
           tag="v$version"
           if git show-ref --verify --quiet "refs/tags/$tag" && [[ $(git rev-parse "refs/tags/$tag^{commit}") != "$GITHUB_SHA" ]]; then

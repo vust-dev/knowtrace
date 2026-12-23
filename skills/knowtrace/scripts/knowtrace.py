@@ -30,13 +30,15 @@ class Failure(Exception):
 
 def skill_version() -> str:
     """从脚本所在的安装目录读取版本，避免误用当前仓库或远端服务的版本。"""
+    number = r"(?:0|[1-9][0-9]*)"
+    pattern = rf"{number}\.{number}\.{number}(?:-(?:alpha|beta|rc)\.{number})?"
     manifest = Path(__file__).resolve().parents[1] / "manifest.json"
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
         version = data.get("version") if isinstance(data, dict) else None
         if (
             isinstance(version, str)
-            and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+            and re.fullmatch(pattern, version)
             and data.get("name") == "knowtrace"
         ):
             return version
