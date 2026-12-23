@@ -1,14 +1,19 @@
 name: Publish Docker image
 
 on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
   workflow_dispatch:
     inputs:
       tag:
-        description: Image tag (leave blank to use the version from backend/Cargo.toml)
+        description: Image tag (defaults to the selected prerelease tag or the Cargo version)
         required: false
         type: string
       latest:
-        description: Also update the latest tag
+        description: Also update latest and Docker Hub README (ignored for prereleases)
         type: boolean
         default: true
 
@@ -16,12 +21,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-knowtrace-docker
+  group: publish-knowtrace-docker-${{ github.event_name == 'push' && github.ref_name || 'manual' }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build linux/${{ matrix.arch }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.deleted }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +49,7 @@ jobs:
         id: release
         env:
           TAG: ${{ inputs.tag }}
+          UPDATE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.latest }}
           NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || secrets.DOCKERHUB_USERNAME }}
         shell: bash
         run: |
@@ -51,8 +58,22 @@ jobs:
             echo "::error::Set the DOCKERHUB_USERNAME repository secret."
             exit 1
           fi
-          if [[ -z "$TAG" ]]; then
+          # Git 标签带 v，Cargo 版本和 Docker 标签不带 v。手动重发预发布版也禁止更新 latest。
+          number='(0|[1-9][0-9]*)'
+          prerelease="${number}[.]${number}[.]${number}-(alpha|beta|rc)[.]${number}"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v${prerelease}$ ]]; then
+            TAG=${TAG:-${GITHUB_REF_NAME#v}}
+            UPDATE_LATEST=false
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "::error::Expected a prerelease tag such as v0.6.0-beta.1 or v0.6.0-rc.1."
+            exit 1
+          elif [[ -z "$TAG" ]]; then
             TAG=$(cargo metadata --locked --no-deps --format-version 1 --manifest-path backend/Cargo.toml | jq -er '.packages[] | select(.name == "knowtrace") | .version')
+          fi
+          if [[ "${TAG#v}" =~ ^${prerelease}$ ]]; then
+            TAG=${TAG#v}
+            UPDATE_LATEST=false
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
           fi
           if [[ ! "$TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ || "$TAG" == latest ]]; then
             echo "::error::Enter a valid Docker tag. To publish latest, select the separate checkbox."
@@ -62,6 +83,24 @@ jobs:
           echo "repository=$repository" >> "$GITHUB_OUTPUT"
           echo "image=docker.io/$repository" >> "$GITHUB_OUTPUT"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          echo "latest=$UPDATE_LATEST" >> "$GITHUB_OUTPUT"
+
+      # 只修改构建任务的本地上下文，不改发布日志、Skill 或任何依赖版本。
+      - name: Set temporary prerelease version
+        if: steps.release.outputs.prerelease == 'true'
+        working-directory: backend
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i "/^\\[package\\]$/,/^\\[/ s/^version = .*/version = \"$VERSION\"/" Cargo.toml
+          sed -i "/^name = \"knowtrace\"$/ { n; s/^version = .*/version = \"$VERSION\"/; }" Cargo.lock
+          jq --arg version "$VERSION" '.info.version = $version' openapi.json > openapi.tmp
+          mv openapi.tmp openapi.json
+          cargo metadata --locked --no-deps --format-version 1 |
+            jq -e --arg version "$VERSION" '.packages[] | select(.name == "knowtrace") | .version == $version'
+          grep -FxA1 'name = "knowtrace"' Cargo.lock | grep -Fx "version = \"$VERSION\""
 
       - uses: docker/setup-buildx-action@v4
 
@@ -127,7 +166,7 @@ jobs:
         env:
           IMAGE: ${{ steps.release.outputs.image }}
           VERSION: ${{ steps.release.outputs.version }}
-          UPDATE_LATEST: ${{ inputs.latest }}
+          UPDATE_LATEST: ${{ steps.release.outputs.latest }}
         shell: bash
         run: |
           set -euo pipefail
@@ -146,7 +185,7 @@ jobs:
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
 
       - name: Prepare Docker Hub README
-        if: ${{ inputs.latest }}
+        if: steps.release.outputs.latest == 'true'
         shell: python
         run: |
           import os
@@ -180,7 +219,7 @@ jobs:
           target.write_text("".join(parts), encoding="utf-8")
 
       - name: Sync Docker Hub README
-        if: ${{ inputs.latest }}
+        if: steps.release.outputs.latest == 'true'
         uses: peter-evans/dockerhub-description@v5
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
