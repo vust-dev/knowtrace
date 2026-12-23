@@ -2006,6 +2006,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 实例数据量与存储容量统计
+         * @description 仅限系统管理员网页会话。文件大小与容量均以字节计，普通查询可复用 600 秒内的结果，手动刷新立即重新统计。
+         */
+        get: operations["instance_statistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3137,6 +3157,102 @@ export interface components {
         AvatarFrame: {
             /** @description 佩戴的勋章标识，null 表示卸下 */
             avatar_frame: string | null;
+        };
+        InstanceStatistics: {
+            /** Format: date-time */
+            collected_at: string;
+            counts: {
+                /** Format: int64 */
+                articles: number;
+                /** Format: int64 */
+                retained_articles: number;
+                /** Format: int64 */
+                trash: number;
+                /** Format: int64 */
+                active: number;
+                /** Format: int64 */
+                draft: number;
+                /** Format: int64 */
+                archived: number;
+                /** Format: int64 */
+                deprecated: number;
+                /** Format: int64 */
+                users: number;
+                /** Format: int64 */
+                workspaces: number;
+                /** Format: int64 */
+                projects: number;
+                /** Format: int64 */
+                deleted_projects: number;
+                /** Format: int64 */
+                folders: number;
+                /** Format: int64 */
+                revisions: number;
+                /** Format: int64 */
+                personal_drafts: number;
+                /** Format: int64 */
+                memos: number;
+                /** Format: int64 */
+                annotations: number;
+                /** Format: int64 */
+                rooms: number;
+                /** Format: int64 */
+                messages: number;
+                /** Format: int64 */
+                room_images: number;
+                /** Format: int64 */
+                audit_logs: number;
+                /** Format: int64 */
+                tokens: number;
+                /** Format: int64 */
+                shares: number;
+                /** Format: int64 */
+                attachments: number;
+                /** Format: int64 */
+                draft_attachments: number;
+                /** Format: int64 */
+                logical_bytes: number;
+                /** Format: int64 */
+                originals: number;
+                /** Format: int64 */
+                original_bytes: number;
+            };
+            storage: {
+                /** Format: int64 */
+                database: number;
+                /** Format: int64 */
+                auxiliary: number;
+                /** Format: int64 */
+                blobs: number;
+                /** Format: int64 */
+                attachments: number;
+                /** Format: int64 */
+                logs: number;
+                /** Format: int64 */
+                backup: number;
+                /** Format: int64 */
+                other: number;
+                /** Format: int64 */
+                total: number;
+                /** Format: int64 */
+                capacity: number;
+                /** Format: int64 */
+                available: number;
+            };
+            projects: {
+                id: string;
+                workspace: string;
+                project: string;
+                deleted_at: string | null;
+                /** Format: int64 */
+                articles: number;
+                /** Format: int64 */
+                revisions: number;
+                /** Format: int64 */
+                attachments: number;
+                /** Format: int64 */
+                original_bytes: number;
+            }[];
         };
     };
     responses: never;
@@ -8259,6 +8375,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    instance_statistics: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 全站聚合数据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceStatistics"];
+                };
             };
             /** @description 请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误 */
             default: {

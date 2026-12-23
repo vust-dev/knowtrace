@@ -7690,6 +7690,50 @@
         ],
         "description": "令牌需 read 和 doc:image。按指定修订中本站图片引用从 1 编号，省略修订时读取当前版本。"
       }
+    },
+    "/api/v1/system/statistics": {
+      "get": {
+        "summary": "实例数据量与存储容量统计",
+        "description": "仅限系统管理员网页会话。文件大小与容量均以字节计，普通查询可复用 600 秒内的结果，手动刷新立即重新统计。",
+        "operationId": "instance_statistics",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "全站聚合数据",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceStatistics"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "请求失败，按 HTTP 状态与 code 区分未登录、拒绝、不可见、冲突与参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11842,6 +11886,310 @@
         },
         "required": [
           "avatar_frame"
+        ]
+      },
+      "InstanceStatistics": {
+        "type": "object",
+        "properties": {
+          "collected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "articles": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "retained_articles": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "trash": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "active": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "draft": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "archived": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "deprecated": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "users": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "workspaces": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "projects": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "deleted_projects": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "folders": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "revisions": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "personal_drafts": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "memos": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "annotations": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "rooms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "messages": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "room_images": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "audit_logs": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "tokens": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "shares": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "attachments": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "draft_attachments": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "logical_bytes": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "originals": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "original_bytes": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "articles",
+              "retained_articles",
+              "trash",
+              "active",
+              "draft",
+              "archived",
+              "deprecated",
+              "users",
+              "workspaces",
+              "projects",
+              "deleted_projects",
+              "folders",
+              "revisions",
+              "personal_drafts",
+              "memos",
+              "annotations",
+              "rooms",
+              "messages",
+              "room_images",
+              "audit_logs",
+              "tokens",
+              "shares",
+              "attachments",
+              "draft_attachments",
+              "logical_bytes",
+              "originals",
+              "original_bytes"
+            ]
+          },
+          "storage": {
+            "type": "object",
+            "properties": {
+              "database": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "auxiliary": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "blobs": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "attachments": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "logs": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "backup": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "other": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "total": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "capacity": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "available": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "database",
+              "auxiliary",
+              "blobs",
+              "attachments",
+              "logs",
+              "backup",
+              "other",
+              "total",
+              "capacity",
+              "available"
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "workspace": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "deleted_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "articles": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "revisions": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "attachments": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "original_bytes": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "workspace",
+                "project",
+                "deleted_at",
+                "articles",
+                "revisions",
+                "attachments",
+                "original_bytes"
+              ]
+            }
+          }
+        },
+        "required": [
+          "collected_at",
+          "counts",
+          "storage",
+          "projects"
         ]
       }
     },

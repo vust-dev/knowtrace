@@ -291,6 +291,7 @@ mod tests {
             ..Config::default()
         });
         let app = App {
+            statistics: Default::default(),
             backup: Default::default(),
             pool: connect(&cfg).await?,
             cfg,

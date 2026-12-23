@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FestivalPreview } from "../festivals/Controls";
 import { UnsavedSettings } from "./UnsavedSettings";
 import { Backup } from "./Backup";
+import { DataStatistics } from "./DataStatistics";
 import { Cleanup } from "./Cleanup";
 import { ExportInstance } from "../Transfer";
 import { Tabs, Modal, Button, Form, Radio, Switch, message, Spin } from "antd";
@@ -27,7 +28,7 @@ type Section = "basic" | "security" | "attachments" | "incentives";
 
 /** 切换数据管理页签前确认未保存的修改，每次仅挂载一个路由拦截器。 */
 export function DataManagement() {
-  const [tab, setTab] = useState("migration");
+  const [tab, setTab] = useState("statistics");
   const [dirty, setDirty] = useState(false);
   function switchTab(key: string) {
     const change = () => {
@@ -51,18 +52,16 @@ export function DataManagement() {
         activeKey={tab}
         onChange={switchTab}
         items={[
+          { key: "statistics", label: "数据统计" },
           { key: "migration", label: "全站迁移" },
           { key: "backup", label: "数据备份" },
+          { key: "cleanup", label: "数据清理" },
         ]}
       />
-      {tab === "backup" ? (
-        <Backup onDirty={setDirty} />
-      ) : (
-        <>
-          <Cleanup onDirty={setDirty} />
-          <ExportInstance />
-        </>
-      )}
+      {tab === "statistics" && <DataStatistics />}
+      {tab === "migration" && <ExportInstance />}
+      {tab === "backup" && <Backup onDirty={setDirty} />}
+      {tab === "cleanup" && <Cleanup onDirty={setDirty} />}
     </div>
   );
 }

@@ -158,6 +158,7 @@ mod tests {
         let app = App {
             pool: connect(&cfg).await?,
             cfg,
+            statistics: Default::default(),
             backup: Default::default(),
         };
         let m = manager(&app).await?;

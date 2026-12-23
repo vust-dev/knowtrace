@@ -38,7 +38,7 @@ test("备份配置预览、明文风险提示和未保存保护", async ({ page 
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
   }
-  await page.getByRole("tab", { name: "全站迁移" }).click();
+  await page.getByRole("tab", { name: "数据清理" }).click();
   await page.getByRole("dialog").getByText("放弃修改").click();
   await expect(page.getByText("数据保留与清理")).toBeVisible();
 });

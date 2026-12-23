@@ -1,0 +1,108 @@
+[data-page="data-statistics"] {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+[data-page="data-statistics"] :is(dl, dd) {
+  margin: 0;
+}
+[data-page="data-statistics"] dd {
+  font-weight: 600;
+}
+.stats-summary,
+.stats-groups,
+.stats-legend {
+  display: grid;
+  gap: 16px;
+}
+.stats-summary,
+.stats-legend {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.stats-summary > div {
+  background: #f3f8f6;
+  border-radius: 10px;
+  padding: 16px 20px;
+  color: #526763;
+  font-size: 14px;
+}
+.stats-summary dd {
+  color: #174f43;
+  font-size: clamp(19px, 2.5cqi, 28px);
+}
+.stats-storage {
+  margin-top: 20px;
+  border: 1px solid #dfe9e5;
+  border-radius: 10px;
+  padding: 20px;
+}
+.stats-heading {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+}
+[data-page="data-statistics"] .center-tools > .ant-btn:last-child {
+  margin-left: 0;
+}
+.stats-storage .stats-heading h3 {
+  margin: 0;
+}
+.stats-bar {
+  display: flex;
+  height: 14px;
+  margin: 18px 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #edf2f1;
+}
+.stats-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 7px;
+}
+.stats-legend dt,
+.stats-list dt {
+  color: #526763;
+  font-size: 14px;
+}
+.stats-legend small {
+  font-weight: 400;
+  margin-left: 4px;
+}
+.stats-storage p {
+  margin: 16px 0 0;
+}
+.stats-groups {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+.stats-list > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid #edf2f1;
+}
+@container (max-width:760px) {
+  .stats-summary,
+  .stats-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats-summary {
+    gap: 8px;
+  }
+  .stats-summary > div,
+  .stats-storage {
+    padding: 12px;
+  }
+  .stats-groups {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

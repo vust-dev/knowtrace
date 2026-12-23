@@ -35,6 +35,7 @@ mod personal;
 mod rooms;
 mod shares;
 mod skill;
+mod statistics;
 mod tokens;
 
 const BIN: &str = env!("CARGO_BIN_EXE_knowtrace");

@@ -655,6 +655,16 @@ async fn run(
                 Json(Box::pin(backup::handle(&app, &i, c.me, c.source)).await?).into_response(),
             );
         }
+        Op::Statistics => {
+            c.admin()?;
+            check(!c.token.is_object(), 403, "请使用管理员会话")?;
+            c.tx.commit().await?;
+            let result = app
+                .statistics
+                .load(&app, i.params["refresh"] == true)
+                .await?;
+            return Ok(Json(result).into_response());
+        }
         Op::CleanupStatus | Op::ConfigureCleanup | Op::RunCleanup => {
             Box::pin(cleanup::handle(&mut c, &i)).await
         }
@@ -894,6 +904,7 @@ pub enum Op {
     TestBackup,
     RunBackup,
     BackupHistory,
+    Statistics,
     CleanupStatus,
     ConfigureCleanup,
     RunCleanup,
@@ -1046,6 +1057,7 @@ fn operation(method: &str, path: &str) -> Op {
         ("post", "/api/v1/system/backup/test") => Op::TestBackup,
         ("post", "/api/v1/system/backup/run") => Op::RunBackup,
         ("get", "/api/v1/system/backup/history") => Op::BackupHistory,
+        ("get", "/api/v1/system/statistics") => Op::Statistics,
         ("get", "/api/v1/system/cleanup") => Op::CleanupStatus,
         ("put", "/api/v1/system/cleanup") => Op::ConfigureCleanup,
         ("post", "/api/v1/system/cleanup/run") => Op::RunCleanup,

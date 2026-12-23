@@ -7,6 +7,7 @@ test("管理员配置清理策略，关闭自动清理后仍可确认手动执�
   const before = await (await page.request.get(endpoint)).json();
   try {
     await page.goto("/#/settings/data");
+    await page.getByRole("tab", { name: "数据清理" }).click();
     const time = page.getByLabel("每天执行时间（北京时间）");
     const tokenDays = page.getByLabel("失效令牌保留天数");
     const shareDays = page.getByLabel("失效分享保留天数");
@@ -24,6 +25,7 @@ test("管理员配置清理策略，关闭自动清理后仍可确认手动执�
     await save.click();
     await expect(page.getByText("清理策略已保存")).toBeVisible();
     await page.reload();
+    await page.getByRole("tab", { name: "数据清理" }).click();
     await expect(time).toHaveValue("04:25");
     await expect(time).toBeDisabled();
     await expect(tokenDays).toHaveValue("14");

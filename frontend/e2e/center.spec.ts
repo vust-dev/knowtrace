@@ -171,6 +171,7 @@ test("设置：创建用户、配置角色、检查授权来源、审计及撤�
   await nav("附件设置").click();
   await expect(page.getByLabel("单个附件大小上限（MB）")).toBeVisible();
   await nav("数据管理").click();
+  await page.getByRole("tab", { name: "全站迁移" }).click();
   const download = page.waitForEvent("download");
   await button("导出全站数据").click();
   expect((await download).suggestedFilename()).toMatch(/^KnowTrace-.*\.zip$/);

@@ -44,6 +44,7 @@ mod security;
 mod shares;
 mod sharing;
 mod spaces;
+mod statistics;
 mod system;
 mod transfer;
 
@@ -196,6 +197,7 @@ impl Config {
 
 #[derive(Clone)]
 struct App {
+    statistics: Arc<statistics::Cache>,
     backup: Arc<tokio::sync::OnceCell<backup::Manager>>,
     pool: SqlitePool,
     cfg: Arc<Config>,
@@ -360,6 +362,7 @@ async fn run(cli: cli::Cli) -> Result<()> {
         .await
         .context(Stage("database", "Cannot initialize database"))?;
     let state = App {
+        statistics: Default::default(),
         backup: Default::default(),
         pool,
         cfg: Arc::new(cfg),
