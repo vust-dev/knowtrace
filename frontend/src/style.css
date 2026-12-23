@@ -776,6 +776,10 @@ pre {
   cursor: not-allowed;
   opacity: 0.55;
 }
+/* 空列表会使内容区切换为纵向 Flex，选项卡始终按文字宽度排列。 */
+[data-ui="attachment-tabs"] {
+  align-self: flex-start;
+}
 #attachment-hint {
   min-height: 2lh;
   margin: 12px 0 0;

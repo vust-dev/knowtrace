@@ -1,4 +1,4 @@
-import { signIn } from "./session";
+import { signIn, waitForDialogReady } from "./session";
 import { test, expect, type Page } from "@playwright/test";
 
 async function previewScreenshot(page: Page) {
@@ -116,6 +116,7 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
     ).toBe(true);
   }
   await page.setViewportSize({ width: 1280, height: 850 });
+  await waitForDialogReady(dialog);
   await rotate.hover();
   await expect(
     page.getByRole("tooltip").filter({ hasText: "重新生成" }),

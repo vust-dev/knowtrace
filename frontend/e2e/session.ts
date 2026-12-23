@@ -1,4 +1,11 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** 等待弹窗完成缩放，避免悬停后选项随入场动画移出鼠标位置。 */
+export async function waitForDialogReady(dialog: Locator) {
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("opacity", "1");
+  await expect(dialog).not.toHaveClass(/ant-zoom-(appear|enter)/);
+}
 
 /** 整理目录的场景需要空目录可见，保留已有的文章状态筛选。 */
 export async function showEmptyFolders(page: Page) {

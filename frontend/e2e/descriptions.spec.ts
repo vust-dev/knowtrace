@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./session";
+import { signIn, waitForDialogReady } from "./session";
 
 test("空间与项目描述可编辑、清空并用于工作台和授权选择", async ({ page }) => {
   await signIn(page);
@@ -46,7 +46,9 @@ test("空间与项目描述可编辑、清空并用于工作台和授权选择",
   ).toBeVisible();
   await page.goto("/#/settings/ai?tab=tokens");
   await page.getByRole("button", { name: "创建令牌" }).click();
-  await page
+  const dialog = page.getByRole("dialog");
+  await waitForDialogReady(dialog);
+  await dialog
     .locator('[data-ui="grant-description"]')
     .filter({ hasText: "通用实践" })
     .hover();

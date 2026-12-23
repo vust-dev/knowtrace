@@ -390,7 +390,27 @@ test("附件说明在选项卡下方，切换时桌面与窄屏选项卡均保�
   page,
 }) => {
   await signIn(page);
+  // 固定项目有附件、草稿为空，确保单独运行也会切换空状态布局。
+  const filename = "布局验证.txt";
+  await page.route(
+    /\/api\/v1\/projects\/[^/]+\/attachments(\?draft=true)?$/,
+    (route) =>
+      route.fulfill({
+        json: route.request().url().endsWith("?draft=true")
+          ? []
+          : [
+              {
+                id: "layout-file",
+                original_filename: filename,
+                content_type: "text/plain",
+                size: 12,
+                created_at: "2026-01-01T00:00:00Z",
+              },
+            ],
+      }),
+  );
   await page.goto("/#/files");
+  const file = page.getByText(filename, { exact: true });
   const tabs = page.locator('[data-ui="attachment-tabs"]');
   const hint = page.locator("#attachment-hint");
   const upload = page.locator('[data-ui="attachment-header"] .upload');
@@ -398,6 +418,7 @@ test("附件说明在选项卡下方，切换时桌面与窄屏选项卡均保�
     await page.setViewportSize({ width, height: 900 });
     await expect(hint).toContainText("单个文件");
     await expect(upload).toBeVisible();
+    await expect(file).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     const before = await tabs.boundingBox();
     const projectHint = await hint.boundingBox();
@@ -405,10 +426,12 @@ test("附件说明在选项卡下方，切换时桌面与窄屏选项卡均保�
     await tabs.getByText("我的草稿附件").click();
     await expect(hint).toContainText("仅自己可见");
     await expect(upload).toBeHidden();
+    await expect(page.getByText("暂无草稿附件")).toBeVisible();
     expect(await tabs.boundingBox()).toEqual(before);
     if (width === 1440) expect(await hint.boundingBox()).toEqual(projectHint);
     await tabs.getByText("项目附件").click();
     await expect(hint).toContainText("单个文件");
+    await expect(file).toBeVisible();
     expect(await tabs.boundingBox()).toEqual(before);
     expect(
       await hint.evaluate(
