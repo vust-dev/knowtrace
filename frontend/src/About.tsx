@@ -30,6 +30,7 @@ type Entry = {
   text: string;
   url: string;
 };
+const homepage = "https://vust-dev.github.io/knowtrace/";
 const filters = ["全部", "服务端", "Web", "字体与资源"] as const;
 type Component = Entry & { group: (typeof filters)[number] };
 const credits: Record<string, [string, string]> = {
@@ -76,10 +77,19 @@ async function components(): Promise<Component[]> {
 }
 
 /** 外部项目在新标签中打开，保留当前文章或清单的阅读位置。 */
-function External({ url, label }: { url: string; label: string }) {
+function External({
+  url,
+  label,
+  title,
+}: {
+  url: string;
+  label: string;
+  title?: string;
+}) {
   return (
     <a
       href={url}
+      title={title}
       target="_blank"
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
@@ -317,34 +327,35 @@ export default function About({ close }: { close: () => void }) {
                 <h2>知迹 KnowTrace</h2>
                 <span>
                   v{info.version}
-                  {revision && " · " + revision.slice(0, 7)}
+                  {revision && (
+                    <>
+                      {" · "}
+                      <External
+                        url={info.repository_url + "/tree/" + revision}
+                        label={revision.slice(0, 7)}
+                        title="查看当前构建对应的源代码"
+                      />
+                    </>
+                  )}
                 </span>
                 <p>让每一次思考都有迹可循。</p>
               </section>
               <div className="kt-about-links">
                 <div>
                   <HomeOutlined />
-                  <External url={info.repository_url} label="项目主页" />
+                  <External url={homepage} label="项目主页" />
                 </div>
                 <div>
                   <BookOutlined />
                   <External
-                    url={
-                      info.repository_url +
-                      "/blob/" +
-                      (revision || "main") +
-                      "/CHANGELOG.md"
-                    }
+                    url={homepage + "changelog.html"}
                     label="版本日志"
                   />
                 </div>
                 <div>
                   <CodeOutlined />
                   <External
-                    url={
-                      info.repository_url +
-                      (revision ? "/tree/" + revision : "")
-                    }
+                    url={info.repository_url + "/tree/main"}
                     label="获取源代码"
                   />
                 </div>

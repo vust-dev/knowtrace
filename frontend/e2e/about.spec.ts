@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./session";
+const homepage = "https://vust-dev.github.io/knowtrace/";
 const project = "https://github.com/vust-dev/knowtrace";
 
 test("关于知迹在无外网时展示本机许可和完整的跨端组件清单", async ({
@@ -21,10 +22,9 @@ test("关于知迹在无外网时展示本机许可和完整的跨端组件清�
   await expect(
     about.getByRole("heading", { name: "知迹 KnowTrace" }),
   ).toBeVisible();
-  await expect(about.getByRole("link")).toHaveCount(3);
   await expect(about.getByRole("link", { name: "项目主页" })).toHaveAttribute(
     "href",
-    project,
+    homepage,
   );
   await about.getByRole("button", { name: "开源许可证" }).click();
   await expect(about).toContainText("GNU AFFERO GENERAL PUBLIC LICENSE");
@@ -64,30 +64,39 @@ test("关于知迹在无外网时展示本机许可和完整的跨端组件清�
   expect(external).toEqual([]);
 });
 
-test("关于知迹按构建提交展示三个仓库链接", async ({ page }) => {
-  await signIn(page);
-  await page.route("**/about.json", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      json: {
-        ...(await response.json()),
-        revision: "abc1234",
-      },
+for (const revision of [
+  "abc1234567890123456789012345678901234567",
+  "unknown",
+]) {
+  test(`关于知迹区分官网、主分支和当前构建（${revision.slice(0, 7)}）`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.route("**/about.json", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), revision },
+      });
     });
+    await page.goto("/#/library");
+    await page.locator(".account").click();
+    await page.getByRole("menuitem", { name: "关于知迹" }).click();
+    const about = page.locator('[data-page="about"]');
+    const links = [
+      ["项目主页", homepage],
+      ["版本日志", homepage + "changelog.html"],
+      ["获取源代码", project + "/tree/main"],
+    ];
+    if (revision !== "unknown") {
+      links.push(["abc1234", project + "/tree/" + revision]);
+    }
+    await expect(about.getByRole("link")).toHaveCount(links.length);
+    for (const [name, href] of links) {
+      const link = about.getByRole("link", { name });
+      await expect(link).toHaveAttribute("href", href);
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
   });
-  await page.goto("/#/library");
-  await page.locator(".account").click();
-  await page.getByRole("menuitem", { name: "关于知迹" }).click();
-  const about = page.locator('[data-page="about"]');
-  for (const [name, path] of [
-    ["项目主页", ""],
-    ["版本日志", "/blob/abc1234/CHANGELOG.md"],
-    ["获取源代码", "/tree/abc1234"],
-  ]) {
-    await expect(about.getByRole("link", { name })).toHaveAttribute(
-      "href",
-      project + path,
-    );
-  }
-});
+}
