@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#快速开始">快速开始</a>　·　<a href="#使用文档">使用文档</a>　·　<a href="skills/knowtrace/SKILL.md">KnowTrace Skill</a>　·　<a href="https://hub.docker.com/r/guowenju/knowtrace">Docker Hub</a>　·　<a href="CHANGELOG.md">版本日志</a>　·　<a href="LICENSE">AGPL-3.0-only 许可</a>
+  <a href="#快速开始">快速开始</a>　·　<a href="https://vust-dev.github.io/knowtrace/">使用文档</a>　·　<a href="skills/knowtrace/SKILL.md">KnowTrace Skill</a>　·　<a href="https://hub.docker.com/r/guowenju/knowtrace">Docker Hub</a>　·　<a href="https://vust-dev.github.io/knowtrace/changelog.html">版本日志</a>　·　<a href="LICENSE">AGPL-3.0-only 许可</a>
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@
 
 > 帮我查一下项目的验收流程。和上一版相比，哪些步骤变了？请附上两版原文的链接。
 
-准备好 Python 3.11 或更高版本，按[安装指南](docs/ai/index.md)连接服务并核对授权。
+准备好 Python 3.11 或更高版本，按[安装指南](https://vust-dev.github.io/knowtrace/ai/)连接服务并核对授权。
 
 ## 快速开始
 
@@ -74,9 +74,9 @@ docker compose up -d
 
 ## 使用文档
 
-- [Docker 部署](docs/guide/index.md) · [Linux 单文件部署](docs/guide/linux.md) · [首次初始化](docs/guide/setup.md)
-- [工作空间与项目](docs/usage/index.md) · [从备忘到文章](docs/usage/articles.md) · [历史修订](docs/usage/history.md) · [协作室与分享](docs/usage/team.md)
-- [安装 KnowTrace Skill](docs/ai/index.md) · [绑定仓库与项目记忆](docs/ai/context.md)
-- [反向代理](docs/operations/index.md) · [备份与恢复](docs/operations/backup.md) · [版本升级](docs/operations/upgrade.md) · [常见问题](docs/faq/index.md)
+- [Docker 部署](https://vust-dev.github.io/knowtrace/guide/) · [Linux 单文件部署](https://vust-dev.github.io/knowtrace/guide/linux.html) · [首次初始化](https://vust-dev.github.io/knowtrace/guide/setup.html)
+- [工作空间与项目](https://vust-dev.github.io/knowtrace/usage/) · [从备忘到文章](https://vust-dev.github.io/knowtrace/usage/articles.html) · [历史修订](https://vust-dev.github.io/knowtrace/usage/history.html) · [协作室与分享](https://vust-dev.github.io/knowtrace/usage/team.html)
+- [安装 KnowTrace Skill](https://vust-dev.github.io/knowtrace/ai/) · [绑定仓库与项目记忆](https://vust-dev.github.io/knowtrace/ai/context.html)
+- [反向代理](https://vust-dev.github.io/knowtrace/operations/) · [备份与恢复](https://vust-dev.github.io/knowtrace/operations/backup.html) · [版本升级](https://vust-dev.github.io/knowtrace/operations/upgrade.html) · [常见问题](https://vust-dev.github.io/knowtrace/faq/)
 
 在仓库根目录使用 Node.js 24 和 pnpm 12.29.0 运行 `pnpm --dir docs install --frozen-lockfile`，然后执行 `pnpm --dir docs dev` 可本地预览文档。
