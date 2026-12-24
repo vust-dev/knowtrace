@@ -13,3 +13,6 @@ config.toml
 
 # KnowTrace project binding
 /.knowtrace.toml
+
+# VitePress
+/docs/.vitepress/cache/

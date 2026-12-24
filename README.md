@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="#快速开始">快速开始</a>　·　<a href="skills/knowtrace/SKILL.md">KnowTrace Skill</a>　·　<a href="https://hub.docker.com/r/guowenju/knowtrace">Docker Hub</a>　·　<a href="CHANGELOG.md">版本日志</a>　·　<a href="LICENSE">AGPL-3.0-only 许可</a>
+  <a href="#快速开始">快速开始</a>　·　<a href="#使用文档">使用文档</a>　·　<a href="skills/knowtrace/SKILL.md">KnowTrace Skill</a>　·　<a href="https://hub.docker.com/r/guowenju/knowtrace">Docker Hub</a>　·　<a href="CHANGELOG.md">版本日志</a>　·　<a href="LICENSE">AGPL-3.0-only 许可</a>
 </p>
 
 <p align="center">
@@ -40,9 +40,7 @@
 
 > 帮我查一下项目的验收流程。和上一版相比，哪些步骤变了？请附上两版原文的链接。
 
-智能体需要能加载 `SKILL.md`、运行本地脚本并访问 KnowTrace 服务。脚本依赖 Python 3.11 或更高版本。
-
-从 [GitHub Releases](https://github.com/vust-dev/knowtrace/releases) 下载 `knowtrace-skill-vX.Y.Z.zip` 并解压，或从源码复制 `skills/knowtrace/`。将完整的 `knowtrace` 目录放入智能体的技能目录，保留 `manifest.json`。在该目录下运行 `python3 scripts/knowtrace.py --version` 可离线查看本地版本。登录后可用 `python3 scripts/knowtrace.py status` 对照本地 Skill 和远端服务版本。
+准备好 Python 3.11 或更高版本，按[安装指南](docs/ai/index.md)连接服务并核对授权。
 
 ## 快速开始
 
@@ -73,3 +71,12 @@ docker compose up -d
 在本机浏览器中打开 <http://localhost:8000>，首次访问时按提示创建系统管理员账号。如果部署在远程服务器上，请将 `localhost` 换成服务器地址。
 
 数据库和附件保存在宿主机的 `./data` 目录中。更新容器时请保留该目录。知迹支持离线运行、在线备份和全站迁移。
+
+## 使用文档
+
+- [Docker 部署](docs/guide/index.md) · [Linux 单文件部署](docs/guide/linux.md) · [首次初始化](docs/guide/setup.md)
+- [工作空间与项目](docs/usage/index.md) · [从备忘到文章](docs/usage/articles.md) · [历史修订](docs/usage/history.md) · [协作室与分享](docs/usage/team.md)
+- [安装 KnowTrace Skill](docs/ai/index.md) · [绑定仓库与项目记忆](docs/ai/context.md)
+- [反向代理](docs/operations/index.md) · [备份与恢复](docs/operations/backup.md) · [版本升级](docs/operations/upgrade.md) · [常见问题](docs/faq/index.md)
+
+在仓库根目录使用 Node.js 24 和 pnpm 12.29.0 运行 `pnpm --dir docs install --frozen-lockfile`，然后执行 `pnpm --dir docs dev` 可本地预览文档。
