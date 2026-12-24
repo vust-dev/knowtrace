@@ -2135,6 +2135,7 @@ export interface components {
             initialized: boolean;
             /** Format: date-time */
             server_time: string;
+            share_branding_enabled: boolean;
             festivals_enabled: boolean;
             deleted_account?: string;
         };
@@ -2328,6 +2329,7 @@ export interface components {
             attachment_extensions?: string[];
             min_password_length?: number;
             reject_weak_passwords?: boolean;
+            share_branding_enabled?: boolean;
             festivals_enabled?: boolean;
             profiles_enabled?: boolean;
             badges_enabled?: boolean;

@@ -480,10 +480,12 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     let b = &i.body;
     match i.op {
         Op::AuthStatus => {
+            let limits = system::limits(c).await?;
             let mut result = json!({
                 "initialized": count!(c,"SELECT count(*) FROM users")>0,
                 "server_time": now(),
-                "festivals_enabled": system::limits(c).await?["festivals_enabled"]
+                "festivals_enabled": limits["festivals_enabled"],
+                "share_branding_enabled": limits["share_branding_enabled"]
             });
             if let Some((id, created)) = i.header("x-knowtrace-previous-account").split_once('/')
                 && count!(

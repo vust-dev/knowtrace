@@ -1,3 +1,4 @@
+import "./ShareBranding.css";
 import { Input } from "./Fields";
 import { useState, useEffect } from "react";
 import { useParams } from "react-router";
@@ -5,7 +6,10 @@ import { Alert, Button, Spin, Form, Tag } from "antd";
 import { LockOutlined } from "@ant-design/icons";
 import { ClosedBook } from "./ClosedBook";
 import { Brand } from "./Brand";
-import { ApiError, date, request } from "./api";
+import { ApiError, date, request, useDataQuery } from "./api";
+import type { components } from "./api.generated";
+import { External } from "./External";
+import { homepage, repository } from "./projectLinks";
 import { Preview } from "./Preview";
 
 type Snapshot = {
@@ -24,22 +28,46 @@ export function SharedReader() {
   const { token = "" } = useParams();
   return <SharedContent key={token} token={token} />;
 }
-
-/** 公开分享页只展示品牌与分享类型，失效时不暴露原文信息。 */
-function ShareHeading() {
+/** 三种分享状态共用品牌入口，关闭推广时保留原本的静态标识。 */
+function ShareHeading({ branding }: { branding: boolean }) {
   return (
-    <div className="row">
-      <Brand />
+    <div className="row share-heading" data-ui="share-heading">
+      {branding ? (
+        <External
+          url={homepage}
+          label={<Brand />}
+          title="访问知迹官网"
+          showArrow={false}
+        />
+      ) : (
+        <Brand />
+      )}
       <Tag color="green">限时分享</Tag>
     </div>
   );
 }
 
+/** 页尾署名独立于正文，窄屏下在语义完整的短语之间换行。 */
+function SharePromotion() {
+  return (
+    <footer className="share-promotion" data-ui="share-promotion">
+      <span>
+        由{" "}
+        <External url={homepage} label="知迹 · KnowTrace" showArrow={false} />{" "}
+        提供支持
+      </span>{" "}
+      <span>
+        开源自托管知识库 · <External url={repository} label="GitHub" />
+      </span>
+    </footer>
+  );
+}
+
 /** 无效、撤销及到期使用同一提示，不推断链接的具体失效原因。 */
-function UnavailableShare() {
+function UnavailableShare({ branding }: { branding: boolean }) {
   return (
     <div className="share-unavailable" data-page="share-unavailable">
-      <ShareHeading />
+      <ShareHeading branding={branding} />
       <section role="status">
         <ClosedBook />
         <h1>书页轻合，余韵未尽</h1>
@@ -51,6 +79,13 @@ function UnavailableShare() {
 }
 
 function SharedContent({ token }: { token: string }) {
+  // 分享路由独立于登录页。配置未返回或读取失败时不展示推广，也不阻塞阅读。
+  const status =
+    useDataQuery<components["schemas"]["StartupStatus"]>("auth/status");
+  const branding =
+    status.isFetchedAfterMount &&
+    status.isSuccess &&
+    status.data.share_branding_enabled;
   const [unavailable, setUnavailable] = useState(false);
   const [password, setPassword] = useState("");
   const [locked, setLocked] = useState(false);
@@ -99,10 +134,10 @@ function SharedContent({ token }: { token: string }) {
     const timer = setInterval(check, 1000);
     return () => clearInterval(timer);
   }, [snapshot]);
-  if (unavailable) return <UnavailableShare />;
+  if (unavailable) return <UnavailableShare branding={branding} />;
   return (
     <div className="shared-page">
-      <ShareHeading />
+      <ShareHeading branding={branding} />
       {error && !locked && <Alert type="warning" title={error} />}
       {locked ? (
         <Form
@@ -133,6 +168,11 @@ function SharedContent({ token }: { token: string }) {
           <Button block type="primary" htmlType="submit" loading={busy}>
             查看文章
           </Button>
+          {branding && (
+            <p className="share-password-brand" data-ui="share-password-brand">
+              知迹 · 开源自托管知识库
+            </p>
+          )}
         </Form>
       ) : busy ? (
         <Spin />
@@ -152,6 +192,7 @@ function SharedContent({ token }: { token: string }) {
               downloads: snapshot.downloads,
             }}
           />
+          {branding && <SharePromotion />}
         </>
       ) : null}
     </div>

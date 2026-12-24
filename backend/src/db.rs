@@ -39,6 +39,7 @@ pub fn row_json(row: SqliteRow) -> Result<V> {
                 | "enabled"
                 | "sharing_enabled"
                 | "reference_new_tab"
+                | "share_branding_enabled"
                 | "festivals_enabled"
                 | "profiles_enabled"
                 | "badges_enabled"

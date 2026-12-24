@@ -429,3 +429,21 @@ fn image_preview_revalidation() {
     c.delete(format!("shares/{}", id(&share)));
     status(request(), 404);
 }
+
+/// 推广开关默认开启，只允许管理员修改，且不受其他设置的局部保存影响。
+#[test]
+fn share_branding_settings() {
+    let (s, admin, _, _) = owner();
+    let guest = s.client();
+    let path = "system/settings";
+    let off = json!({"share_branding_enabled":false});
+    assert_eq!(guest.get("auth/status")["share_branding_enabled"], true);
+    admin.user("reader");
+    s.login("reader").error("PUT", path, off.clone(), 403);
+    admin.put(path, off);
+    admin.put(path, json!({"max_share_days":7}));
+    assert_eq!(admin.get("system/info")["share_branding_enabled"], false);
+    assert_eq!(guest.get("auth/status")["share_branding_enabled"], false);
+    admin.put(path, json!({"share_branding_enabled":true}));
+    assert_eq!(guest.get("auth/status")["share_branding_enabled"], true);
+}

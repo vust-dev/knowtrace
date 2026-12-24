@@ -1,0 +1,37 @@
+.share-heading > a {
+  color: inherit;
+}
+.share-heading > a:hover,
+.share-promotion a {
+  color: #076853;
+}
+.share-promotion a:hover {
+  text-decoration: underline;
+}
+.share-promotion,
+.share-password-brand {
+  text-align: center;
+  color: #65766f;
+  font-size: 13px;
+}
+.share-promotion {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid #e2ebe7;
+  line-height: 1.9;
+}
+.share-password-brand {
+  margin: 26px 0 0;
+}
+.share-promotion > span {
+  display: block;
+}
+@media (min-width: 480px) {
+  .share-promotion > span {
+    display: inline-block;
+  }
+  .share-promotion > span + span::before {
+    content: "·";
+    margin: 0 8px;
+  }
+}

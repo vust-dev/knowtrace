@@ -17,6 +17,7 @@ type Info = {
   reject_weak_passwords: boolean;
   reference_new_tab: boolean;
   festivals_enabled: boolean;
+  share_branding_enabled: boolean;
   default_public_url: string;
   max_share_days: number;
   public_url: string;
@@ -154,6 +155,14 @@ function BasicSettings({ info }: { info: Info }) {
             { value: false, label: "当前页" },
           ]}
         />
+      </Form.Item>
+      <Form.Item
+        label="分享页面品牌推广"
+        name="share_branding_enabled"
+        valuePropName="checked"
+        extra="在公开分享页面展示知迹介绍、官网和开源仓库入口。关闭后，已有分享链接也会在下次打开时隐藏这些内容。"
+      >
+        <Switch aria-label="分享页面品牌推广" data-ui="share-branding-switch" />
       </Form.Item>
       <Form.Item
         label="外部访问地址"

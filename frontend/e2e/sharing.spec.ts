@@ -1,6 +1,8 @@
 import { signIn, waitForDialogReady } from "./session";
 import { test, expect, type Page } from "@playwright/test";
 
+const homepage = "https://vust-dev.github.io/knowtrace/";
+
 async function previewScreenshot(page: Page) {
   const image = page
     .locator("article .ant-image")
@@ -150,9 +152,22 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(url);
   const guest = await browser.newPage();
+  const external: string[] = [];
+  guest.on("request", (r) => {
+    if (new URL(r.url()).origin !== new URL(url).origin) external.push(r.url());
+  });
   await guest.goto(url);
   const password = guest.getByPlaceholder("请输入访问密码");
   await expect(password).toBeVisible();
+  await expect(guest.getByRole("link", { name: "KnowTrace" })).toHaveAttribute(
+    "href",
+    homepage,
+  );
+  await expect(guest.locator('[data-ui="share-promotion"]')).toHaveCount(0);
+  await expect(guest.locator('[data-ui="share-password-brand"]')).toHaveText(
+    "知迹 · 开源自托管知识库",
+  );
+  await expect(guest.getByRole("link")).toHaveCount(1);
   await expect(password).toHaveAttribute("autocomplete", "off");
   await expect(password).toHaveAttribute("data-bwignore", "true");
   for (const width of [1280, 390]) {
@@ -177,6 +192,18 @@ test("固定版本引用与免登录分享", async ({ page, browser }) => {
   await password.fill("hello");
   await guest.getByText("查看文章").click();
   await expect(guest.locator("article")).toContainText("功能说明书");
+  for (const [name, href] of [
+    ["KnowTrace", homepage],
+    ["知迹 · KnowTrace", homepage],
+    ["GitHub", "https://github.com/vust-dev/knowtrace"],
+  ]) {
+    const link = guest.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", href);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link).toHaveAttribute("referrerpolicy", "no-referrer");
+  }
+  expect(external).toEqual([]);
   await expect(guest.getByAltText("截图")).toHaveJSProperty("naturalWidth", 1);
   await previewScreenshot(guest);
   await expect(guest.locator("aside,article a")).toHaveCount(0);
@@ -268,7 +295,10 @@ test("失效页面适配窄屏与减少动态效果，网络异常保留重试�
   await page.goto("/#/s/invalid-preview");
   const end = page.locator('[data-page="share-unavailable"]');
   await expect(end.getByText(/联系分享者获取新的链接/)).toBeVisible();
-  await expect(end.locator("button, a, article")).toHaveCount(0);
+  await expect(end.locator("button, article")).toHaveCount(0);
+  await expect(end.locator('[data-ui="share-heading"] a .brand')).toBeVisible();
+  await expect(end.locator("footer a")).toHaveCount(0);
+  await expect(end.locator("a")).toHaveAttribute("href", homepage);
   await expect(end.locator(".book-volume")).toHaveCSS("animation-name", "none");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -389,4 +419,64 @@ test("多图正文预留尺寸，滚动加载预览，放大才取原图", async
     await reader.keyboard.press("Escape");
   }
   await guest.close();
+});
+
+test("管理员关闭推广后，分享正文、密码和失效页面都不再显示品牌外链", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page);
+  await page.goto("/#/settings/basic");
+  const toggle = page.getByRole("switch", { name: "分享页面品牌推广" });
+  await expect(toggle).toBeChecked();
+  const guest = await browser.newPage({
+    viewport: { width: 320, height: 720 },
+  });
+  try {
+    await toggle.click();
+    await page.getByText("保存设置").click();
+    await expect(page.getByText("系统配置已保存")).toBeVisible();
+    await page.reload();
+    await expect(toggle).not.toBeChecked();
+    await guest.route("**/api/v1/public/read", (route) => {
+      const { token } = route.request().postDataJSON();
+      if (token === "invalid")
+        return route.fulfill({ status: 404, json: { message: "已失效" } });
+      return route.fulfill({
+        json:
+          token === "password"
+            ? { locked: true }
+            : {
+                title: "阅读测试",
+                content: "保留正文",
+                revision_number: 1,
+                created_at: new Date().toISOString(),
+                expires_at: new Date(Date.now() + 60_000).toISOString(),
+                proof: "test",
+                downloads: false,
+              },
+      });
+    });
+    for (const [token, text] of [
+      ["reading", "保留正文"],
+      ["password", "此文章需要访问密码"],
+      ["invalid", "书页轻合，余韵未尽"],
+    ]) {
+      const status = guest.waitForResponse("**/api/v1/auth/status");
+      await guest.goto("/#/s/" + token);
+      expect((await (await status).json()).share_branding_enabled).toBe(false);
+      await expect(guest.getByText(text)).toBeVisible();
+      await expect(guest.getByRole("link")).toHaveCount(0);
+      await expect(guest.locator(".brand")).toBeVisible();
+      await expect(
+        guest.locator(".share-promotion, .share-password-brand"),
+      ).toHaveCount(0);
+    }
+  } finally {
+    await guest.close();
+    await page.request.put("/api/v1/system/settings", {
+      headers: { "X-KnowTrace": "1" },
+      data: { share_branding_enabled: true },
+    });
+  }
 });

@@ -19,7 +19,7 @@ pub fn origin(value: &str) -> Result<String> {
 pub async fn limits(c: &mut Ctx) -> Result<V> {
     let mut settings = optional!(
         c,
-        "SELECT attachment_extensions,max_upload_size_mb,session_expire_hours,public_url,max_share_days,reference_new_tab,festivals_enabled,profiles_enabled,badges_enabled,feedback_enabled,min_password_length,reject_weak_passwords
+        "SELECT attachment_extensions,max_upload_size_mb,session_expire_hours,public_url,max_share_days,reference_new_tab,share_branding_enabled,festivals_enabled,profiles_enabled,badges_enabled,feedback_enabled,min_password_length,reject_weak_passwords
         FROM system_config
         WHERE id='limits'"
     )
@@ -30,7 +30,7 @@ pub async fn limits(c: &mut Ctx) -> Result<V> {
             "public_url": "",
             "max_share_days": 30,
             "min_password_length":5,"reject_weak_passwords":true,
-            "reference_new_tab": true,"festivals_enabled":true, "profiles_enabled":true,"badges_enabled":true,"feedback_enabled":true
+            "reference_new_tab": true,"share_branding_enabled":true,"festivals_enabled":true, "profiles_enabled":true,"badges_enabled":true,"feedback_enabled":true
         })
     });
     if settings["attachment_extensions"].is_null() {
@@ -129,6 +129,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     };
     let target = b["reference_new_tab"].as_bool().unwrap_or(true);
     let enabled = |key: &str| b[key].as_bool().unwrap_or(old[key] == true);
+    let branding = enabled("share_branding_enabled");
     let festivals = enabled("festivals_enabled");
     let profiles = enabled("profiles_enabled");
     let badges = enabled("badges_enabled");
@@ -144,13 +145,14 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     )?;
     exec!(
         c,
-        "INSERT OR REPLACE INTO system_config(id,created_at,max_upload_size_mb,session_expire_hours,max_share_days,public_url,reference_new_tab,festivals_enabled,profiles_enabled,badges_enabled,feedback_enabled,min_password_length,reject_weak_passwords,attachment_extensions) VALUES('limits',?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT OR REPLACE INTO system_config(id,created_at,max_upload_size_mb,session_expire_hours,max_share_days,public_url,reference_new_tab,share_branding_enabled,festivals_enabled,profiles_enabled,badges_enabled,feedback_enabled,min_password_length,reject_weak_passwords,attachment_extensions) VALUES('limits',?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         now(),
         mb,
         hours,
         days,
         &url,
         target,
+        branding,
         festivals,
         profiles,
         badges,
@@ -163,8 +165,8 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
     c.audit(
         "system_settings",
         &format!(
-            "文章引用{}打开，附件 {} → {mb} MB，登录 {} → {hours} 小时，分享上限 {days} 天，外部地址 {}，节日氛围 {}，个人主页 {}，勋章 {}，反馈 {}，密码最少 {min} 个字符，弱密码检查 {}{changes}",
-            if target { "新标签页" } else { "当前页" }, old["max_upload_size_mb"],old["session_expire_hours"],if url.is_empty(){"自动"}else{&url},switch(festivals),switch(profiles),switch(badges),switch(feedback),switch(reject)
+            "文章引用{}打开，附件 {} → {mb} MB，登录 {} → {hours} 小时，分享上限 {days} 天，外部地址 {}，分享页面品牌推广 {}，节日氛围 {}，个人主页 {}，勋章 {}，反馈 {}，密码最少 {min} 个字符，弱密码检查 {}{changes}",
+            if target { "新标签页" } else { "当前页" }, old["max_upload_size_mb"],old["session_expire_hours"],if url.is_empty(){"自动"}else{&url},switch(branding),switch(festivals),switch(profiles),switch(badges),switch(feedback),switch(reject)
         ),
         "",
     )

@@ -8129,6 +8129,7 @@
         "required": [
           "initialized",
           "server_time",
+          "share_branding_enabled",
           "festivals_enabled"
         ],
         "properties": {
@@ -8138,6 +8139,9 @@
           "server_time": {
             "type": "string",
             "format": "date-time"
+          },
+          "share_branding_enabled": {
+            "type": "boolean"
           },
           "festivals_enabled": {
             "type": "boolean"
@@ -8765,6 +8769,9 @@
             "maximum": 128
           },
           "reject_weak_passwords": {
+            "type": "boolean"
+          },
+          "share_branding_enabled": {
             "type": "boolean"
           },
           "festivals_enabled": {

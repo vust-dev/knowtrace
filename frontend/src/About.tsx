@@ -1,10 +1,11 @@
+import { External } from "./External";
+import { homepage } from "./projectLinks";
 import { Input } from "./Fields";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Modal, Spin } from "antd";
 import {
   ArrowLeftOutlined,
-  ArrowUpOutlined,
   BookOutlined,
   CodeOutlined,
   FileTextOutlined,
@@ -30,7 +31,6 @@ type Entry = {
   text: string;
   url: string;
 };
-const homepage = "https://vust-dev.github.io/knowtrace/";
 const filters = ["全部", "服务端", "Web", "字体与资源"] as const;
 type Component = Entry & { group: (typeof filters)[number] };
 const credits: Record<string, [string, string]> = {
@@ -73,29 +73,6 @@ async function components(): Promise<Component[]> {
     (a, b) =>
       a.name.localeCompare(b.name) ||
       a.version.localeCompare(b.version, undefined, { numeric: true }),
-  );
-}
-
-/** 外部项目在新标签中打开，保留当前文章或清单的阅读位置。 */
-function External({
-  url,
-  label,
-  title,
-}: {
-  url: string;
-  label: string;
-  title?: string;
-}) {
-  return (
-    <a
-      href={url}
-      title={title}
-      target="_blank"
-      rel="noopener noreferrer"
-      referrerPolicy="no-referrer"
-    >
-      {label} <ArrowUpOutlined rotate={45} />
-    </a>
   );
 }
 

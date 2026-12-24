@@ -357,6 +357,7 @@ fn validate(table: &str, row: &mut V, columns: &[V]) -> Result<()> {
             obj.entry("max_share_days").or_insert(json!(30));
             for key in [
                 "festivals_enabled",
+                "share_branding_enabled",
                 "profiles_enabled",
                 "badges_enabled",
                 "feedback_enabled",

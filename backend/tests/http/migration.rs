@@ -62,7 +62,10 @@ fn portable_instance() {
     c.put("system/cleanup", cleanup.clone());
     let appearance = json!({"enabled":true,"motion":"always","dismissed":"christmas:2026"});
     c.put("auth/me/appearance", appearance.clone());
-    c.put("system/settings", json!({"festivals_enabled":false}));
+    c.put(
+        "system/settings",
+        json!({"festivals_enabled":false,"share_branding_enabled":false}),
+    );
     let uid = c.user("migration-user");
     c.put("auth/me/avatar", json!({"avatar":"panda"}));
     c.post(
@@ -243,6 +246,7 @@ fn portable_instance() {
     assert_eq!(admin.get("auth/me")["avatar_frame"], "first");
     assert_eq!(admin.get("auth/me")["appearance"], appearance);
     assert_eq!(admin.get("auth/status")["festivals_enabled"], false);
+    assert_eq!(admin.get("auth/status")["share_branding_enabled"], false);
     assert_eq!(
         admin.get("system/info")["attachment_extensions"],
         json!([".html", ".custom"])
