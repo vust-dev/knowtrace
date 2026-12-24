@@ -417,7 +417,11 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
   const tag = tags.includes(selectedTag) ? selectedTag : "";
   const [menu, setMenu] = useState(false);
   const [about, setAbout] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
+  // 菜单接管头像时清除悬浮提示，关闭菜单后只响应新的悬浮操作。
+  const [accountPopup, setAccountPopup] = useState<"menu" | "name" | null>(
+    null,
+  );
+  const accountOpen = accountPopup === "menu";
   const query =
     view === "search" ? new URLSearchParams(search).get("q") || "" : "";
   const [purging, setPurging] = useState<Doc>();
@@ -554,10 +558,14 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             },
           }}
           trigger={["click"]}
-          onOpenChange={setAccountOpen}
+          onOpenChange={(open) => setAccountPopup(open ? "menu" : null)}
         >
           <Tooltip
-            title={accountOpen ? null : me.username}
+            title={me.username}
+            open={!about && accountPopup === "name"}
+            onOpenChange={(open) => {
+              if (!accountOpen && !about) setAccountPopup(open ? "name" : null);
+            }}
             color="#087963"
             placement="bottomRight"
             trigger="hover"

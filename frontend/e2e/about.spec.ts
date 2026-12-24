@@ -100,3 +100,28 @@ for (const revision of [
     }
   });
 }
+
+test("打开和关闭关于知迹后，头像名称仅在重新悬浮时显示", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/library");
+  const account = page.locator('[data-ui="account-menu"]');
+  const name = page.getByRole("tooltip").filter({ hasText: "admin" });
+  await account.hover();
+  await expect(name).toBeVisible();
+  await account.click();
+  const item = page.getByRole("menuitem", { name: "关于知迹" });
+  await expect(item).toBeVisible();
+  await expect(name).toBeHidden();
+  await item.click();
+  const about = page.locator('[data-page="about"]');
+  await expect(about.getByRole("link", { name: "项目主页" })).toBeVisible();
+  await expect(item).toBeHidden();
+  await expect(name).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(about).toBeHidden();
+  await expect(name).toBeHidden();
+  await account.hover();
+  await expect(name).toBeVisible();
+  await page.mouse.move(0, 400);
+  await expect(name).toBeHidden();
+});
