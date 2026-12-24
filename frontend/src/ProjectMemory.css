@@ -45,3 +45,20 @@
 [data-ui="memory-history"] .actions {
   margin-top: 16px;
 }
+[data-ui="knowledge-sharing"] [data-slot="review-count"] {
+  margin: 0;
+}
+[data-ui="sharing-review-alert"] {
+  margin-bottom: 12px;
+}
+[data-slot="sharing-review"] {
+  border-inline-start: 3px solid #ffd591;
+  padding-inline-start: 12px;
+  overflow-wrap: anywhere;
+}
+[data-slot="sharing-review"] + [data-slot="sharing-review"] {
+  margin-top: 16px;
+}
+[data-slot="sharing-review"] .actions {
+  margin-top: 6px;
+}

@@ -396,6 +396,11 @@ export function ProjectMemory({
   const { data, isError } = useSharedQuery<Snapshot>(
     url + "?mode=" + (owner ? "manage" : "list"),
   );
+  const sharing = useSharedQuery<components["schemas"]["SharingState"]>(
+    root + "knowledge-sharing",
+  );
+  const reviews = sharing.data?.notices?.length ?? 0;
+  const [sharingOpen, setSharingOpen] = useState(false);
   const [drawer, setDrawer] = useState<"上下文预览" | "变更记录">();
   const [editing, setEditing] = useState<{ base: Snapshot; entry?: Entry }>();
   const [filter, setFilter] = useState("");
@@ -453,7 +458,21 @@ export function ProjectMemory({
         {heading}
         <div className="actions">
           {space && (
-            <KnowledgeSharing root={root} owner={owner} workspace={space.id} />
+            <Button
+              data-ui="knowledge-sharing"
+              onClick={() => setSharingOpen(true)}
+            >
+              知识共享
+              {reviews > 0 && (
+                <Tag
+                  color="orange"
+                  data-slot="review-count"
+                  title="共享知识待复核"
+                >
+                  {reviews}
+                </Tag>
+              )}
+            </Button>
           )}
           <Button
             icon={<EyeOutlined />}
@@ -492,6 +511,34 @@ export function ProjectMemory({
           如何让智能体读取记忆？
         </Button>
       </p>
+      {space && (
+        <KnowledgeSharing
+          root={root}
+          owner={owner}
+          workspace={space.id}
+          state={sharing.data}
+          isError={sharing.isError}
+          open={sharingOpen}
+          onClose={() => setSharingOpen(false)}
+        />
+      )}
+      {reviews > 0 && (
+        <Alert
+          data-ui="sharing-review-alert"
+          showIcon
+          type="warning"
+          title={`有 ${reviews} 篇共享文章已更新，需要复核。`}
+          action={
+            <Button
+              type="link"
+              size="small"
+              onClick={() => setSharingOpen(true)}
+            >
+              查看详情
+            </Button>
+          }
+        />
+      )}
       <div className="row wrap memory-stats">
         <div className="actions">
           <Tag color="green">M{data.memory_version}</Tag>

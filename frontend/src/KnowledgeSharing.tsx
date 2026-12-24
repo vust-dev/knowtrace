@@ -20,7 +20,6 @@ import {
   resourceLabels,
   request,
   useData,
-  useSharedQuery,
   type Doc,
   type Item,
 } from "./api";
@@ -58,19 +57,35 @@ export function KnowledgeSharing({
   root,
   owner,
   workspace,
+  state,
+  isError,
+  open,
+  onClose,
 }: {
   root: string;
   owner: boolean;
   workspace: string;
+  state?: State;
+  isError: boolean;
+  open: boolean;
+  onClose: () => void;
 }) {
-  const [open, toggle] = useState(false);
   const [editing, edit] = useState<Rule>();
   const path = root + "knowledge-sharing";
   const projects =
     useData<Item[]>("workspaces/" + workspace + "/projects") ?? [];
   const projectLabel = resourceLabels(projects);
   const names = new Map(projects.map((p) => [p.id, projectLabel(p)]));
-  const { data: state, isError } = useSharedQuery<State>(path);
+  const notices = state?.notices ?? [];
+  // 仅允许直接调整当前项目生效、原文已变化的唯一空间记忆规则。
+  const pendingRules = owner
+    ? (state?.rules as Rule[] | undefined)?.filter(
+        (rule) =>
+          rule.kind === "memory" &&
+          rule.reviewed_revision_id !== rule.current_revision_id &&
+          state?.effective?.some((source) => source.id === rule.id),
+      )
+    : undefined;
   const pid = root.split("/")[1];
   const [busy, setBusy] = useState(false);
   /** 版本冲突时保留表单，不以新版本号静默重放。 */
@@ -90,14 +105,12 @@ export function KnowledgeSharing({
   }
   return (
     <>
-      <Button data-ui="knowledge-sharing" onClick={() => toggle(true)}>
-        知识共享
-      </Button>
       <Drawer
         title="工作空间知识共享"
         open={open}
         size="large"
-        onClose={() => toggle(false)}
+        destroyOnHidden
+        onClose={onClose}
       >
         <section data-ui="sharing-panel">
           {isError && (
@@ -111,20 +124,44 @@ export function KnowledgeSharing({
             type="info"
             title="共享不会扩大成员或令牌的访问权限。公共项目供检索，只有精选记忆参与上下文。"
           />
-          {!!state?.notices?.length && (
-            <>
-              <h3>需要复核</h3>
-              {state.notices.map((n) => (
-                <p key={n.id}>
-                  <Tag color="orange">
-                    {n.kind === "citation" ? "文章引用" : "精选记忆"}
-                  </Tag>
-                  <a href={"#/doc/" + n.id} target="_blank" rel="noreferrer">
-                    {n.project} / {n.title} · R{n.revision_number}
-                  </a>
-                </p>
-              ))}
-            </>
+          {notices.length > 0 && (
+            <section data-ui="sharing-reviews">
+              <h3>需要复核（{notices.length}）</h3>
+              {notices.map((n) => {
+                const citation = n.kind === "citation";
+                const rules = pendingRules?.filter(
+                  (r) => r.resource_id === n.id,
+                );
+                return (
+                  <div key={n.id} data-slot="sharing-review">
+                    <Tag color="orange">
+                      {citation ? "文章引用" : "精选记忆"}
+                    </Tag>
+                    <strong>{n.title}</strong>
+                    <div className="muted">来源项目：{n.project}</div>
+                    <div>
+                      {citation ? "引用的原文" : "记忆对应的原文"}已更新至 R
+                      {n.revision_number}
+                    </div>
+                    <div className="actions">
+                      <Button
+                        size="small"
+                        href={"#/doc/" + n.id}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        查看原文
+                      </Button>
+                      {rules?.length === 1 && (
+                        <Button size="small" onClick={() => edit(rules[0])}>
+                          调整规则
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
           )}
           <h3>当前项目生效的来源</h3>
           {!state ? null : state.effective?.length ? (
