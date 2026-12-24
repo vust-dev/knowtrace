@@ -1043,6 +1043,64 @@ pre.diff {
   text-align: center;
   user-select: none;
 }
+.revision-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: #506760;
+}
+.revision-navigation [data-slot="progress"] {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.revision-body {
+  display: flex;
+  margin-bottom: 16px;
+}
+.revision-body pre.diff {
+  flex: 1;
+  min-width: 0;
+  max-height: 55vh;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.revision-track {
+  position: relative;
+  width: 18px;
+  margin-left: 3px;
+  overflow: hidden;
+  background: #f1f4f3;
+  border-radius: 3px;
+}
+.revision-track span,
+.revision-track button {
+  position: absolute;
+  inset-inline: 0;
+  background: #455b6826;
+}
+.revision-track button {
+  min-height: 5px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.revision-track [data-kind="added"] {
+  background: #259758;
+}
+.revision-track [data-kind="removed"] {
+  background: #d94d45;
+}
+.revision-track [data-kind="modified"] {
+  background: #3879cb;
+}
+.revision-track button:is(:hover, :focus-visible, [aria-current="true"]) {
+  z-index: 1;
+  outline: 2px solid #223e49;
+  outline-offset: -1px;
+}
 .revision-compare .ant-select {
   max-width: 100%;
 }

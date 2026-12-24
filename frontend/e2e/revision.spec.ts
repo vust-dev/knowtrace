@@ -219,3 +219,70 @@ test("最近更新为缺少操作记录的旧文章标明修订作者", async ({
   await expect(author.locator(".ant-avatar")).toBeVisible();
   await expect(row).toContainText("R1");
 });
+
+test("长文概览按实际折行定位，逐处导航并在切换修订后重置", async ({ page }) => {
+  await signIn(page);
+  const [space] = await (await page.request.get("/api/v1/workspaces")).json();
+  const [project] = await (
+    await page.request.get("/api/v1/workspaces/" + space.id + "/projects")
+  ).json();
+  const headers = { "X-KnowTrace": "1" };
+  const title = "长文版本对比";
+  const lines = Array.from(
+    { length: 150 },
+    (_, i) => "第 " + i + " 段  项目实施记录",
+  );
+  lines[18] = "自动换行的长段落".repeat(180);
+  const doc = await (
+    await page.request.post("/api/v1/projects/" + project.id + "/documents", {
+      headers,
+      data: { title, content: lines.join("\n") },
+    })
+  ).json();
+  lines.splice(145, 1);
+  lines[70] = "更新中段的实施说明";
+  lines.splice(3, 0, "新增一行", "新增第二行");
+  const result = await page.request.patch("/api/v1/documents/" + doc.id, {
+    headers,
+    data: {
+      title,
+      content: lines.join("\n"),
+      base_revision_id: doc.current_revision_id,
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  await page.goto("/#/history/" + doc.id);
+  const overview = page.locator('[data-ui="revision-overview"]');
+  const marks = overview.locator('[data-slot="change"]');
+  await expect(marks).toHaveCount(3);
+  await expect(marks.first()).toHaveAttribute("title", "第 1 处 · 新增 2 行");
+  await expect(marks.nth(1)).toHaveAttribute("data-kind", "modified");
+  await expect(marks.last()).toHaveAttribute("title", "第 3 处 · 删除 1 行");
+  const body = overview.locator("pre");
+  const thumb = overview.locator('[data-slot="viewport"]');
+  await marks.last().click();
+  await expect(overview.getByText("3 / 3 · 删除 1 行")).toBeVisible();
+  await expect(body.locator(".removed").last()).toBeInViewport();
+  await expect
+    .poll(() => thumb.evaluate((el) => parseFloat(el.style.top)))
+    .toBeGreaterThan(80);
+  await overview.getByText("上一处").click();
+  await expect(body.getByText("更新中段的实施说明")).toBeInViewport();
+  const desktop = await marks.nth(1).evaluate((el) => parseFloat(el.style.top));
+  await page.setViewportSize({ width: 390, height: 840 });
+  await expect
+    .poll(() => marks.nth(1).evaluate((el) => parseFloat(el.style.top)))
+    .toBeGreaterThan(desktop + 3);
+  await overview.getByText("下一处").click();
+  await overview.getByText("下一处").click();
+  await expect(body.locator(".added").first()).toBeInViewport();
+  await expect(overview.getByText("1 / 3 · 新增 2 行")).toBeVisible();
+  await page
+    .locator(".entryRow")
+    .first()
+    .getByRole("button", { name: /R2/ })
+    .click();
+  await expect(overview.getByText("暂无变更")).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(0);
+});

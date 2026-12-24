@@ -37,6 +37,7 @@ import { Preview } from "./Preview";
 export { Preview } from "./Preview";
 import { ReferencePicker, type Source } from "./ReferencePicker";
 import { diffLines } from "diff";
+import { RevisionOverview } from "./RevisionOverview";
 import {
   date,
   statuses,
@@ -58,6 +59,7 @@ import {
 import { onUploadRemoved, stripUpload } from "./localDrafts";
 import type { Context } from "./Workspace";
 import { linkTypes, linkLabel } from "./linkTypes";
+/** 历史对比和编辑冲突共用快照，只有历史对比提供逐处导航。 */
 function Diff({
   a,
   b,
@@ -67,6 +69,7 @@ function Diff({
   b: Save;
   metadata?: boolean;
 }) {
+  /** 仅展示有差异的元数据，避免正文前出现重复信息。 */
   function snapshot(r: Save) {
     const lines = [r.title];
     if (a.product_version !== b.product_version)
@@ -90,9 +93,10 @@ function Diff({
     }
     return [...lines, r.content].join("\n");
   }
-  return (
+  const parts = diffLines(snapshot(a), snapshot(b));
+  const content = (
     <pre className="diff">
-      {diffLines(snapshot(a), snapshot(b)).map((s, i) => (
+      {parts.map((s, i) => (
         <span
           key={i}
           className={s.added ? "added" : s.removed ? "removed" : ""}
@@ -104,6 +108,11 @@ function Diff({
         </span>
       ))}
     </pre>
+  );
+  return metadata ? (
+    content
+  ) : (
+    <RevisionOverview parts={parts}>{content}</RevisionOverview>
   );
 }
 type EditProps = Context & { id: string; folder?: string };
@@ -845,7 +854,7 @@ function Versions({ searchTerm, id, selected, go, canEdit }: HistoryProps) {
       </div>
       {first && last && (
         <>
-          <Diff a={first} b={last} />
+          <Diff key={first.id + ":" + last.id} a={first} b={last} />
           <details open={!!selected}>
             <summary>
               查看 R{first.revision_number} 正文
