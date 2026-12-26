@@ -2,7 +2,7 @@
 name = "knowtrace"
 repository = "https://github.com/vust-dev/knowtrace"
 license = "AGPL-3.0-only"
-version = "0.6.0"
+version = "0.7.0"
 rust-version = "1.100.1"
 edition = "2024"
 

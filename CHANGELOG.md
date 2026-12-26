@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/vust-dev/knowtrace/compare/v0.6.0...v0.7.0) - 2026-12-26
+
 ### Added
 
 - **历史版本**　对比文章版本时，可从右侧概览条查看新增、删除和修改的位置，点击标记跳转，或用「上一处」「下一处」逐处查看。[#38](https://github.com/vust-dev/knowtrace/issues/38)
