@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **访问令牌**　创建和编辑令牌时，可按工作空间分组查看项目，搜索空间或项目，核对动态授权覆盖范围和已选权限数量。桌面端分栏显示授权范围与操作权限，窄屏可切换查看，底部操作按钮始终可见。[#41](https://github.com/vust-dev/knowtrace/issues/41)
+
 ### Fixed
 
 - **协作室**　修复聊天面板超出窗口导致整页滚动的问题。长对话可在消息区内滚动查看，暂无消息时提示居中显示。[#40](https://github.com/vust-dev/knowtrace/issues/40)

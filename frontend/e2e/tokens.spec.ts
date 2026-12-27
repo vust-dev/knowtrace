@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signIn, waitForDialogReady } from "./session";
 
 /** 提示覆盖复选框及文字，不改变选项的可访问名称。 */
@@ -352,4 +352,201 @@ test("AI 接入提供示例登录命令、跨端示例与可刷新的令牌入�
   );
   await page.getByText("返回工作台").click();
   await expect(page.locator('[data-page="project-memory"]')).toBeVisible();
+});
+
+/** 大量授权对象下，筛选、折叠、换栏不丢失未显示的授权，也不扩大项目范围。 */
+test("令牌编辑器固定操作栏并独立管理单独授权和动态覆盖", async ({ page }) => {
+  await signIn(page);
+  const spaces = Array.from({ length: 20 }, (_, i) => ({
+    id: "s" + i,
+    name: "研发空间 " + i,
+    role: "owner",
+  }));
+  const projects = spaces.flatMap((w) =>
+    Array.from({ length: 10 }, (_, i) => ({
+      id: w.id + "-" + i,
+      name: "服务 " + w.id + "-" + i,
+      workspace_id: w.id,
+      workspace_name: w.name,
+      role: "owner",
+    })),
+  );
+  const token = {
+    id: "sample",
+    name: "联调助手",
+    created_at: "2026-12-01T00:00:00Z",
+    version: 1,
+    workspace_ids: spaces.map((w) => w.id),
+    access_workspace_ids: ["s0"],
+    project_ids: ["s0-0", "s19-9"],
+    scopes: ["read", "project:create", "doc:image", "doc:update", "room:read"],
+  };
+  await page.route("**/api/v1/tokens", (route) =>
+    route.fulfill({
+      json: {
+        workspaces: spaces,
+        access_workspaces: spaces,
+        projects,
+        tokens: [token],
+      },
+    }),
+  );
+  await page.goto("/#/settings/ai?tab=tokens");
+  await page.locator('[data-ui="edit-token"]').click();
+  const dialog = page.getByRole("dialog");
+  await waitForDialogReady(dialog);
+  const editor = dialog.locator('[data-ui="token-editor"]');
+  const total = editor.locator('[data-slot="grant-count"]');
+  const list = editor.locator('[data-slot="access-list"]');
+  const save = editor.getByRole("button", { name: /保\s*存/ });
+  await expect(total).toContainText("2 个空间 · 11 个项目 · 5 项权限");
+  for (const [width, height] of [
+    [2560, 1440],
+    [1920, 1080],
+    [1280, 720],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    if (width > 800) await checkBasicRow(editor);
+    const hint = editor.locator('[data-slot="access-hint"]');
+    expect(
+      await hint.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.clientHeight <=
+            Math.ceil(parseFloat(getComputedStyle(el).lineHeight)) + 1,
+      ),
+    ).toBe(true);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+      true,
+    );
+    expect(
+      await editor.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+  }
+  const search = editor.getByPlaceholder("搜索工作空间或项目");
+  await editor.getByText("全部折叠").click();
+  await expect(list.locator("details[open]")).toHaveCount(0);
+  await editor.getByText("全部展开").click();
+  await expect(list.locator("details[open]")).toHaveCount(20);
+  await list.locator("summary").first().click();
+  await expect(list.locator('[data-slot="covered"]').first()).toBeHidden();
+  await search.fill("S0-0");
+  await expect(list.locator("details")).toHaveCount(1);
+  await expect(list.getByText("已覆盖")).toBeVisible();
+  await list.getByRole("checkbox", { name: /全部项目/ }).uncheck();
+  await expect(list.getByRole("checkbox", { name: /服务 s0-0/ })).toBeChecked();
+  await expect(total).toContainText("2 个空间 · 2 个项目");
+  await editor
+    .getByText("操作权限", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await editor.getByRole("checkbox", { name: "更新文章" }).uncheck();
+  await expect(total).toContainText("4 项权限");
+  await editor
+    .getByText("授权范围", { exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(search).toHaveValue("S0-0");
+  await page.route("**/api/v1/tokens/sample", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  const pending = page.waitForRequest(
+    (r) => r.method() === "PATCH" && r.url().endsWith("/tokens/sample"),
+  );
+  await save.click();
+  expect((await pending).postDataJSON()).toEqual({
+    name: token.name,
+    version: 1,
+    project_ids: token.project_ids,
+    workspace_ids: token.workspace_ids,
+    access_workspace_ids: [],
+    scopes: token.scopes.filter((s) => s !== "doc:update"),
+  });
+});
+
+/** 窄屏创建时，校验错误自动切到权限面板，创建项目与访问已有项目分别提交。 */
+test("窄屏创建令牌可搜索建项目空间并保留有效期", async ({ page }) => {
+  await signIn(page);
+  const [space] = await (await page.request.get("/api/v1/workspaces")).json();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto("/#/settings/ai?tab=tokens");
+  await page.getByRole("button", { name: "创建令牌" }).click();
+  const dialog = page.getByRole("dialog");
+  await waitForDialogReady(dialog);
+  await dialog.getByLabel("令牌名称").fill("建项目工具");
+  const create = dialog.getByRole("button", { name: /^创\s*建$/ });
+  await create.click();
+  await expect(dialog.getByText(/请选择已有项目/)).toBeInViewport();
+  await dialog.getByRole("checkbox", { name: "创建项目", exact: true }).check();
+  const choice = dialog.getByRole("combobox", { name: "允许创建项目的空间" });
+  await choice.fill(space.name);
+  await page
+    .locator(".ant-select-dropdown:visible")
+    .getByText(space.name, { exact: true })
+    .click();
+  await choice.press("Escape");
+  await expect(create).toBeInViewport({ ratio: 1 });
+  const submitted = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/tokens"),
+  );
+  await create.click();
+  const request = (await submitted).postDataJSON();
+  expect(request).toMatchObject({
+    workspace_ids: [space.id],
+    access_workspace_ids: [],
+    project_ids: [],
+    scopes: ["read", "project:create"],
+  });
+  expect(Date.parse(request.expires_at)).toBeGreaterThan(
+    Date.now() + 89 * 86400000,
+  );
+  await expect(page.getByLabel("新令牌")).toBeVisible();
+});
+
+/** 检查标签、输入框、有效期和附加日期控件在同一行垂直居中。 */
+async function checkBasicRow(editor: Locator) {
+  const row = editor.locator('[data-slot="token-basics"]');
+  const centers = await row
+    .locator(
+      'label, input[placeholder="例如，研发知识库助手"], .ant-select, .ant-picker, p, .ant-alert',
+    )
+    .evaluateAll((items) =>
+      items.map((el) => {
+        const box = el.getBoundingClientRect();
+        return box.y + box.height / 2;
+      }),
+    );
+  expect(centers.length).toBeGreaterThanOrEqual(3);
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(3);
+  expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+}
+
+test("桌面创建令牌时切换自定义日期和永不过期仍保持单行", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/settings/ai?tab=tokens");
+  await page.getByRole("button", { name: "创建令牌" }).click();
+  const dialog = page.getByRole("dialog");
+  await waitForDialogReady(dialog);
+  const row = dialog.locator('[data-slot="token-basics"]');
+  await checkBasicRow(dialog);
+  for (const option of ["自定义日期", "永不过期"]) {
+    await row.locator(".ant-select").click();
+    await page
+      .locator(".ant-select-dropdown:visible")
+      .getByText(option, { exact: true })
+      .click();
+    await expect(
+      row.locator(option === "自定义日期" ? ".ant-picker" : ".ant-alert"),
+    ).toBeVisible();
+    await checkBasicRow(dialog);
+  }
 });

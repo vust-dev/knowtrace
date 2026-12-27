@@ -1,0 +1,257 @@
+/* 列表共享固定的可用高度，空间和项目数量不影响提交按钮的位置。 */
+.token-editor-modal .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  height: min(850px, 85dvh);
+}
+.token-editor-modal .ant-modal-body,
+.token-editor,
+.token-panels > section,
+.token-access {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.token-editor .ant-form-item {
+  margin-bottom: 0;
+}
+.token-basics {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 6px 0 16px;
+}
+.token-basics .ant-form-item:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.token-basics p {
+  align-self: center;
+  margin: 0;
+  color: #536d65;
+}
+/* 桌面端只压缩基本信息行，校验消息仍显示在各自控件下方。 */
+@media (min-width: 801px) {
+  .token-basics .ant-form-item-row {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px;
+  }
+  .token-editor .token-basics .ant-form-item-vertical .ant-form-item-label {
+    padding: 0;
+    display: flex;
+    align-items: center;
+    height: 36px;
+  }
+  .token-basics .ant-form-item:not(:first-child) {
+    width: 192px;
+  }
+  .token-basics .ant-form-item.token-end {
+    width: 284px;
+  }
+  .token-basics .ant-alert {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+}
+.token-editor .token-tabs {
+  display: none;
+}
+.token-panels {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  border-block: 1px solid #e1eae7;
+}
+.token-panels > section {
+  padding-block: 14px;
+}
+.token-panels > section:first-child {
+  padding-right: 20px;
+}
+.token-panels > section:last-child {
+  border-left: 1px solid #e1eae7;
+  padding-left: 20px;
+}
+.token-panels h3 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.token-panels p {
+  margin: 0 0 12px;
+  color: #536d65;
+  font-size: 13px;
+}
+.token-panels [data-slot="access-hint"] {
+  white-space: nowrap;
+  font-size: clamp(11px, 3.35vw, 13px);
+}
+.token-panels [data-slot="access-hint"] button {
+  font: inherit;
+  color: inherit;
+}
+.token-access [data-slot="access-list"],
+.token-operations,
+.token-additions {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.token-additions {
+  max-height: 45dvh;
+}
+.token-access [data-slot="access-list"] {
+  margin-top: 12px;
+}
+.token-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.token-search button {
+  flex: none;
+  color: #087963;
+  font-size: 13px;
+}
+.token-access summary {
+  margin: 0;
+  cursor: pointer;
+  background: #f3f7f6;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.token-access summary::marker {
+  color: #568075;
+}
+.token-access small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #62776f;
+}
+.token-access summary small {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.token-access details {
+  margin-bottom: 8px;
+}
+.token-access .ant-checkbox-wrapper {
+  display: flex;
+  padding: 6px 12px 6px 26px;
+  margin: 0;
+}
+.token-access .ant-checkbox-wrapper:hover {
+  background: #f6faf8;
+}
+.token-access [data-slot="covered"] {
+  color: #087963;
+  font-size: 12px;
+  margin-left: 8px;
+}
+/* 授权范围的校验结果紧挨基础权限，避免被长权限列表推到视口外。 */
+.token-scope-field .ant-form-item-control {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.token-scopes.ant-checkbox-group {
+  display: grid;
+  width: 100%;
+  gap: 18px;
+  padding-bottom: 16px;
+}
+.token-scopes section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 6px;
+}
+.token-scopes h4 {
+  grid-column: 1/-1;
+  font-size: 13px;
+  margin: 0;
+  color: #536d65;
+}
+.token-option {
+  display: flex;
+  align-items: center;
+}
+.token-option > .anticon {
+  color: #758e86;
+  cursor: help;
+}
+.token-operations [data-ui="document-image-grant"] {
+  margin: 12px 0 0;
+}
+.token-editor footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 16px;
+}
+.token-editor [data-slot="grant-count"] {
+  color: #536d65;
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 800px) {
+  .token-editor-modal .ant-modal-container {
+    padding: 14px;
+  }
+  .token-editor .token-tabs {
+    display: flex;
+    margin-bottom: 8px;
+  }
+  .token-basics {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding-bottom: 10px;
+  }
+  .token-basics .ant-form-item:not(:first-child) {
+    width: 120px;
+  }
+  .token-basics .ant-form-item:first-child {
+    min-width: 136px;
+  }
+  .token-basics .ant-alert,
+  .token-basics p {
+    max-width: none;
+    width: 100%;
+    font-size: 12px;
+  }
+  .token-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .token-panels > section:first-child,
+  .token-panels > section:last-child {
+    padding: 8px 0;
+    border: none;
+  }
+  .token-panels h3,
+  .token-panels[data-panel="access"] > [data-slot="operations"],
+  .token-panels[data-panel="operations"] > [data-slot="access"] {
+    display: none;
+  }
+  .token-editor footer {
+    padding-top: 10px;
+    gap: 6px;
+  }
+  .token-editor [data-slot="grant-count"] {
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) {
+  .token-basics {
+    max-height: 21dvh;
+    overflow: auto;
+    flex-shrink: 0;
+  }
+  .token-panels > section {
+    overflow: auto;
+  }
+  .token-access {
+    min-height: 150px;
+  }
+}
