@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **协作室**　修复聊天面板超出窗口导致整页滚动的问题。长对话可在消息区内滚动查看，暂无消息时提示居中显示。[#40](https://github.com/vust-dev/knowtrace/issues/40)
+
 ## [0.7.0](https://github.com/vust-dev/knowtrace/compare/v0.6.0...v0.7.0) - 2026-12-26
 
 ### Added

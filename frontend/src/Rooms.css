@@ -1,10 +1,20 @@
+.content:has(> .rooms-page) {
+  padding-bottom: 24px;
+}
 .rooms-page {
   container-type: inline-size;
+}
+/* 标题占用自然高度，其余空间留给会话。极矮窗口仍可滚动到输入框。 */
+.rooms-page:has(> .rooms-layout) {
+  display: grid;
+  grid-template-rows: auto minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
 }
 .rooms-layout {
   display: grid;
   grid-template-columns: clamp(178px, 22%, 296px) minmax(0, 1fr);
-  height: max(510px, calc(100dvh - 245px));
+  grid-template-rows: minmax(0, 1fr);
   border: 1px solid #dfe9e5;
   border-radius: 12px;
   overflow: hidden;
@@ -83,6 +93,13 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 12px 16px;
+}
+.rooms-feed:has(> .ant-empty) {
+  display: grid;
+  place-items: center;
+}
+.rooms-feed > .ant-empty {
+  margin: 0;
 }
 
 .room-day {
@@ -326,7 +343,6 @@
   .rooms-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    height: max(540px, calc(100dvh - 215px));
   }
   .rooms-layout nav {
     display: flex;

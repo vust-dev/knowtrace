@@ -11,6 +11,9 @@ test("协作室跨端提及、引用与整理为知识", async ({ page }) => {
   const name = "SDK 联调 " + Date.now();
   await page.getByLabel("协作室名称").fill(name);
   await page.getByRole("button", { name: "创建并加入" }).click();
+  await expect(
+    ui.locator('[data-ui="conversation"]').getByText(name, { exact: true }),
+  ).toBeVisible();
   await expect(ui.getByText("实时连接")).toBeVisible();
   const input = ui.getByRole("textbox", { name: "发送消息" });
   await input.fill("请确认契约版本");
@@ -504,13 +507,16 @@ test("协作室文章引用、新页签与键盘行为", async ({ page }) => {
   await feed.evaluate((el) => {
     el.scrollTop = 0;
   });
-  await expect(page.getByText(/回到最新消息/)).toHaveCount(0);
+  // 浏览器异步派发 scroll，等会话退出自动跟随后再模拟新消息。
+  const conversation = page.locator('[data-ui="conversation"]');
+  await expect(conversation).toHaveAttribute("data-reading", "false");
   await add("不打断阅读");
   await expect(page.getByText("不打断阅读")).toHaveCount(1);
   expect(await feed.evaluate((el) => el.scrollTop)).toBe(0);
   await feed.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
+  await expect(conversation).toHaveAttribute("data-reading", "true");
   await add("继续跟随");
   await expect(page.getByText("继续跟随")).toBeInViewport();
 });
