@@ -115,7 +115,13 @@
   color: #086f59;
   font-size: 12px;
 }
-.annotation-tools,
+.reading-meta > :first-child {
+  min-width: 0;
+}
+.annotation-tools {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
 .annotation-buttons {
   margin-top: 12px;
   flex-wrap: wrap;

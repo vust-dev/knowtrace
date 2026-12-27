@@ -91,10 +91,12 @@ function SelectionButton({
 export function AnnotatedReading({
   id,
   revision,
+  metadata,
   children,
 }: {
   id: string;
   revision: string;
+  metadata: ReactNode;
   children: ReactNode;
 }) {
   const path = "documents/" + id + "/annotations";
@@ -168,20 +170,24 @@ export function AnnotatedReading({
   }
   return (
     <>
-      <div className="actions annotation-tools" data-ui="annotation-tools">
-        <Button icon={<FormOutlined />} onClick={() => setOpen(true)}>
-          <span>个人批注</span>
-          {notes.length > 0 && (
-            <span className="annotation-count" data-slot="annotation-count">
-              {notes.length}
-            </span>
+      <div className="actions reading-meta" data-ui="reading-meta">
+        {metadata}
+        <div className="actions annotation-tools" data-ui="annotation-tools">
+          {!!ranges.size && supportsHighlights() && (
+            <label>
+              <Switch size="small" checked={shown} onChange={setShown} />{" "}
+              高亮批注
+            </label>
           )}
-        </Button>
-        {!!ranges.size && supportsHighlights() && (
-          <label>
-            <Switch size="small" checked={shown} onChange={setShown} /> 高亮批注
-          </label>
-        )}
+          <Button icon={<FormOutlined />} onClick={() => setOpen(true)}>
+            <span>个人批注</span>
+            {notes.length > 0 && (
+              <span className="annotation-count" data-slot="annotation-count">
+                {notes.length}
+              </span>
+            )}
+          </Button>
+        </div>
       </div>
       <div
         ref={root}

@@ -8,6 +8,7 @@
 
 ### Changed
 
+- **文章阅读**　「个人批注」移至文章信息行最右侧，窄屏下空间不足时自动换行。[#42](https://github.com/vust-dev/knowtrace/issues/42)
 - **访问令牌**　创建和编辑令牌时，可按工作空间分组查看项目，搜索空间或项目，核对动态授权覆盖范围和已选权限数量。桌面端分栏显示授权范围与操作权限，窄屏可切换查看，底部操作按钮始终可见。[#41](https://github.com/vust-dev/knowtrace/issues/41)
 
 ### Fixed

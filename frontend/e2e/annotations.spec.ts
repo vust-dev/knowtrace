@@ -13,6 +13,26 @@ test("划词批注跨修订定位，可从个人汇总回看和处理", async ({
   const badge = notesButton.locator('[data-slot="annotation-count"]');
   await expect(notesButton).toBeVisible();
   await expect(badge).toHaveCount(0);
+  const meta = page.locator('[data-ui="reading-meta"]');
+  /** 当前文章与固定版本共用信息行，高亮开关出现后按钮仍靠右。 */
+  async function checkPosition(sameLine: boolean) {
+    const row = (await meta.boundingBox())!;
+    const button = (await notesButton.boundingBox())!;
+    const info = (await meta.locator(":scope > :first-child").boundingBox())!;
+    expect(button.x + button.width).toBeCloseTo(row.x + row.width, 0);
+    if (sameLine) {
+      expect(button.y + button.height / 2).toBeCloseTo(
+        info.y + info.height / 2,
+        0,
+      );
+    } else {
+      expect(button.y).toBeGreaterThanOrEqual(info.y + info.height);
+    }
+    expect(await meta.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  }
+  await checkPosition(true);
   await page.locator("article strong").evaluate((node) => {
     const range = new Range();
     range.selectNodeContents(node);
@@ -30,6 +50,7 @@ test("划词批注跨修订定位，可从个人汇总回看和处理", async ({
       () => CSS.highlights.get("knowtrace-annotation-pending-0")?.size ?? 0,
     );
   await expect.poll(count).toBe(1);
+  await checkPosition(true);
   await page.getByRole("switch").click();
   await expect.poll(count).toBe(0);
   await page.locator("main button").filter({ hasText: "编辑" }).click();
@@ -57,6 +78,7 @@ test("划词批注跨修订定位，可从个人汇总回看和处理", async ({
   await expect.poll(count).toBe(1);
   await page.setViewportSize({ width: 390, height: 820 });
   await expect(badge).toHaveText("1");
+  await checkPosition(false);
   await notesButton.click();
   await input.fill("整篇想法");
   await page.getByText("保存批注", { exact: true }).click();

@@ -60,10 +60,16 @@ export function FixedReader({
       {r ? (
         <>
           <h1>{r.title}</h1>
-          <small>
-            R{r.revision_number} · {date(r.created_at)} {r.product_version}
-          </small>
-          <AnnotatedReading key={rid} id={id} revision={rid}>
+          <AnnotatedReading
+            key={rid}
+            id={id}
+            revision={rid}
+            metadata={
+              <small>
+                R{r.revision_number} · {date(r.created_at)} {r.product_version}
+              </small>
+            }
+          >
             <Preview text={r.content} sizes={r.image_sizes} />
           </AnnotatedReading>
         </>
@@ -132,23 +138,25 @@ export function Reader({
         </div>
       </div>
       <h1 ref={heading}>{d.title}</h1>
-      <div className="actions">
-        <Tag color="green">{statuses[d.status]}</Tag>
-        <MemoryHint root={root} id={id} owner={owner} />
-        {d.tags.map((t) => (
-          <Tag key={t}>{t}</Tag>
-        ))}
-        <small>
-          R{d.revision_number} ·{" "}
-          <Author id={d.created_by} name={d.author} avatar={d.avatar} /> ·{" "}
-          {date(d.updated_at)} {d.product_version}{" "}
-          {d.effective_at && " · 生效于 " + date(d.effective_at)}
-        </small>
-      </div>
       <AnnotatedReading
         key={d.current_revision_id}
         id={id}
         revision={d.current_revision_id}
+        metadata={
+          <div className="actions">
+            <Tag color="green">{statuses[d.status]}</Tag>
+            <MemoryHint root={root} id={id} owner={owner} />
+            {d.tags.map((t) => (
+              <Tag key={t}>{t}</Tag>
+            ))}
+            <small>
+              R{d.revision_number} ·{" "}
+              <Author id={d.created_by} name={d.author} avatar={d.avatar} /> ·{" "}
+              {date(d.updated_at)} {d.product_version}{" "}
+              {d.effective_at && " · 生效于 " + date(d.effective_at)}
+            </small>
+          </div>
+        }
       >
         <SearchReading
           key={d.revision_number + ":" + searchTerm}
