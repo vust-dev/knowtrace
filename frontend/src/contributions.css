@@ -181,12 +181,42 @@
 }
 .article-feedback {
   display: flex;
-  gap: 10px;
+  gap: 4px 8px;
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 32px;
-  padding: 20px 0;
+  font-size: 13px;
+  margin-top: 24px;
+  padding: 10px 0;
   border-top: 1px solid #e2ebe6;
+}
+.article-feedback [data-slot="feedback-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.article-feedback .ant-btn {
+  height: 28px;
+  padding-inline: 8px;
+  gap: 5px;
+  font-size: 13px;
+  color: #536d65;
+}
+.article-feedback .ant-btn .anticon {
+  font-size: 15px;
+}
+.article-feedback .ant-btn:disabled {
+  color: #929e9a;
+  pointer-events: none;
+}
+.article-feedback .ant-btn:not(:disabled):hover {
+  background: #eef4f2;
+  color: #203731;
+}
+.article-feedback .ant-btn[data-slot="helpful"][aria-pressed="true"] {
+  color: #087963;
+}
+.article-feedback .ant-btn[data-slot="improve"][aria-pressed="true"] {
+  color: #b45309;
 }
 @media (max-width: 880px) {
   .medal-grid {

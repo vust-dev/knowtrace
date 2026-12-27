@@ -10,7 +10,12 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { dateOnly } from "./datetime";
 import { Button, notification, Popover, Tooltip } from "antd";
-import { LikeOutlined, DislikeOutlined } from "@ant-design/icons";
+import {
+  LikeOutlined,
+  DislikeOutlined,
+  LikeFilled,
+  DislikeFilled,
+} from "@ant-design/icons";
 import { achievementArt } from "./achievementArt";
 import { act, query, request, useData } from "./api";
 import type { components } from "./api.generated";
@@ -286,6 +291,22 @@ type Feedback = {
   mine: "helpful" | "improve" | null;
   can_vote: boolean;
 };
+const feedbackOptions = [
+  {
+    key: "helpful",
+    label: "有帮助",
+    outline: LikeOutlined,
+    filled: LikeFilled,
+  },
+  {
+    key: "improve",
+    label: "需要改进",
+    outline: DislikeOutlined,
+    filled: DislikeFilled,
+  },
+] as const;
+
+/** 作者不能新增反馈，但成为当前修订作者之前留下的反馈仍可撤销。 */
 export function ArticleFeedback({
   doc,
 }: {
@@ -297,34 +318,49 @@ export function ArticleFeedback({
   const data = useData<Feedback>(enabled ? path : "");
   if (!enabled || !data) return null;
   return (
-    <div className="article-feedback">
+    <div className="article-feedback" data-ui="article-feedback">
       <strong>这篇文章对你有帮助吗？</strong>
-      {(["helpful", "improve"] as const).map((key) => {
-        const active = data.mine === key;
-        return (
-          <Button
-            key={key}
-            type={active ? "primary" : "default"}
-            aria-pressed={active}
-            disabled={!data.can_vote && !active}
-            icon={key === "helpful" ? <LikeOutlined /> : <DislikeOutlined />}
-            onClick={() =>
-              act<Feedback>(
-                path,
-                "PUT",
-                {
-                  vote: active ? null : key,
-                  revision_id: doc.current_revision_id,
-                },
-                (value) => query.setQueryData([path], value),
-              )
-            }
-          >
-            {key === "helpful" ? "有帮助" : "需要改进"} {data[key]}
-          </Button>
-        );
-      })}
-      {!data.can_vote && <small>作者不能评价自己的文章</small>}
+      <div data-slot="feedback-actions">
+        {feedbackOptions.map(({ key, label, outline, filled }) => {
+          const active = data.mine === key;
+          const disabled = !data.can_vote && !active;
+          const Icon = active ? filled : outline;
+          const button = (
+            <Button
+              key={key}
+              data-slot={key}
+              type="text"
+              aria-pressed={active}
+              disabled={disabled}
+              icon={<Icon />}
+              onClick={() =>
+                act<Feedback>(
+                  path,
+                  "PUT",
+                  {
+                    vote: active ? null : key,
+                    revision_id: doc.current_revision_id,
+                  },
+                  (value) => query.setQueryData([path], value),
+                )
+              }
+            >
+              {label} {data[key]}
+            </Button>
+          );
+          return disabled ? (
+            <Tooltip
+              key={key}
+              title="作者不能评价自己的文章"
+              trigger={["hover", "focus", "click"]}
+            >
+              <span tabIndex={0}>{button}</span>
+            </Tooltip>
+          ) : (
+            button
+          );
+        })}
+      </div>
     </div>
   );
 }

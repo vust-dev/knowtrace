@@ -21,7 +21,26 @@ test("贡献主页、勋章展示与只读成员反馈", async ({ page, browser,
     data: { username: account.username, role: "viewer" },
   });
   await page.goto("/#/doc/" + doc.id);
-  await expect(page.getByText("作者不能评价自己的文章")).toBeVisible();
+  const feedback = page.locator('[data-ui="article-feedback"]');
+  const disabled = feedback.getByRole("button", { name: "有帮助 0" });
+  await expect(disabled).toBeDisabled();
+  await expect(disabled).toHaveCSS("height", "28px");
+  await expect(feedback).not.toContainText("作者不能评价自己的文章");
+  await expect(feedback).toHaveCSS("height", "49px");
+  const reason = page
+    .getByRole("tooltip")
+    .filter({ hasText: "作者不能评价自己的文章" });
+  const target = disabled.locator("..");
+  await target.hover();
+  await expect(reason).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(reason).toBeHidden();
+  await target.focus();
+  await expect(reason).toBeVisible();
+  await target.blur();
+  await expect(reason).toBeHidden();
+  await target.click();
+  await expect(reason).toBeVisible();
   await page.locator("header .account").click();
   await page.getByRole("menuitem", { name: "个人主页" }).click();
   await expect(page.locator(".heat-day")).toHaveCount(365);
@@ -98,12 +117,26 @@ test("贡献主页、勋章展示与只读成员反馈", async ({ page, browser,
   const member = await browser.newPage({ baseURL });
   await member.request.post(api + "auth/login", { headers, data: account });
   await member.goto("/#/doc/" + doc.id);
+  const bar = member.locator('[data-ui="article-feedback"]');
+  await expect(bar).toBeVisible();
   await member.getByRole("button", { name: "有帮助 0" }).click();
   await expect(
     member.getByRole("button", { name: "有帮助 1" }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(bar.locator('[data-slot="helpful"]')).toHaveCSS(
+    "color",
+    "rgb(8, 121, 99)",
+  );
+  await member.setViewportSize({ width: 390, height: 844 });
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
   await member.getByRole("button", { name: "需要改进 0" }).click();
   await expect(member.getByRole("button", { name: "有帮助 0" })).toBeVisible();
+  await expect(bar.locator('[data-slot="improve"]')).toHaveCSS(
+    "color",
+    "rgb(180, 83, 9)",
+  );
   await member.getByRole("button", { name: "需要改进 1" }).click();
   await expect(
     member.getByRole("button", { name: "需要改进 0" }),
