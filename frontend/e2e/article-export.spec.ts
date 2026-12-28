@@ -211,3 +211,42 @@ test("普通所有者保留单篇下载和导入，编辑者与只读不能导�
   }
   await member.close();
 });
+
+/** 标题提示从当前项目的根目录起算，目录折叠或列表切换不影响路径。 */
+test("悬停和聚焦文章标题只显示项目内的完整路径", async ({ page }) => {
+  const { root, create, doc } = await setup(page, "文章路径验证");
+  const parent = await create(root + "folders", { name: "平台架构" });
+  const child = await create(root + "folders", {
+    name: "接口规范",
+    parent_id: parent.id,
+  });
+  const nested = await create(root + "documents", {
+    title: "跨服务调用日志和追踪标识的传递规则".repeat(3),
+    folder_id: child.id,
+    tags: ["规范"],
+  });
+  await library(page, doc.id);
+  const titles = page.locator('[data-slot="article-title"]');
+  const tooltip = page.locator('[data-ui="article-path"]');
+  await titles.filter({ hasText: doc.title }).hover();
+  await expect(tooltip).toHaveText(doc.title);
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toHaveCount(0);
+  const target = titles.filter({ hasText: nested.title });
+  const expected = "平台架构 / 接口规范 / " + nested.title;
+  await target.hover();
+  await expect(tooltip).toHaveText(expected);
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toHaveCount(0);
+  for (const route of ["recent", "tags", "folder/" + child.id]) {
+    await page.goto("/#/" + route);
+    await expect(target).toBeVisible();
+    await target.focus();
+    await expect(tooltip).toHaveText(expected);
+    await expect(tooltip).toBeInViewport({ ratio: 1 });
+    await target.blur();
+    await expect(tooltip).toHaveCount(0);
+  }
+  await target.click();
+  await expect(page.locator("main h1")).toHaveText(nested.title);
+});

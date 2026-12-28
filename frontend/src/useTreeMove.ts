@@ -1,3 +1,4 @@
+import { folderPathLookup } from "./catalogTree";
 import { message } from "antd";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { request, query, report, type Doc, type Item } from "./api";
@@ -44,7 +45,7 @@ export function useTreeMove(
   const pressed = useRef<string | null>(null);
   const hover =
     target?.side === "inside" && !target.insideOnly ? target.parent : null;
-  const byId = new Map(folders.map((f) => [f.id, f]));
+  const path = folderPathLookup(folders);
   useEffect(() => {
     if (!hover) return;
     timer.current = window.setTimeout(
@@ -68,17 +69,6 @@ export function useTreeMove(
         ? (source?.folders ?? folders).filter((f) => f.parent_id === parent)
         : (source?.docs ?? docs).filter((d) => d.folder_id === parent)
     ).map((n) => n.id);
-  }
-  /** 由父链生成路径，避免同名目录歧义并识别非法落点。 */
-  function path(parent: string | null) {
-    const chain: Item[] = [];
-    while (parent) {
-      const f = byId.get(parent);
-      if (!f || chain.includes(f)) break;
-      chain.unshift(f);
-      parent = f.parent_id;
-    }
-    return chain;
   }
   /** 同组上下边缘用于排序；目录中央接受文章或子目录。 */
   function locate(e: DragEvent, node?: TreeItem): Target | undefined {

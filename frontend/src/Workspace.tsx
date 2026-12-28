@@ -19,6 +19,7 @@ import {
   type ComponentType,
   type ReactNode,
   useId,
+  useMemo,
   useState,
   useContext,
 } from "react";
@@ -43,6 +44,7 @@ import {
 } from "antd";
 import { KnowledgeTree } from "./KnowledgeTree";
 import type { CatalogSnapshot } from "./Catalog";
+import { folderPathLookup } from "./catalogTree";
 import { useTreeFilter } from "./treeFilter";
 import { useNameForm } from "./useNameForm";
 import {
@@ -402,6 +404,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     isUnavailable(directory.error) || isUnavailable(documents.error);
   const docs = projectUnavailable ? [] : documents.data || [];
   const folders = projectUnavailable ? [] : directory.data || [];
+  const folderPath = useMemo(() => folderPathLookup(folders), [folders]);
   const { refresh, refreshing, articleUnavailable } = useTreeRefresh(
     root,
     view,
@@ -798,13 +801,35 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
                   <>
                     <FileTextOutlined />
                     <div className="grow">
-                      <button
-                        data-slot="article-title"
-                        disabled={view === "trash"}
-                        onClick={() => go("doc/" + d.id)}
+                      <Tooltip
+                        trigger={["hover", "focus"]}
+                        mouseEnterDelay={0.4}
+                        destroyOnHidden
+                        styles={{ root: { maxWidth: "min(480px, 90vw)" } }}
+                        title={
+                          view === "trash"
+                            ? null
+                            : () => (
+                                <span
+                                  data-ui="article-path"
+                                  style={{ overflowWrap: "anywhere" }}
+                                >
+                                  {folderPath(d.folder_id).map(
+                                    (folder) => folder.name + " / ",
+                                  )}
+                                  <strong>{d.title}</strong>
+                                </span>
+                              )
+                        }
                       >
-                        {d.title}
-                      </button>
+                        <button
+                          data-slot="article-title"
+                          disabled={view === "trash"}
+                          onClick={() => go("doc/" + d.id)}
+                        >
+                          {d.title}
+                        </button>
+                      </Tooltip>
                       <p>
                         {view === "recent" ? (
                           <span data-ui="last-activity">

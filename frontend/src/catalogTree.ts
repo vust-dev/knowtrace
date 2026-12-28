@@ -17,6 +17,22 @@ export type CatalogRow = {
   | { folder: Folder; count: number; children: CatalogRow[] }
 );
 
+/** 按项目目录建立索引，列表提示与拖动落点共用从根到叶的目录顺序。 */
+export function folderPathLookup(folders: Folder[]) {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  /** 由父链生成路径，避免同名目录歧义并识别非法落点。 */
+  return function path(parent?: string | null) {
+    const chain: Folder[] = [];
+    while (parent) {
+      const f = byId.get(parent);
+      if (!f || chain.includes(f)) break;
+      chain.unshift(f);
+      parent = f.parent_id;
+    }
+    return chain;
+  };
+}
+
 /** 保留接口给出的目录顺序及文章的手动顺序，按父节点一次分组。 */
 export function groupByParent<T>(
   items: T[],
