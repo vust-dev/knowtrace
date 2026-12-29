@@ -96,14 +96,27 @@ async fn identity(c: &mut Ctx, i: &Input) -> Result<String> {
     Ok(id.s("id").to_owned())
 }
 
-/// 列表按当前身份计算未读和定向提及，自己发出的消息不计入未读。
+/// 列表按当前身份计算未读和定向提及。只为已加入的身份聚合头像，
+/// 在截取前九名之前统计全部有效成员，避免逐个房间请求成员列表。
 async fn list(c: &mut Ctx, i: &Input) -> Result<V> {
     let name = if c.token.is_object() {
-        i.params["name"].as_str()
+        i.params["name"].as_str().filter(|s| !s.is_empty())
     } else {
         Some("")
     };
     Ok(json!(rows!(c,"SELECT r.*,m.id AS member_id,coalesce(m.last_read,0) AS last_read,
+        CASE WHEN m.id IS NOT NULL THEN (
+          SELECT json_object('count',coalesce(max(total),0),
+            'creator',(SELECT username FROM users WHERE id=r.created_by),
+            'avatars',json_group_array(json_object('user_id',user_id,'username',username,
+              'avatar',avatar,'agent',json(CASE WHEN name='' THEN 'false' ELSE 'true' END))))
+          FROM (
+            SELECT rm.user_id,rm.name,u.username,u.avatar,count(*) OVER () AS total
+            FROM room_members rm JOIN active_room_members a ON a.id=rm.id
+            JOIN users_with_avatar u ON u.id=rm.user_id
+            WHERE rm.room_id=r.id ORDER BY rm.created_at,rm.id LIMIT 9
+          )
+        ) END AS member_preview,
         coalesce((SELECT max(position) FROM room_messages WHERE room_id=r.id),0) AS latest,
         (SELECT count(*) FROM room_messages x WHERE x.room_id=r.id AND x.position>m.last_read AND x.author_id<>m.id) AS unread,
         (SELECT count(*) FROM room_messages x WHERE x.room_id=r.id AND x.position>m.last_read AND x.author_id<>m.id
@@ -389,6 +402,7 @@ pub async fn handle(c: &mut Ctx, i: &Input) -> Result<V> {
         row["mentions"] = json!(0);
         row["latest_mention"] = json!(0);
         row["member_id"] = V::Null;
+        row["member_preview"] = V::Null;
         row["archived_at"] = V::Null;
         return Ok(row);
     }

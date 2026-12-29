@@ -6,6 +6,7 @@ import {
   useRoomImages,
 } from "./RoomImages";
 import { fieldError, fieldCount, points, limits } from "./fieldLimits";
+import { RoomDivider, RoomPortrait } from "./RoomLayout";
 import { useRoomList } from "./RoomNotifications";
 import {
   useState,
@@ -28,12 +29,14 @@ import {
   Segmented,
   Spin,
   Tag,
+  Tooltip,
   message,
 } from "antd";
 import {
   CommentOutlined,
+  RobotOutlined,
   PlusOutlined,
-  TeamOutlined,
+  CloseOutlined,
   SendOutlined,
   MoreOutlined,
   SearchOutlined,
@@ -83,20 +86,17 @@ export default function Rooms(props: Props) {
       aria-current={r.id === current?.id}
       onClick={() => (linked ? props.go("rooms/" + r.id) : select(r.id))}
     >
-      <span>
-        <CommentOutlined /> {r.name}
+      <Badge count={r.unread} color="#087965" offset={[-2, 3]}>
+        <RoomPortrait room={r} />
+      </Badge>
+      <span className="room-list-text">
+        <strong title={r.name}>{r.name}</strong>
+        <small>
+          {r.archived_at ? "已归档 · " : !r.member_id ? "可加入 · " : null}
+          {!!r.mentions && <b>@ 我 · {r.mentions} · </b>}
+          {r.latest} 条消息
+        </small>
       </span>
-      <Badge count={r.unread} color="#087965" />
-      <small>
-        {r.archived_at
-          ? "已归档"
-          : r.mentions
-            ? "@ 我 · " + r.mentions
-            : r.member_id
-              ? "已加入"
-              : "可加入"}{" "}
-        · {r.latest} 条消息
-      </small>
     </button>
   );
   async function enter(room?: Room) {
@@ -156,6 +156,7 @@ export default function Rooms(props: Props) {
             )}
             {expanded && archived.map(renderRoom)}
           </nav>
+          <RoomDivider axis="list" userId={props.userId} />
           {current.member_id && linked && positions !== null ? (
             <Sources ctx={props} room={current} positions={positions} />
           ) : current.member_id ? (
@@ -238,14 +239,19 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
   const root = ctx.root + "rooms",
     path = root + "/" + room.id + "/";
   const images = useRoomImages(path);
-  const [showMembers, setShowMembers] = useState(false);
+  const [details, showDetails] = useState(false);
+  const [inline, setInline] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
   const [reply, setReply] = useState<Post>();
   const [text, setText] = useState("");
   const [mentions, mention] = useState<InlineToken[]>([]);
   const [sending, setSending] = useState(false);
   const [selected, select] = useState<Post[]>([]);
   const [editing, edit] = useState(false);
-  const [connected, connect] = useState(false);
+  const [connection, connect] = useState<
+    "connecting" | "connected" | "disconnected"
+  >("connecting");
+  const connected = connection === "connected";
   const [revoked, revoke] = useState(false);
   const [atEnd, setEnd] = useState(true);
   const [visible, setVisible] = useState(!document.hidden);
@@ -287,11 +293,15 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
       void query.invalidateQueries({ queryKey: [root] });
     };
     stream.onmessage = () => {
-      connect(true);
+      connect("connected");
       sync();
     };
     stream.onerror = () => {
-      connect(false);
+      connect(
+        stream.readyState === EventSource.CLOSED || !navigator.onLine
+          ? "disconnected"
+          : "connecting",
+      );
       sync();
     };
     stream.addEventListener("revoked", () => {
@@ -299,6 +309,13 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
       revoke(true);
       sync();
     });
+    const offline = () => connect("disconnected");
+    const online = () =>
+      connect(
+        stream.readyState === EventSource.OPEN ? "connected" : "connecting",
+      );
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
     const visibility = () => {
       setVisible(!document.hidden);
       if (!document.hidden) sync();
@@ -306,6 +323,8 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
     document.addEventListener("visibilitychange", visibility);
     return () => {
       stream.close();
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [path, root]);
@@ -386,7 +405,28 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
       setSending(false);
     }
   }
-  if (revoked || memberList.isError || messages.isError)
+  const unavailable = revoked || memberList.isError || messages.isError;
+  // 列表宽度也能改变会话可用空间，不能仅按浏览器宽度选择详情布局。
+  useLayoutEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setInline(entry.contentRect.width >= 600),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [unavailable]);
+  // 调整输入区或详情栏时，仅在阅读最新消息的情况下保持底部可见。
+  useLayoutEffect(() => {
+    const feed = box.current;
+    if (!feed || !atEnd) return;
+    const observer = new ResizeObserver(() => {
+      feed.scrollTop = feed.scrollHeight;
+    });
+    observer.observe(feed);
+    return () => observer.disconnect();
+  }, [atEnd, unavailable]);
+  if (unavailable)
     return (
       <Alert
         type="warning"
@@ -394,251 +434,339 @@ function Conversation({ room, ctx }: { room: Room; ctx: Context }) {
         action={<Button onClick={() => location.reload()}>重新连接</Button>}
       />
     );
+  const status = room.archived_at ? "archived" : connection;
+  const connectionLabel = {
+    archived: "已归档",
+    connected: "实时连接",
+    connecting: "正在连接或重连",
+    disconnected: "连接中断",
+  }[status];
+  const detailContent = details && (
+    <RoomDetails room={room} ctx={ctx} active={active} />
+  );
   return (
-    <section
-      className="rooms-chat"
-      data-ui="conversation"
-      data-room={room.id}
-      data-reading={atEnd && !missing && connected}
-    >
-      <div className="rooms-bar row">
-        <div>
-          <strong>{room.name}</strong>{" "}
-          <small>
-            {room.archived_at ? "已归档" : connected ? "实时连接" : "连接中…"}
-          </small>
-        </div>
-        <div className="actions">
-          <Button
-            size="small"
-            type="text"
-            icon={<TeamOutlined />}
-            onClick={() => setShowMembers(true)}
-          >
-            成员 {active.length}
-          </Button>
-          <RoomMenu ctx={ctx} room={room} />
-        </div>
-      </div>
-      <div
-        className="rooms-feed"
-        ref={box}
-        data-slot="messages"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          setEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 28);
-        }}
+    <div className="room-thread" ref={container}>
+      <section
+        className="rooms-chat"
+        data-ui="conversation"
+        data-room={room.id}
+        data-reading={atEnd && !missing && connected}
       >
-        {messages.isPending ? (
-          <Spin />
-        ) : !all.length ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="还没有消息。可以先说明联调目标和需要确认的问题。"
-          />
-        ) : null}
-        {messages.hasNextPage && (
+        <div className="rooms-bar row">
+          <div className="room-heading">
+            <strong title={room.name}>{room.name}</strong>
+            <span data-slot="member-count">
+              (
+              {memberList.data
+                ? active.length
+                : (room.member_preview?.count ?? "…")}
+              )
+            </span>
+            <Tooltip
+              title={connectionLabel}
+              trigger={["hover", "focus", "click"]}
+            >
+              <span
+                role="status"
+                tabIndex={0}
+                data-ui="room-connection"
+                data-status={status}
+                aria-label={connectionLabel}
+              />
+            </Tooltip>
+          </div>
           <Button
-            type="link"
-            loading={messages.isFetchingNextPage}
-            onClick={() => {
-              setEnd(false);
-              void messages.fetchNextPage();
+            type="text"
+            size="small"
+            aria-label="协作室详情"
+            aria-expanded={details}
+            icon={<MoreOutlined />}
+            onClick={() => showDetails(!details)}
+          />
+        </div>
+        <div className="room-writing">
+          <div
+            className="rooms-feed"
+            ref={box}
+            data-slot="messages"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              setEnd(el.scrollHeight - el.scrollTop - el.clientHeight < 28);
             }}
           >
-            {missing ? "还有未读消息，加载更早的消息" : "加载更早的消息"}
-          </Button>
-        )}
-        {all.map((post, index) => {
-          const m = byId.get(post.author_id),
-            previous = all[index - 1];
-          const day = dateOnly(post.created_at),
-            newDay = !previous || dateOnly(previous.created_at) !== day;
-          const grouped =
-            !newDay &&
-            previous.kind !== "receipt" &&
-            previous.author_id === post.author_id &&
-            Date.parse(post.created_at) - Date.parse(previous.created_at) <=
-              180000;
-          const checked = selected.some((x) => x.id === post.id);
-          const toggle = () =>
-            select(
-              checked
-                ? selected.filter((x) => x.id !== post.id)
-                : [...selected, post],
-            );
-          const respond = () => {
-            setReply(post);
-            box.current?.parentElement?.querySelector("textarea")?.focus();
-          };
-          return (
-            <div key={post.id}>
-              {newDay && (
-                <div className="room-day">
-                  {day === dateOnly(new Date()) ? "今天" : day}
-                </div>
-              )}
-              {post.kind === "receipt" ? (
-                <Receipt post={post} member={m} />
-              ) : (
-                <div
-                  data-ui="room-message"
-                  className={[
-                    "room-message",
-                    grouped ? "grouped" : "",
-                    checked
-                      ? "checked"
-                      : post.mentions.includes(room.member_id!)
-                        ? "mentioned"
-                        : "",
-                  ].join(" ")}
-                >
-                  <div className="room-body">
-                    {!grouped && (
-                      <div className="room-byline">
-                        {m && <Person member={m} />}
-                        {post.author_id === room.member_id && <small>我</small>}
-                        <small title={date(post.created_at)}>
-                          {date(post.created_at).slice(11, 16)}
-                        </small>
-                      </div>
-                    )}
-                    <div className="room-tools">
-                      <small title={date(post.created_at)}>
-                        #{post.position}
-                      </small>
-                      {canSend &&
-                        (selected.length ? (
-                          <Checkbox
-                            aria-label={"选择消息 " + post.position}
-                            checked={checked}
-                            disabled={!checked && selected.length >= 50}
-                            onChange={toggle}
-                          />
-                        ) : (
-                          <>
-                            <button onClick={respond}>回复</button>
-                            <button onClick={toggle}>多选</button>
-                            <Dropdown
-                              trigger={["click"]}
-                              menu={{
-                                items: [
-                                  {
-                                    key: "reply",
-                                    label: "回复",
-                                    onClick: respond,
-                                  },
-                                  {
-                                    key: "select",
-                                    label: "多选",
-                                    onClick: toggle,
-                                  },
-                                ],
-                              }}
-                            >
-                              <button aria-label="消息操作">
-                                <MoreOutlined />
-                              </button>
-                            </Dropdown>
-                          </>
-                        ))}
-                    </div>
-                    {post.reply_content && (
-                      <blockquote>
-                        <b>{label(byId.get(post.reply_author_id ?? ""))}：</b>
-                        {post.reply_content}
-                      </blockquote>
-                    )}
-                    <div className="room-text">
-                      <PostText post={post} members={byId} />
-                      <RoomImages
-                        path={path}
-                        ids={post.image_ids}
-                        canSave={ctx.canEdit}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {canSend ? (
-        <div
-          className="rooms-compose"
-          data-slot="composer"
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-          }}
-          onDrop={(e) => {
-            if (e.dataTransfer.files.length) {
-              e.preventDefault();
-              if (!sending) images.add(e.dataTransfer.files);
-            }
-          }}
-        >
-          <PendingImages images={images} disabled={sending} />
-          {selected.length > 0 && (
-            <div className="actions">
-              <Button type="link" onClick={() => edit(true)}>
-                整理为知识（{selected.length}）
+            {messages.isPending ? (
+              <Spin />
+            ) : !all.length ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="还没有消息。可以先说明联调目标和需要确认的问题。"
+              />
+            ) : null}
+            {messages.hasNextPage && (
+              <Button
+                type="link"
+                loading={messages.isFetchingNextPage}
+                onClick={() => {
+                  setEnd(false);
+                  void messages.fetchNextPage();
+                }}
+              >
+                {missing ? "还有未读消息，加载更早的消息" : "加载更早的消息"}
               </Button>
-              <button onClick={() => select([])}>取消选择</button>
-            </div>
-          )}
-          {reply && (
-            <Tag closable onClose={() => setReply(undefined)}>
-              回复 #{reply.position} · {reply.content.slice(0, 38)}
-            </Tag>
-          )}
-          <Composer
-            images={images}
-            docs={ctx.docs}
-            text={text}
-            setText={setText}
-            members={active.filter((m) => m.id !== room.member_id)}
-            mentions={mentions}
-            mention={mention}
-            send={send}
-            sending={sending}
-          />
-        </div>
-      ) : (
-        <p className="rooms-readonly">
-          {room.archived_at ? "已归档，历史消息仍可查看。" : "当前为只读模式。"}
-        </p>
-      )}
-      <Drawer
-        title="协作室成员"
-        open={showMembers}
-        onClose={() => setShowMembers(false)}
-      >
-        {active.map((m) => (
-          <div key={m.id} className="room-person">
-            <Person member={m} />{" "}
-            <Badge status={m.online ? "success" : "default"} />{" "}
-            <small>{m.waiting ? "正在等待" : m.online ? "在线" : "离线"}</small>
-            {m.name && m.duty && <p>{m.duty}</p>}
+            )}
+            {all.map((post, index) => {
+              const m = byId.get(post.author_id),
+                previous = all[index - 1];
+              const day = dateOnly(post.created_at),
+                newDay = !previous || dateOnly(previous.created_at) !== day;
+              const grouped =
+                !newDay &&
+                previous.kind !== "receipt" &&
+                previous.author_id === post.author_id &&
+                Date.parse(post.created_at) - Date.parse(previous.created_at) <=
+                  180000;
+              const checked = selected.some((x) => x.id === post.id);
+              const toggle = () =>
+                select(
+                  checked
+                    ? selected.filter((x) => x.id !== post.id)
+                    : [...selected, post],
+                );
+              const respond = () => {
+                setReply(post);
+                box.current?.parentElement?.querySelector("textarea")?.focus();
+              };
+              return (
+                <div key={post.id}>
+                  {newDay && (
+                    <div className="room-day">
+                      {day === dateOnly(new Date()) ? "今天" : day}
+                    </div>
+                  )}
+                  {post.kind === "receipt" ? (
+                    <Receipt post={post} member={m} />
+                  ) : (
+                    <div
+                      data-ui="room-message"
+                      className={[
+                        "room-message",
+                        grouped ? "grouped" : "",
+                        checked
+                          ? "checked"
+                          : post.mentions.includes(room.member_id!)
+                            ? "mentioned"
+                            : "",
+                      ].join(" ")}
+                    >
+                      <div className="room-body">
+                        {!grouped && (
+                          <div className="room-byline">
+                            {m && <Person member={m} />}
+                            {post.author_id === room.member_id && (
+                              <small>我</small>
+                            )}
+                            <small title={date(post.created_at)}>
+                              {date(post.created_at).slice(11, 16)}
+                            </small>
+                          </div>
+                        )}
+                        <div className="room-tools">
+                          <small title={date(post.created_at)}>
+                            #{post.position}
+                          </small>
+                          {canSend &&
+                            (selected.length ? (
+                              <Checkbox
+                                aria-label={"选择消息 " + post.position}
+                                checked={checked}
+                                disabled={!checked && selected.length >= 50}
+                                onChange={toggle}
+                              />
+                            ) : (
+                              <>
+                                <button onClick={respond}>回复</button>
+                                <button onClick={toggle}>多选</button>
+                                <Dropdown
+                                  trigger={["click"]}
+                                  menu={{
+                                    items: [
+                                      {
+                                        key: "reply",
+                                        label: "回复",
+                                        onClick: respond,
+                                      },
+                                      {
+                                        key: "select",
+                                        label: "多选",
+                                        onClick: toggle,
+                                      },
+                                    ],
+                                  }}
+                                >
+                                  <button aria-label="消息操作">
+                                    <MoreOutlined />
+                                  </button>
+                                </Dropdown>
+                              </>
+                            ))}
+                        </div>
+                        {post.reply_content && (
+                          <blockquote>
+                            <b>
+                              {label(byId.get(post.reply_author_id ?? ""))}：
+                            </b>
+                            {post.reply_content}
+                          </blockquote>
+                        )}
+                        <div className="room-text">
+                          <PostText post={post} members={byId} />
+                          <RoomImages
+                            path={path}
+                            ids={post.image_ids}
+                            canSave={ctx.canEdit}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
+          {canSend ? (
+            <>
+              <RoomDivider axis="composer" userId={ctx.userId} />
+              <div
+                className="rooms-compose"
+                data-slot="composer"
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes("Files"))
+                    e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  if (e.dataTransfer.files.length) {
+                    e.preventDefault();
+                    if (!sending) images.add(e.dataTransfer.files);
+                  }
+                }}
+              >
+                <div className="room-extras">
+                  <PendingImages images={images} disabled={sending} />
+                  {selected.length > 0 && (
+                    <div className="actions">
+                      <Button type="link" onClick={() => edit(true)}>
+                        整理为知识（{selected.length}）
+                      </Button>
+                      <button onClick={() => select([])}>取消选择</button>
+                    </div>
+                  )}
+                  {reply && (
+                    <Tag closable onClose={() => setReply(undefined)}>
+                      回复 #{reply.position} · {reply.content.slice(0, 38)}
+                    </Tag>
+                  )}
+                </div>
+                <Composer
+                  images={images}
+                  docs={ctx.docs}
+                  text={text}
+                  setText={setText}
+                  members={active.filter((m) => m.id !== room.member_id)}
+                  mentions={mentions}
+                  mention={mention}
+                  send={send}
+                  sending={sending}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="rooms-readonly">
+              {room.archived_at
+                ? "已归档，历史消息仍可查看。"
+                : "当前为只读模式。"}
+            </p>
+          )}
+        </div>
+        {editing && (
+          <Publish
+            ctx={ctx}
+            path={path}
+            room={room}
+            selected={selected}
+            members={byId}
+            cancel={() => edit(false)}
+            done={() => {
+              edit(false);
+              select([]);
+              void query.invalidateQueries();
+            }}
+          />
+        )}
+      </section>
+      {details &&
+        (inline ? (
+          <section className="room-details-panel" aria-label="协作室详情">
+            <div className="row">
+              <strong>协作室详情</strong>
+              <Button
+                size="small"
+                type="text"
+                aria-label="关闭详情"
+                icon={<CloseOutlined />}
+                onClick={() => showDetails(false)}
+              />
+            </div>
+            {detailContent}
+          </section>
+        ) : (
+          <Drawer
+            title="协作室详情"
+            size="min(320px, 92vw)"
+            open
+            onClose={() => showDetails(false)}
+          >
+            {detailContent}
+          </Drawer>
         ))}
-      </Drawer>
-      {editing && (
-        <Publish
-          ctx={ctx}
-          path={path}
-          room={room}
-          selected={selected}
-          members={byId}
-          cancel={() => edit(false)}
-          done={() => {
-            edit(false);
-            select([]);
-            void query.invalidateQueries();
-          }}
-        />
-      )}
-    </section>
+    </div>
+  );
+}
+
+/** 内嵌栏和抽屉共用成员快照与操作权限，退出的成员只保留历史署名。 */
+function RoomDetails({
+  room,
+  ctx,
+  active,
+}: {
+  room: Room;
+  ctx: Context;
+  active: Member[];
+}) {
+  return (
+    <div data-ui="room-details">
+      <h3>成员 ({active.length})</h3>
+      {active.map((m) => (
+        <div key={m.id} className="room-person">
+          <Person member={m} />{" "}
+          <Badge status={m.online ? "success" : "default"} />{" "}
+          <small>{m.waiting ? "正在等待" : m.online ? "在线" : "离线"}</small>
+          {m.name && m.duty && <p>{m.duty}</p>}
+        </div>
+      ))}
+
+      <h3>协作室信息</h3>
+      <dl>
+        <dt>名称</dt>
+        <dd>{room.name}</dd>
+        <dt>创建者</dt>
+        <dd>{room.member_preview?.creator}</dd>
+        <dt>创建时间</dt>
+        <dd>{date(room.created_at)}</dd>
+        <dt>消息总数</dt>
+        <dd>{room.latest}</dd>
+      </dl>
+      <RoomMenu room={room} ctx={ctx} />
+    </div>
   );
 }
 
@@ -682,23 +810,40 @@ function RoomMenu({ room, ctx }: { room: Room; ctx: Context }) {
   }
   return (
     <>
-      <Dropdown
-        trigger={["click"]}
-        menu={{
-          items,
-          onClick: ({ key }) => {
-            setName("");
-            choose(key);
-          },
-        }}
-      >
-        <Button
-          type="text"
-          size="small"
-          aria-label="协作室操作"
-          icon={<MoreOutlined />}
-        />
-      </Dropdown>
+      {room.member_id ? (
+        <div className="room-management">
+          {items.map((item) => (
+            <Button
+              key={item.key}
+              danger={item.key === "delete" || item.key === "leave"}
+              onClick={() => {
+                setName("");
+                choose(item.key);
+              }}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <Dropdown
+          trigger={["click"]}
+          menu={{
+            items,
+            onClick: ({ key }) => {
+              setName("");
+              choose(key);
+            },
+          }}
+        >
+          <Button
+            type="text"
+            size="small"
+            aria-label="协作室操作"
+            icon={<MoreOutlined />}
+          />
+        </Dropdown>
+      )}
       <Modal
         open={!!action}
         title={items.find((x) => x.key === action)?.label}
@@ -749,7 +894,7 @@ function AgentAvatar() {
       role="img"
       aria-label="智能体"
     >
-      🤖
+      <RobotOutlined />
     </span>
   );
 }

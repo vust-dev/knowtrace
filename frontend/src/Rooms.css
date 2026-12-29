@@ -2,24 +2,28 @@
   padding-bottom: 24px;
 }
 .rooms-page {
+  container-name: rooms;
   container-type: inline-size;
 }
 /* 标题占用自然高度，其余空间留给会话。极矮窗口仍可滚动到输入框。 */
 .rooms-page:has(> .rooms-layout) {
   display: grid;
-  grid-template-rows: auto minmax(320px, 1fr);
+  grid-template-rows: auto minmax(368px, 1fr);
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
 }
 .rooms-layout {
   display: grid;
-  grid-template-columns: clamp(178px, 22%, 296px) minmax(0, 1fr);
+  grid-template-columns: var(--room-list-width, 260px) 8px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   border: 1px solid #dfe9e5;
   border-radius: 12px;
   overflow: hidden;
 }
 .rooms-layout nav {
+  margin: 0;
+  border-bottom: none;
+  min-width: 0;
   overflow: auto;
   background: #f6f9f8;
   padding: 10px;
@@ -27,11 +31,12 @@
 }
 .rooms-layout nav button {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 5px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
   text-align: left;
   width: 100%;
-  padding: 12px 14px;
+  padding: 10px;
   border-radius: 8px;
   font-weight: 600;
 }
@@ -46,9 +51,139 @@
   font-size: 12px;
   font-weight: 400;
 }
-.rooms-layout nav small {
-  grid-column: 1/-1;
+
+.room-list-text {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
 }
+.room-list-text > *,
+.room-heading strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-ui="room-portrait"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 1px;
+  width: 44px;
+  height: 44px;
+  background: #dcebe6;
+  border-radius: 9px;
+  overflow: hidden;
+  font-size: 22px;
+  color: #087965;
+}
+[data-slot="portrait"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  line-height: 1;
+}
+[data-slot="portrait"] .ant-avatar {
+  border-radius: 18%;
+}
+[data-ui="room-divider"] {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+  flex: none;
+}
+[data-axis="composer"] {
+  height: 8px;
+  cursor: row-resize;
+}
+[data-ui="room-divider"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 2px;
+}
+[data-axis="composer"]::after {
+  inset: 3px 18px;
+}
+[data-ui="room-divider"]:is(:hover, :active, :focus-visible)::after {
+  background: #23977e;
+}
+.room-thread,
+.room-writing {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.room-writing {
+  flex: 1;
+  flex-direction: column;
+}
+.room-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+[data-ui="room-connection"] {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: #87928f;
+}
+[data-status="connected"][data-ui="room-connection"] {
+  background: #18a467;
+}
+[data-status="connecting"][data-ui="room-connection"] {
+  background: #e6a017;
+}
+[data-status="disconnected"][data-ui="room-connection"] {
+  background: #cf4343;
+}
+.room-details-panel {
+  flex: 0 0 clamp(240px, 32%, 280px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #e6edea;
+}
+.room-details-panel > .row {
+  padding: 15px 16px;
+  border-bottom: 1px solid #e6edea;
+}
+.room-details-panel [data-ui="room-details"] {
+  overflow: auto;
+  padding: 16px;
+}
+[data-ui="room-details"] h3 {
+  font-size: 14px;
+  margin: 0;
+}
+[data-ui="room-details"] h3:not(:first-child) {
+  margin-top: 24px;
+}
+[data-ui="room-details"] dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+[data-ui="room-details"] dt {
+  color: #617972;
+}
+[data-ui="room-details"] dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.room-management {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+
 .rooms-enter {
   align-self: center;
   max-height: 100%;
@@ -78,6 +213,8 @@
   overflow-wrap: anywhere;
 }
 .rooms-chat {
+  container-type: inline-size;
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -86,7 +223,8 @@
 .rooms-bar {
   padding: 15px 20px;
   border-bottom: 1px solid #e6edea;
-  flex-wrap: wrap;
+  flex: none;
+  flex-wrap: nowrap;
 }
 .rooms-feed {
   flex: 1;
@@ -202,11 +340,8 @@
   flex-shrink: 0;
   border-radius: 50%;
   background: #e5f3ed;
-  font:
-    20px/1 "Apple Color Emoji",
-    "Segoe UI Emoji",
-    "Noto Color Emoji",
-    emoji;
+  color: #087965;
+  font-size: 20px;
 }
 .room-options .room-avatar {
   width: 24px;
@@ -229,18 +364,36 @@
   margin-top: 2px;
 }
 .rooms-compose {
-  margin: 10px 18px 16px;
+  margin: 0 18px 16px;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 var(--room-composer-height, 120px);
+  min-height: 0;
   position: relative;
-  padding: 12px 14px;
+  padding: 8px 12px;
   border: 1px solid #d5e1dc;
   border-radius: 10px;
+}
+.room-extras:empty {
+  display: none;
+}
+.room-extras {
+  overflow: auto;
+  flex-shrink: 1;
+}
+.rooms-compose:has(.room-extras:not(:empty)) {
+  flex-basis: max(
+    var(--room-composer-height, 120px),
+    min(45%, 220px, 100% - 204px)
+  );
 }
 .rooms-compose:focus-within {
   border-color: #16856e;
 }
 
 .room-footer {
-  margin-top: 10px;
+  flex: none;
+  margin-top: 4px;
   gap: 14px;
 }
 .room-footer small {
@@ -251,6 +404,7 @@
   color: #087965;
 }
 .room-input {
+  flex: 1 0 23px;
   position: relative;
 }
 .room-input textarea,
@@ -271,9 +425,7 @@
   position: relative;
   resize: none;
   outline: none;
-  min-height: 46px;
-  max-height: 115px;
-  field-sizing: content;
+  height: 100%;
 }
 .room-input > div {
   position: absolute;
@@ -339,7 +491,10 @@
   overflow: auto;
   border-radius: 8px;
 }
-@container (max-width:700px) {
+@container rooms (max-width:700px) {
+  [data-axis="list"] {
+    display: none;
+  }
   .rooms-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -350,6 +505,8 @@
     padding: 5px;
   }
   .rooms-layout nav button {
+    flex: none;
+    max-width: min(260px, 85%);
     width: fit-content;
     white-space: nowrap;
     padding: 6px 10px;
@@ -362,14 +519,20 @@
     padding: 4px;
   }
   .rooms-compose {
-    margin: 6px;
+    margin: 0 6px 6px;
   }
   .rooms-page h1 {
     font-size: 24px;
   }
 }
 
-@container (max-width:700px) {
+@container (max-width:540px) {
+  .rooms-compose {
+    margin-inline: 6px;
+  }
+  .rooms-feed {
+    padding-inline: 4px;
+  }
   .room-tools {
     opacity: 1;
     box-shadow: none;

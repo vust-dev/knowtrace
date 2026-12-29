@@ -14,7 +14,9 @@ test("协作室跨端提及、引用与整理为知识", async ({ page }) => {
   await expect(
     ui.locator('[data-ui="conversation"]').getByText(name, { exact: true }),
   ).toBeVisible();
-  await expect(ui.getByText("实时连接")).toBeVisible();
+  await expect(
+    ui.locator('[data-ui="room-connection"][data-status="connected"]'),
+  ).toBeVisible();
   const input = ui.getByRole("textbox", { name: "发送消息" });
   await input.fill("请确认契约版本");
   await ui.getByRole("button", { name: /发\s*送/ }).click();
@@ -118,15 +120,16 @@ test("协作室跨端提及、引用与整理为知识", async ({ page }) => {
   await expect(item.last().locator("mark")).toHaveText([
     "@admin 助手（admin）",
   ]);
-  await ui.getByRole("button", { name: /成员 3/ }).click();
-  const drawer = page.getByRole("dialog");
+  await expect(ui.locator('[data-slot="member-count"]')).toHaveText("(3)");
+  await expect(
+    ui.locator('nav [aria-current=true] [data-slot="portrait"]'),
+  ).toHaveCount(3);
+  await ui.getByRole("button", { name: "协作室详情" }).click();
+  const drawer = page.locator('[data-ui="room-details"]');
   await expect(drawer.getByText("用户", { exact: true })).toHaveCount(0);
   await expect(drawer.getByText("验证提及")).toBeVisible();
-  await expect(drawer.locator('[data-ui="agent-avatar"]')).toHaveText([
-    "🤖",
-    "🤖",
-  ]);
-  await page.keyboard.press("Escape");
+  await expect(drawer.locator('[data-ui="agent-avatar"] svg')).toHaveCount(2);
+  await page.getByRole("button", { name: "关闭详情" }).click();
   await expect(drawer).toBeHidden();
   await input.fill("@");
   await ui.getByRole("option", { name: /AI 助手 · admin/ }).click();
@@ -207,7 +210,9 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
       await p.goto("/#/rooms");
       await p.getByRole("button", { name: new RegExp(name) }).click();
       await p.getByRole("button", { name: "加入协作室" }).click();
-      await expect(p.getByText("实时连接")).toBeVisible();
+      await expect(
+        p.locator('[data-ui="room-connection"][data-status="connected"]'),
+      ).toBeVisible();
     }
     const speak = async (p: typeof page, value: string) => {
       await p.getByRole("textbox", { name: "发送消息" }).fill(value);
@@ -328,7 +333,9 @@ test("空间所有者与编辑者实时互发，撤权后停止接收", async ({
     await expect(mentions).toHaveText("@1");
     await expect(toast).toHaveCount(0);
     await other.goto("/#/rooms/" + room.id);
-    await expect(other.getByText("实时连接")).toBeVisible();
+    await expect(
+      other.locator('[data-ui="room-connection"][data-status="connected"]'),
+    ).toBeVisible();
     await expect(count).toHaveCount(0);
     await expect(mentions).toHaveCount(0);
     await grant("remove");
@@ -353,8 +360,17 @@ test("退出后归档、恢复和永久删除", async ({ page }) => {
   await page.getByText("创建并加入").click();
   await expect(page.getByLabel("发送消息")).toBeVisible();
   const act = async (label: string) => {
-    await page.getByLabel("协作室操作").click();
-    await page.getByRole("menuitem", { name: label }).click();
+    const details = page.getByRole("button", { name: "协作室详情" });
+    if (await details.isVisible()) {
+      await details.click();
+      await page
+        .locator('[data-ui="room-details"]')
+        .getByRole("button", { name: label })
+        .click();
+    } else {
+      await page.getByLabel("协作室操作").click();
+      await page.getByRole("menuitem", { name: label }).click();
+    }
     const dialog = page.getByRole("dialog");
     if (label === "永久删除") {
       await expect(dialog.getByText("永久删除").last()).toBeDisabled();
@@ -604,7 +620,9 @@ test("协作室发送原图、查看预览并转存附件", async ({ page }) => 
   await ui.getByRole("button", { name: "新建协作室" }).click();
   await page.getByLabel("协作室名称").fill("图片验收" + Date.now());
   await page.getByRole("button", { name: "创建并加入" }).click();
-  await expect(ui.getByText("实时连接")).toBeVisible();
+  await expect(
+    ui.locator('[data-ui="room-connection"][data-status="connected"]'),
+  ).toBeVisible();
   const file = await page.screenshot({
     clip: { x: 0, y: 0, width: 540, height: 200 },
   });
@@ -620,4 +638,56 @@ test("协作室发送原图、查看预览并转存附件", async ({ page }) => 
   await picture.locator("../..").click({ button: "right" });
   await page.getByText("保存到项目附件", { exact: true }).click();
   await expect(page.getByText("已保存到项目附件")).toBeVisible();
+});
+
+/** 用户设定跨刷新保留，窄屏收起列表分隔条并改用抽屉。 */
+test("协作室分隔条限制尺寸、记忆偏好并支持双击恢复", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 960 });
+  await signIn(page);
+  await page.goto("/#/rooms");
+  await page.getByRole("button", { name: "新建协作室" }).click();
+  const name = "分栏验证" + Date.now();
+  await page.getByLabel("协作室名称").fill(name);
+  await page.getByRole("button", { name: "创建并加入" }).click();
+  await expect(
+    page.locator('[data-ui="conversation"] strong').first(),
+  ).toHaveText(name);
+  const list = page.locator('[data-axis="list"]');
+  const input = page.locator('[data-axis="composer"]');
+  const nav = page.locator('[data-slot="room-list"]');
+  const composer = page.locator('[data-slot="composer"]');
+  const drag = async (handle: typeof list, x: number, y: number) => {
+    await handle.hover();
+    const box = (await handle.boundingBox())!;
+    const cx = box.x + box.width / 2,
+      cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + x, cy + y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(list, 80, 0);
+  await drag(input, 0, -60);
+  await expect(nav).toHaveCSS("width", "340px");
+  await expect(composer).toHaveCSS("height", "180px");
+  await page.reload();
+  await expect(nav).toHaveCSS("width", "340px");
+  await expect(composer).toHaveCSS("height", "180px");
+  await drag(list, -200, 0);
+  await drag(input, 0, 110);
+  await expect(nav).toHaveCSS("width", "200px");
+  await expect(composer).toHaveCSS("height", "100px");
+  await drag(list, 300, 0);
+  await expect(nav).toHaveCSS("width", "420px");
+  await list.dblclick();
+  await input.dblclick();
+  await expect(nav).toHaveCSS("width", "260px");
+  await expect(composer).toHaveCSS("height", "120px");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(list).toBeHidden();
+  await page.getByRole("button", { name: "协作室详情" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator('[data-ui="room-details"]')).toContainText(name);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });

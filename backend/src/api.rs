@@ -412,10 +412,13 @@ fn normalize(name: &str, body: &mut V) -> Result<()> {
 }
 
 pub(crate) async fn context(app: &App, write: bool) -> Result<Ctx> {
-    let tx = app
-        .pool
-        .begin_with(if write { "BEGIN IMMEDIATE" } else { "BEGIN" })
-        .await?;
+    // 刷新协作室时浏览器会取消并发读取。使用 SQLx 原生读事务，避免自定义
+    // BEGIN 成功后在异步校验阶段被取消，使未关闭的事务随连接返回池中。
+    let tx = if write {
+        app.pool.begin_with("BEGIN IMMEDIATE").await?
+    } else {
+        app.pool.begin().await?
+    };
     Ok(Ctx {
         source: None,
         tx,

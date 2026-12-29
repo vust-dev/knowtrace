@@ -23,6 +23,16 @@ fn rooms_collaboration() {
     let user = id(&c.post(&join, json!({})));
     let a = id(&agent.post(&join, json!({"name":"SDK","duty":"适配"})));
     let b = id(&agent.post(&join, json!({"name":"Web"})));
+    let preview = &c.get(&root)[0]["member_preview"];
+    assert_eq!(preview["count"], 3);
+    assert_eq!(preview["avatars"].as_array().unwrap().len(), 3);
+    let avatars = preview["avatars"].as_array().unwrap();
+    assert_eq!(avatars.iter().filter(|m| m["agent"] == true).count(), 2);
+    assert!(agent.get(&root)[0]["member_preview"].is_null());
+    assert_eq!(
+        agent.get(format!("{root}?name=Web"))[0]["member_preview"]["count"],
+        3
+    );
     assert_ne!(a, b);
     assert_eq!(id(&agent.post(&join, json!({"name":"Web"}))), b);
     let body = json!({"member_id":a,"content":"契约更新","mentions":[b],"operation_id":uuid::Uuid::new_v4().to_string()});
@@ -256,6 +266,14 @@ fn rooms_multiple_accounts() {
         c.user(role);
         c.assign(&w, role, role);
         let other = s.login(role);
+        assert!(
+            other
+                .get(&root)
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|room| room["member_preview"].is_null())
+        );
         other.error("GET", format!("{url}/messages"), V::Null, 403);
         let mid = id(&other.post(format!("{url}/join"), json!({})));
         let mut forged = post.clone();
@@ -390,5 +408,31 @@ fn room_image_lifecycle() {
             .unwrap()
             .as_ref(),
         raw
+    );
+}
+
+/// 列表只截断头像，不截断成员总数。退出后立即收回成员摘要。
+#[test]
+fn rooms_preview_limit() {
+    let (_s, c, _, p) = owner();
+    let root = format!("projects/{p}/rooms");
+    let room = id(&c.post(&root, json!({"name":"多人联调"})));
+    let path = format!("{root}/{room}");
+    c.post(format!("{path}/join"), json!({}));
+    let agent = c.bearer(&c.post(
+        "tokens",
+        json!({"name":"联调","project_ids":[p],"scopes":["room:read"]}),
+    ));
+    for n in 1..=10 {
+        agent.post(format!("{path}/join"), json!({"name":format!("测试{n}")}));
+    }
+    let preview = &c.get(&root)[0]["member_preview"];
+    assert_eq!(preview["count"], 11);
+    assert_eq!(preview["avatars"].as_array().unwrap().len(), 9);
+    c.post(format!("{path}/leave"), json!({}));
+    assert!(c.get(&root)[0]["member_preview"].is_null());
+    assert_eq!(
+        agent.get(format!("{root}?name=测试1"))[0]["member_preview"]["count"],
+        10
     );
 }

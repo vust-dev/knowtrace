@@ -2968,6 +2968,18 @@ export interface components {
             /** @description 最后一条未读提及的消息序号，无未读提及时为 0 */
             latest_mention?: number;
             mentions: number;
+            /** @description 当前身份未加入时为 null。人数包含所有有效成员，头像按加入顺序最多返回九个。 */
+            member_preview: {
+                count: number;
+                creator: string;
+                avatars: {
+                    /** Format: uuid */
+                    user_id: string;
+                    username: string;
+                    avatar: string | null;
+                    agent: boolean;
+                }[];
+            } | null;
         };
         RoomMember: {
             /** Format: uuid */

@@ -11115,6 +11115,58 @@
           "mentions": {
             "type": "integer",
             "minimum": 0
+          },
+          "member_preview": {
+            "description": "当前身份未加入时为 null。人数包含所有有效成员，头像按加入顺序最多返回九个。",
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "creator": {
+                "type": "string"
+              },
+              "avatars": {
+                "type": "array",
+                "maxItems": 9,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "user_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "avatar": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "agent": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "user_id",
+                    "username",
+                    "avatar",
+                    "agent"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "count",
+              "creator",
+              "avatars"
+            ]
           }
         },
         "required": [
@@ -11128,7 +11180,8 @@
           "last_read",
           "member_id",
           "unread",
-          "mentions"
+          "mentions",
+          "member_preview"
         ]
       },
       "RoomMember": {
