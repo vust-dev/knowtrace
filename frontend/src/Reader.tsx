@@ -3,7 +3,8 @@ import { AnnotatedReading } from "./AnnotatedReading";
 import { Author, ArticleFeedback } from "./Contributions";
 import { ReferenceTarget } from "./referenceTarget";
 import { SearchReading } from "./SearchHighlight";
-import { useContext, useRef } from "react";
+import type { folderPathLookup } from "./catalogTree";
+import { Fragment, useContext, useRef } from "react";
 import { Button, Empty, Tag, Popconfirm } from "antd";
 import {
   EditOutlined,
@@ -84,26 +85,50 @@ export function Reader({
   root,
   owner,
   searchTerm,
+  openCatalog,
   space,
   id,
   go,
   canEdit,
   docs,
-  folders,
-}: Context & { id: string; searchTerm: string }) {
+  folderPath,
+}: Context & {
+  id: string;
+  searchTerm: string;
+  openCatalog: (folderId?: string) => void;
+  folderPath: ReturnType<typeof folderPathLookup>;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   const target = useContext(ReferenceTarget);
   const url = "documents/" + id;
   const { data: d, error } = useDataQuery<Doc>(url);
   if (error) return <ReadingError error={error} />;
   if (!d) return <Empty description="正在读取文档或文档已移除" />;
+  const path = folderPath(d.folder_id);
+  const crumbs = path.length ? path : [{ id: undefined, name: "知识目录" }];
   return (
     <>
       <div className="row wrap">
-        <small>
-          {folders.find((f) => f.id === d.folder_id)?.name || "知识库"} /{" "}
-          {d.title}
-        </small>
+        <div
+          className="muted"
+          data-ui="article-breadcrumb"
+          role="navigation"
+          aria-label="文章路径"
+        >
+          {crumbs.map((folder) => (
+            <Fragment key={folder.id ?? "root"}>
+              <button
+                type="button"
+                title="打开知识目录"
+                onClick={() => openCatalog(folder.id)}
+              >
+                {folder.name}
+              </button>
+              {" / "}
+            </Fragment>
+          ))}
+          <span aria-current="page">{d.title}</span>
+        </div>
         <div className="actions">
           {owner && <MemoryAction root={root} doc={d} />}
           <Button

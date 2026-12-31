@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 import { read, useDataQuery, type Item } from "./api";
 
 type Selection = { wid: string; pid: string };
+export type CatalogTarget = { articleId: string; folderId?: string };
 const workbench =
   /^\/(?:(?:library|catalog|rooms|memory|memos|annotations|drafts|recent|tags|files|trash|search)|new(?:\/[a-f0-9-]{36})?|(?:doc|edit|folder|history|rooms)\/[a-f0-9-]{36})(?:\?|$)/;
 export function workbenchPath(path: string) {
@@ -102,7 +103,10 @@ export function useWorkbench(userId: string) {
   ]);
   function open(
     path: string,
-    target: Selection & { searchTerm?: string } = { wid, pid },
+    target: Selection & {
+      searchTerm?: string;
+      catalogTarget?: CatalogTarget;
+    } = { wid, pid },
   ) {
     navigate("/" + path.replace(/\/$/, ""), { state: { userId, ...target } });
   }
@@ -122,6 +126,13 @@ export function useWorkbench(userId: string) {
         ? state.searchTerm
         : "",
     open,
+    // 定位随当前历史条目保存，普通目录入口和其他项目不继承来源文章。
+    openCatalog: (folderId?: string) =>
+      open("catalog", { wid, pid, catalogTarget: { articleId: id, folderId } }),
+    catalogTarget:
+      state?.userId === userId && state.pid === pid
+        ? (state.catalogTarget as CatalogTarget | undefined)
+        : undefined,
     unavailable,
     pending:
       selectingSpace ||

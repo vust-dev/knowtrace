@@ -126,7 +126,10 @@ test("固定修订保持原文，刷新历史页同步修订与操作记录", as
 
 test("编辑已有文章时只刷新目录，不重新加载草稿或修改基准", async ({ page }) => {
   const { path, refresh, update } = await openArticle(page, "编辑刷新");
-  await page.locator("main button").filter({ hasText: "编辑" }).click();
+  await page
+    .locator("main button")
+    .filter({ hasText: /^编辑$/ })
+    .click();
   const title = page.getByPlaceholder("输入知识标题");
   const content = page.getByPlaceholder(/使用 Markdown 记录知识/);
   await title.fill("正在编辑的标题");

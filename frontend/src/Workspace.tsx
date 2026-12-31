@@ -387,6 +387,8 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
     canEdit,
     id,
     open,
+    openCatalog,
+    catalogTarget,
     searchTerm,
     unavailable,
     pending,
@@ -679,6 +681,7 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
               project={project.name}
               entry={treeKey + ":" + page}
               history={catalogHistory}
+              target={catalogTarget}
               filter={filter}
               go={go}
               canEdit={canEdit}
@@ -702,7 +705,13 @@ function Workbench({ me, StartupScreen }: WorkspaceProps) {
             revision !== null ? (
               <FixedReader id={id} rid={revision} go={go} />
             ) : (
-              <Reader {...context} id={id} searchTerm={searchTerm} />
+              <Reader
+                {...context}
+                folderPath={folderPath}
+                openCatalog={openCatalog}
+                id={id}
+                searchTerm={searchTerm}
+              />
             )
           ) : view === "history" ? (
             <History

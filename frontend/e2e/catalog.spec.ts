@@ -329,3 +329,123 @@ test("阅读期间文章被删除，返回时更新计数并聚焦最近的可�
   await expect(catalog).not.toContainText("RPC 接口契约");
   await expect(catalog).toContainText("共 1 篇文章");
 });
+
+/** 面包屑按目录编号定位，定位条目和普通入口各自保留浏览位置。 */
+test("文章路径定位同名目录、同级文章和根目录，保留历史与状态筛选", async ({
+  page,
+}) => {
+  const { catalog, article, root, create, open } = await prepare(
+    page,
+    "文章路径定位",
+  );
+  const other = await create(root + "folders", { name: "客户端" });
+  const duplicate = await create(root + "folders", {
+    name: "服务端",
+    parent_id: other.id,
+  });
+  await create(root + "documents", {
+    title: "另一篇契约",
+    folder_id: duplicate.id,
+  });
+  await page.goto("/#/doc/" + article.id);
+  const path = page.locator('[data-ui="article-breadcrumb"]');
+  await expect(path.getByRole("button")).toHaveText(["技术规范", "服务端"]);
+  await expect(path.locator('[aria-current="page"]')).toHaveText(
+    "RPC 接口契约",
+  );
+  const parent = path.getByRole("button", { name: "服务端" });
+  await expect(parent).toHaveAttribute("title", "打开知识目录");
+  await expect(parent).toHaveCSS("color", "rgb(5, 119, 96)");
+  await expect(parent).toHaveCSS("text-decoration-line", "none");
+  await parent.hover();
+  await expect(parent).toHaveCSS("text-decoration-line", "underline");
+  await parent.click();
+  const source = catalog.getByRole("button", { name: "RPC 接口契约" });
+  const markedArticles = catalog.locator(
+    '[data-ui="catalog-article"][data-location]',
+  );
+  const target = catalog.locator('[data-location="folder"] button');
+  await expect(target).toContainText("服务端");
+  await expect(target).toHaveAttribute("aria-expanded", "true");
+  await expect(target).not.toBeFocused();
+  const tooltip = page.getByRole("tooltip").filter({ hasText: "服务端" });
+  await expect(tooltip).toBeHidden();
+  await target.hover();
+  await expect(tooltip).toBeVisible();
+  await expect(source).toBeVisible();
+  await expect(markedArticles).toHaveCount(0);
+  await expect(catalog.getByText("迁移说明")).toBeVisible();
+  await expect(catalog.getByText("归档契约")).toHaveCount(0);
+  await expect(catalog.getByRole("button", { name: /客户端/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp("#/doc/" + article.id + "$"));
+  await path.getByRole("button", { name: "技术规范" }).press("Enter");
+  await expect(target).toContainText("技术规范");
+  await expect(target).not.toBeFocused();
+  await expect(source).toBeVisible();
+  await catalog.getByText("项目导航").click();
+  await path.getByRole("button", { name: "知识目录", exact: true }).click();
+  const rootArticle = catalog.getByRole("button", { name: "项目导航" });
+  await expect(rootArticle).toBeInViewport();
+  await expect(rootArticle).not.toBeFocused();
+  await expect(markedArticles).toHaveCount(0);
+  await expect(target).toHaveCount(0);
+  await page.goBack();
+  await open.click();
+  await expect(catalog).toBeVisible();
+  await expect(source).toHaveCount(0);
+  await expect(
+    catalog.getByRole("button", { name: /技术规范/ }),
+  ).toHaveAttribute("aria-expanded", "false");
+});
+
+/** 前面的目录远超虚拟列表渲染范围，仍须滚动到真实目标且保留同级文章。 */
+test("从面包屑跳到视口外的目录并查看同级文章", async ({ page }) => {
+  const { root, article, catalog } = await prepare(page, "全景视图远端定位");
+  const folders = Array.from({ length: 120 }, (_, i) => ({
+    id: "folder-" + i,
+    name: "其他目录 " + i,
+    parent_id: null,
+    sort_order: i,
+  }));
+  const docs = folders.map((f, i) => ({
+    ...article,
+    id: "article-" + i,
+    title: "其他文章 " + i,
+    folder_id: f.id,
+  }));
+  for (const [path, items] of [
+    ["folders", folders],
+    ["documents", docs],
+  ] as const) {
+    await page.route("**/" + root + path, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: [...items, ...(await response.json())],
+      });
+    });
+  }
+  await page.goto("/#/doc/" + article.id);
+  await page
+    .locator('[data-ui="article-breadcrumb"]')
+    .getByRole("button", { name: "服务端" })
+    .click();
+  const destination = catalog.locator('[data-location="folder"] button');
+  await expect(destination).toBeInViewport({ ratio: 1 });
+  await expect(destination).not.toBeFocused();
+  await expect(
+    catalog.getByText("RPC 接口契约", { exact: true }),
+  ).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(catalog.getByText("迁移说明")).toBeInViewport();
+  expect(
+    await catalog
+      .locator('[data-ui="catalog-scroll"]')
+      .evaluate((el) => el.scrollTop),
+  ).toBeGreaterThan(4000);
+});

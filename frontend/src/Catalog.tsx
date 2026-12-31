@@ -28,10 +28,12 @@ import {
   catalogIndex,
   catalogResult,
   catalogRows,
+  folderPathLookup,
   type CatalogRow,
 } from "./catalogTree";
 import { TreeStatusFilter } from "./TreeStatusFilter";
 import type { TreeFilter } from "./treeFilter";
+import type { CatalogTarget } from "./navigation";
 import "./catalog.css";
 
 type Position = { path: string[]; offset: number; focus?: string[] };
@@ -42,6 +44,7 @@ type Props = {
   project: string;
   entry: string;
   history: Map<string, CatalogSnapshot>;
+  target?: CatalogTarget;
   filter: TreeFilter;
   canEdit: boolean;
   go: (path: string) => void;
@@ -85,6 +88,27 @@ export default function Catalog(props: Props) {
   );
 }
 
+/** 仅根据最新授权列表展开来源路径。目录已移动时退回当前父目录，筛选隐藏时逐级向上定位。 */
+function initialView(
+  target: CatalogTarget | undefined,
+  folders: Item[],
+  docs: Doc[],
+): View {
+  if (!target) return {};
+  const article = docs.find((d) => d.id === target.articleId);
+  if (!article) return {};
+  const path = folderPathLookup(folders)(article.folder_id)
+    .reverse()
+    .map((f) => "folder/" + f.id);
+  const index = path.indexOf("folder/" + target.folderId);
+  const anchor = index < 0 ? ["doc/" + article.id, ...path] : path.slice(index);
+  return {
+    expanded: new Set(path),
+    // 面包屑只滚动定位，避免自动聚焦触发名称提示。历史返回仍恢复原焦点。
+    position: { path: anchor, offset: 0 },
+  };
+}
+
 /** 搜索临时展开与普通浏览分别记录，清空关键词即可恢复原来的分支和位置。 */
 function CatalogBrowser({
   folders,
@@ -92,12 +116,18 @@ function CatalogBrowser({
   project,
   entry,
   history,
+  target,
   filter,
   canEdit,
   go,
 }: Props & { folders: Item[]; docs: Doc[] }) {
   const [state, setState] = useState<CatalogSnapshot>(
-    () => history.get(entry) ?? { query: "", normal: {}, search: {} },
+    () =>
+      history.get(entry) ?? {
+        query: "",
+        normal: initialView(target, folders, docs),
+        search: {},
+      },
   );
   const term = state.query.trim().toLowerCase();
   const mode = term ? "search" : "normal";
@@ -191,6 +221,7 @@ function CatalogBrowser({
           term={term}
           parents={result.parents}
           restore={view.position}
+          targetFolderId={target?.folderId}
           remember={(p) => {
             position.current = p;
           }}
@@ -247,6 +278,7 @@ type TableProps = {
   term: string;
   expanded: Set<string>;
   restore?: Position;
+  targetFolderId?: string;
   remember: (position: Position) => void;
   activate: (row: CatalogRow) => void;
 };
@@ -258,6 +290,7 @@ function CatalogTable({
   term,
   expanded,
   restore,
+  targetFolderId,
   remember,
   activate,
 }: TableProps) {
@@ -389,12 +422,14 @@ function CatalogTable({
           {rows.slice(first, end).map((row, i) => {
             const index = first + i;
             const folder = "folder" in row;
+            const destination = folder && row.folder.id === targetFolderId;
             const branch = folder && !!row.children.length;
             const open = branch && expanded.has(row.key);
             return (
               <tr
                 key={row.key}
                 data-index={index}
+                data-location={destination ? "folder" : undefined}
                 data-ui={folder ? "catalog-folder" : "catalog-article"}
                 aria-rowindex={index + 2}
                 style={{ height: rowHeight }}

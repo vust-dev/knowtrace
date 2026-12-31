@@ -82,6 +82,13 @@
 [data-ui="catalog-scroll"] tr:is(:hover, :focus-within) td {
   background: #f4faf7;
 }
+[data-ui="catalog-scroll"] tr[data-location="folder"] td {
+  background: #f0f7f4;
+}
+[data-ui="catalog-scroll"] tr[data-location="folder"] [data-slot="name"] {
+  color: #057760;
+  font-weight: 600;
+}
 [data-ui="catalog-scroll"] button {
   display: flex;
   align-items: center;

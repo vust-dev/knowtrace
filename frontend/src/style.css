@@ -43,6 +43,16 @@ small,
 .muted {
   font-size: 13px;
 }
+[data-ui="article-breadcrumb"] button {
+  font: inherit;
+  color: #057760;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+[data-ui="article-breadcrumb"] button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .brand,
 .actions,
 .row,
