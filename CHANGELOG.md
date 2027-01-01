@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.8.0](https://github.com/vust-dev/knowtrace/compare/v0.7.0...v0.8.0) - 2027-01-01
+
 ### Added
 
 - **文章导航**　点击文章面包屑中的任一级目录，可在知识目录全景视图中展开路径并高亮所选目录，方便查看同级文章。根目录文章可点击「知识目录」定位到文章所在位置。[#45](https://github.com/vust-dev/knowtrace/issues/45)
